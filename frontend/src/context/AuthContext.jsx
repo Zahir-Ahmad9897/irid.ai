@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { authClient } from '../auth-client.js';
+import { clearApiAccessToken } from '../auth-client.js';
 import { managementApi } from '../management-api.js';
 
 const AuthContext = createContext(null);
@@ -29,6 +30,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async (expired = false) => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    clearApiAccessToken();
     await authClient.signOut();
     setSessionExpired(expired);
     await refetch();
@@ -46,6 +48,7 @@ export function AuthProvider({ children }) {
   }, [session, logout]);
 
   const login = useCallback(async (email, password) => {
+    clearApiAccessToken();
     setLoggingIn(true);
     setLoginError(null);
     try {

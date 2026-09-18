@@ -17,14 +17,17 @@ if (process.env.RUN_MIGRATIONS === 'true') {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const origins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000,http://localhost:5173')
   .split(',')
   .map((value) => value.trim());
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
 app.use(cors({ origin: origins, credentials: true }));
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false });
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false });
+const signInLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
 const managementLimiter = rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false });
+app.post('/api/auth/sign-in/email', signInLimiter);
 app.all('/api/auth/*', authLimiter, toNodeHandler(auth));
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/management', managementLimiter, createManagementRouter());

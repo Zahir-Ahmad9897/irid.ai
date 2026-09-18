@@ -60,6 +60,8 @@ jobs:
         run: npm run build
         env:
           VITE_API_URL: /api
+      - name: Unit tests
+        run: npm test
 
   auth-service-test:
     name: Auth service tests
