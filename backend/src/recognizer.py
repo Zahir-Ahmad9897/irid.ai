@@ -68,7 +68,7 @@ class FaceRecognizer:
         self.input_name = self.session.get_inputs()[0].name
         self.detector = FaceAnalysis(name=SCRFD_MODEL_NAME, allowed_modules=["detection"], providers=providers)
         self.detector.prepare(ctx_id=-1, det_size=SCRFD_DET_SIZE)
-        # PAD is loaded lazily because security-only cameras must not pay its
+        # PAD is loaded lazily so still-image workflows do not pay its
         # model-download, memory, or startup-latency cost.
         self.liveness_detector = liveness_detector
         self.liveness_load_error: Optional[str] = None
@@ -166,9 +166,11 @@ class FaceRecognizer:
             "liveness": liveness.as_dict(), "liveness_event": liveness.decision_changed,
         }
 
-    def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float, department_ids=None) -> tuple[str, str | None, Optional[float], bool]:
+    def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float, department_ids=None, person_ids=None) -> tuple[str, str | None, Optional[float], bool]:
         candidates = self.vector_store.search(
-            organization_id, embedding, model_version=self.model_version, limit=1, **({"department_ids": department_ids} if department_ids is not None else {}),
+            organization_id, embedding, model_version=self.model_version, limit=1,
+            **({"department_ids": department_ids} if department_ids is not None else {}),
+            **({"person_ids": person_ids} if person_ids is not None else {}),
         )
         if not candidates:
             return "Unknown", None, 0.0, False
@@ -187,6 +189,7 @@ class FaceRecognizer:
         stream_key: Optional[str] = None,
         require_liveness: Optional[bool] = None,
         department_ids: Optional[list[str]] = None,
+        person_ids: Optional[list[str]] = None,
     ) -> List[Dict[str, Any]]:
         if not str(organization_id or "").strip():
             raise ValueError("Organization context is required for recognition.")
@@ -222,7 +225,7 @@ class FaceRecognizer:
                 predictions.append(self._blocked_prediction(face, failed))
                 continue
             name, person_id, similarity, matched = self._identify_embedding(
-                organization_id, self.extract_embedding(aligned), threshold, department_ids,
+                organization_id, self.extract_embedding(aligned), threshold, department_ids, person_ids,
             )
             predictions.append({
                 "bbox": face["bbox"], "name": name, "person_id": person_id,

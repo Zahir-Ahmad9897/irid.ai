@@ -48,7 +48,7 @@ class VectorSearchResult:
 
 class VectorStore(Protocol):
     def upsert_embeddings(self, identity: VectorIdentity, embeddings: Sequence[np.ndarray]) -> list[str]: ...
-    def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None) -> list[VectorSearchResult]: ...
+    def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None, person_ids: list[str] | None = None) -> list[VectorSearchResult]: ...
     def delete_person(self, organization_id: str, person_id: str) -> int: ...
     def delete_organization(self, organization_id: str) -> int: ...
     def list_identities(self, organization_id: str) -> list[dict]: ...
@@ -164,7 +164,7 @@ class QdrantVectorStore:
         self._call(lambda: self.client.upsert(collection_name=self.collection_name, points=points, wait=True))
         return point_ids
 
-    def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None) -> list[VectorSearchResult]:
+    def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None, person_ids: list[str] | None = None) -> list[VectorSearchResult]:
         if limit < 1 or limit > 100:
             raise VectorValidationError("Search limit must be between 1 and 100.")
         query_filter = self._tenant_filter(
@@ -175,6 +175,10 @@ class QdrantVectorStore:
             if not department_ids:
                 return []
             query_filter.must.append(models.FieldCondition(key="department_id", match=models.MatchAny(any=department_ids)))
+        if person_ids is not None:
+            if not person_ids:
+                return []
+            query_filter.must.append(models.FieldCondition(key="person_id", match=models.MatchAny(any=person_ids)))
         response = self._call(lambda: self.client.query_points(
             collection_name=self.collection_name,
             query=normalized_vector(embedding),

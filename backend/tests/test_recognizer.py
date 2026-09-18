@@ -16,8 +16,10 @@ class FakeVectorStore:
         self.upserts = []
         self.deleted = []
 
-    def search(self, organization_id, embedding, *, model_version, limit=1):
+    def search(self, organization_id, embedding, *, model_version, limit=1, **filters):
         assert organization_id
+        if filters.get("person_ids") == []:
+            return []
         return self.results[:limit]
 
     def upsert_embeddings(self, identity, embeddings):
@@ -49,6 +51,12 @@ def recognizer():
 
 def candidate(score):
     return VectorSearchResult("point", "person-a", "Alice", score, "department-a", "student", "arcface-v1")
+
+
+def test_identity_search_forwards_roster_filter(recognizer):
+    recognizer.vector_store.search = MagicMock(return_value=[candidate(0.9)])
+    recognizer._identify_embedding("org-a", np.ones(512), 0.4, person_ids=["person-a"])
+    assert recognizer.vector_store.search.call_args.kwargs["person_ids"] == ["person-a"]
 
 
 @pytest.mark.parametrize("score,threshold,matched", [(0.4, 0.4, True), (0.3999, 0.4, False), (0.9001, 0.9, True)])

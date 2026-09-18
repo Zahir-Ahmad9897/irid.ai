@@ -48,6 +48,7 @@ CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost
 
 # 10 MB upload limit
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
 
 
 async def require_security_user(user: dict = Depends(require_user)) -> dict:
@@ -134,6 +135,11 @@ def decode_image_file(file_bytes: bytes) -> np.ndarray:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid image file format or corrupted payload.",
+        )
+    if image.shape[0] * image.shape[1] > MAX_IMAGE_PIXELS:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Decoded image dimensions are too large.",
         )
     return image
 
@@ -240,6 +246,7 @@ def run_recognition(
     camera_purpose = None
     attendance_session_id = None
     attendance_updated = 0
+    roster_person_ids = None
     if mode == "video":
         if not camera_id:
             raise HTTPException(status_code=400, detail="Live security recognition requires a configured camera.")
@@ -259,6 +266,14 @@ def run_recognition(
             if not session_id:
                 raise HTTPException(status_code=403, detail="Use the assigned class attendance endpoint.")
             attendance_session_id = session_id
+            with get_db() as conn:
+                roster_person_ids = [
+                    str(row["student_id"])
+                    for row in conn.execute(
+                        "SELECT student_id FROM attendance_records WHERE session_id=%s",
+                        (session_id,),
+                    ).fetchall()
+                ]
     log_department_id = camera.get("department_id") if camera else ((user.get("department_ids") or [None])[0] if len(user.get("department_ids") or []) == 1 else None)
     actor = user.get("sub") or user.get("email") or "unknown"
     stream_key = f"{user['organization_id']}:{actor}:{camera_id}:{session_id}:{stream_id}" if mode == "video" else None
@@ -268,6 +283,7 @@ def run_recognition(
         organization_id=user["organization_id"],
         threshold=threshold,
         department_ids=user.get("department_ids") if user.get("organization_role") == "department_admin" else None,
+        person_ids=roster_person_ids,
         mode=mode,
         stream_key=stream_key,
         # Camera purpose is authoritative. Security cameras skip PAD; classroom

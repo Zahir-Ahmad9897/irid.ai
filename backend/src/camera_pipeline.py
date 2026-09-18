@@ -18,6 +18,5 @@ def requires_liveness(purpose: str | None) -> bool:
     if purpose == "attendance":
         return True
     if purpose in SECURITY_PURPOSES:
-        return False
+        return True
     raise ValueError("Unsupported camera purpose.")
-
