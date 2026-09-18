@@ -57,11 +57,12 @@ def insert_log(
         )
 
 
-def insert_audit(action: str, target: str | None, actor: str) -> None:
+def insert_audit(action: str, target: str | None, actor: str, organization_id: str) -> None:
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO audit_logs (action, target, actor) VALUES (%s, %s, %s)",
-            (action, target, actor),
+            "INSERT INTO tenant_audit_events (organization_id,actor_user_id,action,target_type,target_id) "
+            "VALUES (%s,%s,%s,'biometric_identity',%s)",
+            (organization_id, actor, action, target or "unknown"),
         )
 
 

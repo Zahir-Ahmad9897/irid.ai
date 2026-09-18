@@ -35,9 +35,18 @@ services:
       AUTH_AUDIENCE: iridai-api
       CAMERA_CREDENTIAL_KEY: ${CAMERA_CREDENTIAL_KEY:-}
       RUN_MIGRATIONS: "true"
+      APP_MIGRATIONS_DIR: /app/migrations
+    volumes:
+      - ./backend/migrations:/app/migrations:ro
     depends_on:
       postgres:
         condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3005/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   backend:
     build: 
@@ -78,7 +87,7 @@ services:
       postgres:
         condition: service_healthy
       auth-service:
-        condition: service_started
+        condition: service_healthy
       qdrant:
         condition: service_healthy
     healthcheck:

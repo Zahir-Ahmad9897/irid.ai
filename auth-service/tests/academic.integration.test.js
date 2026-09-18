@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+import express from 'express';
+import { readFile,readdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { db } from '../src/db.js';
+import { createAcademicRouter } from '../src/academic-router.js';
+
+test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=>{
+ const pg=new PGlite();
+ await pg.exec(`CREATE TABLE organization(id text primary key,name text,slug text,"createdAt" timestamptz default now());
+ CREATE TABLE "user"(id text primary key,name text,email text,banned boolean default false);
+ CREATE TABLE member(id text primary key,"userId" text,"organizationId" text,role text,"createdAt" timestamptz default now());`);
+ for(const file of (await readdir(new URL('../../backend/migrations/',import.meta.url))).sort())await pg.exec(await readFile(new URL(`../../backend/migrations/${file}`,import.meta.url),'utf8'));
+ const query=async(sql,params=[])=>{const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows??r.rows.length};};
+ const oldQuery=db.query,oldConnect=db.connect;db.query=query;db.connect=async()=>({query,release(){}});
+ const d=randomUUID(),p=randomUUID(),t=randomUUID(),s=randomUUID(),c=randomUUID(),id=randomUUID();
+ await pg.exec(`INSERT INTO organization(id,name) VALUES('a','A'),('b','B'); INSERT INTO "user"(id,name) VALUES('admin','Admin'),('teacher','Teacher'); INSERT INTO member(id,"userId","organizationId",role) VALUES('m','admin','a','owner');`);
+ await query("INSERT INTO departments(id,organization_id,code,name) VALUES($1,'a','D','Department')",[d]);
+ await query("INSERT INTO people(id,organization_id,department_id,person_type,name) VALUES($1,'a',$2,'faculty','Teacher')",[p,d]);
+ await query("INSERT INTO teachers(id,organization_id,department_id,person_id,user_id) VALUES($1,'a',$2,$3,'teacher')",[t,d,p]);
+ await query("INSERT INTO academic_semesters(id,organization_id,department_id,name,starts_on,ends_on) VALUES($1,'a',$2,'Term','2026-01-01','2026-06-01')",[s,d]);
+ await query("INSERT INTO courses(id,organization_id,department_id,code,title) VALUES($1,'a',$2,'C1','Course')",[c,d]);
+ await query("INSERT INTO course_offerings(id,organization_id,department_id,course_id,semester_id,teacher_id) VALUES($1,'a',$2,$3,$4,$5)",[id,d,c,s,t]);
+ const actor={user:{id:'admin',role:'user'},memberships:[{memberId:'m',organizationId:'a',role:'owner',obeEnabled:true,assessmentsEnabled:true,attendanceEnabled:true}],allMemberships:[{organizationId:'a'}]};
+ const app=express();app.use(express.json());app.use((req,_res,next)=>{req.actor=actor;next();});app.use(createAcademicRouter());app.use((err,_req,res,_next)=>res.status(500).json({error:{message:err.message}}));
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}`;
+ const call=async(path,method='GET',body)=>{const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()};};
+ const path=`/academics/offerings/${id}`;
+ const expect=async(p,method,body,status)=>{const result=await call(p,method,body);assert.equal(result.status,status,JSON.stringify(result));return result.data;};
+ try{
+ const rules={minimumAttendance:75,basis:'session',lateCredit:1,excused:'exclude',editHours:12,lecture:{quiz:20,final:80},lab:{task:100}};
+ const policy=await expect('/academics/policies','POST',{name:'Policy',source:'Synthetic fixture',rules},201);
+ await expect(path+'/policy','PUT',{policyId:policy.id},200);
+ await expect(path+'/students','POST',{students:[{registrationNumber:'S1',name:'Student'}]},201);
+ const initial=await expect(path+'/obe','GET',null,200),student=initial.students[0].id;
+ const document={outline:'Approved outline',feedback:'',plos:[{code:'P1',description:'PLO'}],clos:[{code:'C1',description:'CLO',plos:['P1']}],questions:[{code:'Q1',clo:'C1',maximum:10}],marks:[{studentId:student,question:'Q1',score:8}],weeklyPlan:[],cqi:[],studentTarget:50,cohortTarget:60};
+ await expect(path+'/obe','PUT',{revision:0,document},200);
+ await expect(path+'/obe','PUT',{revision:0,document},409);
+ await expect(path+'/obe/approve','POST',{revision:1},200);
+ await expect(path+'/obe','PUT',{revision:2,document},409);
+ await expect(path+'/policy','PUT',{policyId:policy.id},409);
+ assert.equal((await call(path+'/obe')).data.attainment.clos[0].percentage,100);
+ await expect(path+'/obe/reopen','POST',{revision:2,reason:'Correction'},200);
+ await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:15},200);
+ await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:21},400);
+ await expect(path+'/assessments/submit','POST',{},200);
+ assert.equal(Number((await query('SELECT EXTRACT(EPOCH FROM(editable_until-first_submitted_at))/3600 hours FROM gradebook_submissions')).rows[0].hours),12);
+ await assert.rejects(()=>query("UPDATE academic_policy_versions SET name='changed' WHERE id=$1",[policy.id]),/immutable/);
+ actor.memberships[0].attendanceEnabled=false;actor.memberships[0].assessmentsEnabled=false;
+ await expect(path+'/obe','GET',null,200);await expect(path+'/assessments','GET',null,403);
+ actor.memberships[0].organizationId='b';await expect(path+'/obe','GET',null,404);
+ actor.memberships[0].organizationId='a';actor.memberships[0].role='department_admin';await expect(path+'/obe','GET',null,404);
+ actor.user.role='super_admin';await expect(path+'/obe','GET',null,403);
+ assert.ok(Number((await query('SELECT count(*) count FROM tenant_audit_events')).rows[0].count)>=7);
+ }finally{await new Promise(r=>server.close(r));db.query=oldQuery;db.connect=oldConnect;await pg.close();}
+});

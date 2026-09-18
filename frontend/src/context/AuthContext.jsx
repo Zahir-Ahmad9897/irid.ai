@@ -79,6 +79,8 @@ export function AuthProvider({ children }) {
   const effectiveRole = resolveEffectiveRole(session, accessContext);
   const entitlements = useMemo(() => ({
     security: accessContext?.memberships?.some((membership) => membership.securityEnabled) || false,
+    assessments: accessContext?.memberships?.some(m => m.assessmentsEnabled) || false,
+    obe: accessContext?.memberships?.some(m => m.obeEnabled) || false,
     attendance_beta: accessContext?.memberships?.some((membership) => membership.attendanceEnabled) || false,
   }), [accessContext]);
 

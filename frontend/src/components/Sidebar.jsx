@@ -1,3 +1,4 @@
+import { academicApi } from '../academic-api.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
@@ -8,6 +9,8 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 
 const NAV_ITEMS = [
+  { to: '/obe', label: 'Outcome based education', Icon: BookOpenCheck, roles: ['org_admin','department_admin','teacher'], module: 'obe' },
+  { to: '/attendance-reports', label: 'Attendance reports', Icon: CalendarDays, roles: ['org_admin','department_admin','teacher'], module: 'attendance_beta' },
   { to: '/dashboard', label: 'Overview', Icon: LayoutDashboard, roles: ['org_admin', 'department_admin'], anyModule: true },
   { to: '/live', label: 'Camera check-in', Icon: Video, roles: ['org_admin', 'department_admin'], module: 'security' },
   { to: '/recognize', label: 'Image verification', Icon: ScanFace, roles: ['org_admin', 'department_admin'], module: 'security' },
@@ -20,11 +23,11 @@ const NAV_ITEMS = [
   { to: '/announcements', label: 'Announcements', Icon: Megaphone, roles: ['org_admin', 'department_admin', 'teacher'] },
   { to: '/administration', label: 'Administration', roleLabels: { department_admin: 'Academic setup' }, Icon: ShieldCheck, roles: ['super_admin', 'org_admin', 'department_admin'] },
   { to: '/teaching', label: 'My teaching schedule', Icon: CalendarDays, roles: ['teacher'], module: 'attendance_beta' },
-  { to: '/gradebook', label: 'Class gradebook', roleLabels: { department_admin: 'Department results', org_admin: 'Organization results' }, Icon: BookOpenCheck, roles: ['teacher', 'department_admin', 'org_admin'], module: 'attendance_beta' },
+  { to: '/gradebook', label: 'Assessments', roleLabels: { department_admin: 'Department results', org_admin: 'Organization results' }, Icon: BookOpenCheck, roles: ['teacher', 'department_admin', 'org_admin'], module: 'assessments' },
 ];
 
 function Navigation({ onNavigate }) {
-  const { user, role, entitlements, logout } = useAuth();
+  const { user, role, entitlements, accessContext, logout } = useAuth();
   const location = useLocation();
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(role)
     && (!item.module || entitlements?.[item.module])
@@ -33,8 +36,9 @@ function Navigation({ onNavigate }) {
     <div className="flex h-full flex-col bg-surface-base">
       <div className="p-lg flex items-center gap-md border-b border-border-subtle">
         <img src="/irid.ai-logo.png" alt="" className="w-10 h-10 object-contain" />
-        <div><p className="text-[17px] leading-tight font-bold text-primary">irid.ai</p><p className="text-caption text-on-surface-muted">Biometric operations</p></div>
+        <div><p className="text-[17px] leading-tight font-bold text-primary">irid.ai</p><p className="text-caption text-on-surface-muted">Institution operations</p></div>
       </div>
+      {(accessContext?.allMemberships?.length||0)>1 && <label className="block p-md text-body-sm">Institution<select className="input-flat min-h-[44px] w-full" value={accessContext.activeOrganizationId||''} onChange={async e=>{try{await academicApi.switchOrganization(e.target.value);window.location.assign('/');}catch(error){window.alert(error.message);}}}>{accessContext.allMemberships.map(m=><option key={m.organizationId} value={m.organizationId}>{m.organizationName}</option>)}</select></label>}
       <ul className="flex flex-col gap-xs flex-grow overflow-y-auto px-sm py-md">
         {visibleItems.map(({ to, label, roleLabels, Icon }) => {
           const active = location.pathname === to || location.pathname.startsWith(`${to}/`);

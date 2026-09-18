@@ -33,7 +33,7 @@ from api.schemas import (
 )
 from src.config import DEFAULT_SIMILARITY_THRESHOLD
 from src.recognizer import FaceRecognizer
-from api.security import require_admin, require_module, require_user
+from api.security import require_admin, require_module, require_role, require_user
 from src.db import close_db, compensate_failed_vector_enrollment, init_db, insert_log, insert_audit, insert_biometric_identity, get_db
 from src.config import ARCFACE_MODEL_VERSION
 from src.camera_pipeline import requires_liveness
@@ -60,6 +60,7 @@ async def require_enrollment_user(user: dict = Depends(require_user)) -> dict:
         raise HTTPException(status_code=403, detail="Tenant enrollment access required.")
     if not ({"security", "attendance_beta"} & set(user.get("modules") or [])):
         raise HTTPException(status_code=403, detail="No active module permits identity enrollment.")
+    require_role(user, "owner", "org_admin", "department_admin")
     return user
 
 
@@ -208,7 +209,7 @@ def run_enrollment(name: str, image: np.ndarray, user: dict, registration_number
         raise HTTPException(status_code=503, detail="Biometric enrollment could not be committed safely.") from exc
     enrolled_name = result["enrolled_name"]
     insert_log(camera="System Enrollment", name=enrolled_name, status="known", confidence=1.0, organization_id=user["organization_id"], department_id=selected_department)
-    insert_audit(action="ENROLL_IDENTITY", target=person_id, actor=user.get("email") or user["sub"])
+    insert_audit(action="ENROLL_IDENTITY", target=person_id, actor=user["sub"], organization_id=user["organization_id"])
     return EnrollmentResponse(
         status=result["status"],
         message=result["message"],
@@ -225,9 +226,15 @@ def run_recognition(
     mode: str = "image",
     stream_id: str | None = None,
     camera_id: str | None = None,
+    session_id: str | None = None,
 ) -> RecognitionResponse:
     if mode == "video" and not stream_id:
         raise HTTPException(status_code=400, detail="Video recognition requires stream_id.")
+    if session_id is None:
+        require_role(user, "owner", "org_admin", "department_admin")
+    # Kept in the request contract for older clients, but clients cannot lower
+    # the deployment's acceptance rule. Calibration is an operator decision.
+    threshold = DEFAULT_SIMILARITY_THRESHOLD
     camera_name = "Image verification"
     camera = None
     camera_purpose = None
@@ -244,25 +251,23 @@ def run_recognition(
             ).fetchone()
         if not camera:
             raise HTTPException(status_code=403, detail="Camera is not enabled or is outside your organization scope.")
+        if user.get("organization_role") == "department_admin" and str(camera["department_id"]) not in user.get("department_ids", []):
+            raise HTTPException(status_code=403, detail="Camera is outside your department scope.")
         camera_name = camera["name"]
         camera_purpose = camera["purpose"]
         if camera_purpose == "attendance":
-            with get_db() as conn:
-                active = conn.execute(
-                    """SELECT id::text FROM class_sessions WHERE camera_id=%s AND organization_id=%s
-                       AND state='active'
-                       ORDER BY created_at DESC LIMIT 1""",
-                    (camera_id, user.get("organization_id")),
-                ).fetchone()
-            attendance_session_id = active["id"] if active else None
+            if not session_id:
+                raise HTTPException(status_code=403, detail="Use the assigned class attendance endpoint.")
+            attendance_session_id = session_id
     log_department_id = camera.get("department_id") if camera else ((user.get("department_ids") or [None])[0] if len(user.get("department_ids") or []) == 1 else None)
     actor = user.get("sub") or user.get("email") or "unknown"
-    stream_key = f"{actor}:{stream_id}" if mode == "video" else None
+    stream_key = f"{user['organization_id']}:{actor}:{camera_id}:{session_id}:{stream_id}" if mode == "video" else None
     predictions = []
     for pred in app.state.recognizer.recognize(
         image=image,
         organization_id=user["organization_id"],
         threshold=threshold,
+        department_ids=user.get("department_ids") if user.get("organization_role") == "department_admin" else None,
         mode=mode,
         stream_key=stream_key,
         # Camera purpose is authoritative. Security cameras skip PAD; classroom
@@ -277,13 +282,21 @@ def run_recognition(
         liveness = pred.get("liveness")
         if camera_purpose == "attendance" and attendance_session_id and pred["matched"] and liveness and liveness["status"] == "live":
             with get_db() as conn:
+                # Serialize with end/review/finalize operations on this row.
+                active = conn.execute(
+                    "SELECT id FROM class_sessions WHERE id=%s AND organization_id=%s "
+                    "AND state='active' AND actual_end>NOW() FOR UPDATE",
+                    (attendance_session_id, user["organization_id"]),
+                ).fetchone()
+                if not active:
+                    continue
                 updated = conn.execute(
                     """UPDATE attendance_records ar
-                          SET status='present',evidence_status='live_match',first_seen_at=COALESCE(first_seen_at,NOW()),
+                          SET evidence_status='live_match',first_seen_at=COALESCE(first_seen_at,NOW()),last_seen_at=NOW(),
                               best_similarity=GREATEST(COALESCE(best_similarity,-1),%s),updated_at=NOW()
                          FROM biometric_identity_records b
                         WHERE ar.session_id=%s AND b.organization_id=%s AND b.person_id=%s
-                          AND b.person_id=ar.student_id AND b.archived_at IS NULL
+                          AND b.person_id=ar.student_id AND b.archived_at IS NULL AND ar.status='unresolved'
                         RETURNING ar.student_id""",
                     (pred["similarity"], attendance_session_id, user.get("organization_id"), pred["person_id"]),
                 ).fetchone()
@@ -449,7 +462,7 @@ async def recognize_attendance_base64(
         raise HTTPException(status_code=404, detail="Your active attendance session was not found.")
     return await execute_inference(lambda: run_recognition(
         decode_base64_image(payload.image_base64), payload.threshold, user,
-        "video", payload.stream_id, session["camera_id"],
+        "video", payload.stream_id, session["camera_id"], session_id=session_id,
     ))
 
 
@@ -461,6 +474,7 @@ async def recognize_attendance_base64(
 )
 def list_identities(user: dict = Depends(require_security_user)):
     """Returns a list of unique enrolled identities with their sample counts."""
+    require_admin(user)
     recognizer = app.state.recognizer
     return recognizer.get_identities(user["organization_id"])
 
@@ -545,7 +559,7 @@ async def delete_identity(name: str, user: dict = Depends(require_security_user)
     with get_db() as conn:
         conn.execute("UPDATE biometric_identity_records SET archived_at=NOW() WHERE id=%s", (record["id"],))
         conn.execute("UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE id=%s", (record["person_id"],))
-    insert_audit(action="DELETE_IDENTITY", target=str(record["person_id"]), actor=user.get("email") or user.get("sub"))
+    insert_audit(action="DELETE_IDENTITY", target=str(record["person_id"]), actor=user["sub"], organization_id=user["organization_id"])
     return res
 
 
@@ -564,6 +578,7 @@ async def get_audit_log(user: dict = Depends(require_security_user)):
 @app.get("/logs", status_code=status.HTTP_200_OK, summary="Get system recognition logs")
 def get_logs(status: str = None, search: str = None, user: dict = Depends(require_security_user)):
     """Returns system logs with optional filtering by status (known/unknown) and search string."""
+    require_role(user, "owner", "org_admin", "log_viewer")
     with get_db() as conn:
         query = "SELECT * FROM system_logs WHERE organization_id = %s"
         params = [user["organization_id"]]

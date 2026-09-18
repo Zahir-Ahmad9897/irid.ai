@@ -14,7 +14,7 @@ const TITLES = {
   '/entities': 'Students & faculty',
   '/administration': 'Administration',
   '/teaching': 'My teaching schedule',
-  '/gradebook': 'Class gradebook',
+  '/gradebook': 'Assessments', '/obe':'Outcome based education', '/attendance-reports':'Attendance reports',
   '/announcements': 'Announcements',
   '/attendance': 'Attendance',
   '/reports': 'Recognition report',

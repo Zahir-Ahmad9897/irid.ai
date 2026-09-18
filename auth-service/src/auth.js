@@ -93,13 +93,13 @@ export const auth = betterAuth({
                     COALESCE(array_agg(DISTINCT daa.department_id)
                       FILTER (WHERE daa.department_id IS NOT NULL), '{}') AS department_ids,
                     COALESCE(array_agg(DISTINCT oe.module_key)
-                      FILTER (WHERE oe.status = 'active' AND (oe.ends_at IS NULL OR oe.ends_at > NOW())), '{}') AS modules
+                      FILTER (WHERE oe.status = 'active' AND oe.starts_at<=NOW() AND (oe.ends_at IS NULL OR oe.ends_at > NOW())), '{}') AS modules
              FROM member m
              LEFT JOIN department_admin_assignments daa ON daa.member_id = m.id
              LEFT JOIN organization_entitlements oe ON oe.organization_id = m."organizationId"
              WHERE m."userId" = $1
              GROUP BY m.id
-             ORDER BY m."createdAt" ASC
+             ORDER BY (m."organizationId" = (SELECT organization_id FROM user_active_organizations WHERE user_id=$1)) DESC NULLS LAST, m."createdAt" ASC
              LIMIT 1`,
             [user.id],
           );

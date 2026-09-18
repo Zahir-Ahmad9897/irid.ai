@@ -28,7 +28,7 @@ def require_user(request: Request) -> dict:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
     try:
         signing_key = jwks_client().get_signing_key_from_jwt(token)
-        return jwt.decode(
+        claims = jwt.decode(
             token,
             signing_key.key,
             algorithms=["EdDSA", "ES256"],
@@ -36,6 +36,31 @@ def require_user(request: Request) -> dict:
             audience=os.getenv("AUTH_AUDIENCE", "iridai-api"),
             options={"require": ["exp", "iat", "sub"]},
         )
+        # Revalidate membership and entitlements on every API request. JWT claims
+        # cannot prolong access after a membership or subscription is revoked.
+        from src.db import get_db
+        if claims.get("role") == "super_admin":
+            return claims
+        with get_db() as conn:
+            member = conn.execute(
+                'SELECT m.id,m.role FROM member m JOIN "user" u ON u.id=m."userId" '
+                'WHERE m."userId"=%s AND m."organizationId"=%s AND COALESCE(u.banned,false)=false',
+                (claims["sub"], claims.get("organization_id")),
+            ).fetchone()
+            if not member:
+                raise HTTPException(status_code=403, detail="Organization membership is no longer active.")
+            modules = conn.execute(
+                "SELECT module_key FROM organization_entitlements WHERE organization_id=%s "
+                "AND status='active' AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())",
+                (claims.get("organization_id"),),
+            ).fetchall()
+            departments = conn.execute(
+                "SELECT department_id::text AS id FROM department_admin_assignments WHERE member_id=%s",
+                (member["id"],),
+            ).fetchall()
+        claims.update(organization_role=member["role"], modules=[r["module_key"] for r in modules],
+                      department_ids=[r["id"] for r in departments])
+        return claims
     except (jwt.PyJWTError, KeyError) as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session.") from exc
 
@@ -50,3 +75,13 @@ def require_module(user: dict, module: str) -> None:
         raise HTTPException(status_code=403, detail="Organization context required.")
     if module not in (user.get("modules") or []):
         raise HTTPException(status_code=403, detail=f"{module} module is not active.")
+
+
+def require_role(user: dict, *allowed: str) -> None:
+    roles = set((user.get("organization_role") or "").split(","))
+    if user.get("role") == "super_admin" or not roles.intersection(allowed):
+        raise HTTPException(status_code=403, detail="Operation is not permitted for your role.")
+
+
+def require_admin(user: dict) -> None:
+    require_role(user, "owner", "org_admin")

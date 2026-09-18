@@ -1,0 +1,1115 @@
+import React, { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext.jsx";
+import { academicApi as api } from "../academic-api.js";
+import StatusBanner from "../components/StatusBanner.jsx";
+const inputClass = "input-flat min-h-[44px] w-full rounded-md px-sm";
+const buttonClass = "btn-secondary min-h-[44px] px-md rounded-md";
+function Field({ label, ...props }) {
+  return (
+    <label className="block text-body-sm space-y-xs">
+      <span>{label}</span>
+      <input className={inputClass} {...props} />
+    </label>
+  );
+}
+function Area({ label, ...props }) {
+  return (
+    <label className="block text-body-sm space-y-xs">
+      <span>{label}</span>
+      <textarea className={`${inputClass} py-sm`} rows={4} {...props} />
+    </label>
+  );
+}
+function OutcomeRows({ title, rows, setRows, clo = false, disabled }) {
+  return (
+    <section className="space-y-sm">
+      <h3 className="text-headline-sm">{title}</h3>
+      {rows.map((r, i) => (
+        <div key={i} className="grid gap-sm md:grid-cols-4">
+          <Field
+            label="Code"
+            value={r.code}
+            disabled={disabled}
+            onChange={(e) =>
+              setRows(
+                rows.map((x, n) =>
+                  n === i ? { ...x, code: e.target.value } : x,
+                ),
+              )
+            }
+          />
+          <Field
+            label="Description"
+            value={r.description}
+            disabled={disabled}
+            onChange={(e) =>
+              setRows(
+                rows.map((x, n) =>
+                  n === i ? { ...x, description: e.target.value } : x,
+                ),
+              )
+            }
+          />
+          {clo && (
+            <Field
+              label="Mapped PLO codes (comma separated)"
+              value={r.plos.join(",")}
+              disabled={disabled}
+              onChange={(e) =>
+                setRows(
+                  rows.map((x, n) =>
+                    n === i
+                      ? {
+                          ...x,
+                          plos: e.target.value
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        }
+                      : x,
+                  ),
+                )
+              }
+            />
+          )}
+          <button
+            className={buttonClass}
+            disabled={disabled}
+            onClick={() => setRows(rows.filter((_, n) => n !== i))}
+          >
+            Remove {r.code || "outcome"}
+          </button>
+        </div>
+      ))}
+      <button
+        className={buttonClass}
+        disabled={disabled}
+        onClick={() =>
+          setRows([
+            ...rows,
+            { code: "", description: "", ...(clo ? { plos: [] } : {}) },
+          ])
+        }
+      >
+        Add outcome
+      </button>
+    </section>
+  );
+}
+const blankObe = () => ({
+  outline: "",
+  feedback: "",
+  clos: [],
+  plos: [],
+  questions: [],
+  marks: [],
+  weeklyPlan: [],
+  cqi: [],
+  studentTarget: "",
+  cohortTarget: "",
+});
+function Obe({ id, administrative, run }) {
+  const [data, setData] = useState(null),
+    [doc, setDoc] = useState(blankObe),
+    [dirty, setDirty] = useState(false),
+    [reason, setReason] = useState("");
+  const load = async () => {
+    const d = await api.get(id, "obe");
+    setData(d);
+    setDoc(d.file?.document || blankObe());
+    setDirty(false);
+  };
+  useEffect(() => {
+    run(load);
+  }, [id]);
+  if (!data) return <p role="status">Loading course file…</p>;
+  const locked = data.file?.state === "approved";
+  const change = (key, value) => {
+    setDoc((d) => ({ ...d, [key]: value }));
+    setDirty(true);
+  };
+  const revision = data.file?.revision || 0;
+  return (
+    <div className="space-y-lg">
+      <p role="status">
+        {locked ? "Approved course file" : "Draft course file"} · Revision{" "}
+        {revision}
+        {dirty ? " · Unsaved changes" : ""}
+      </p>
+      <p className="text-body-sm text-on-surface-muted">
+        CLOs describe this course’s learning outcomes. PLOs describe program
+        outcomes. PLO results here are this course’s contribution, not a
+        complete program result.
+      </p>
+      <Area
+        label="Course outline / approved source references"
+        value={doc.outline}
+        disabled={locked}
+        onChange={(e) => change("outline", e.target.value)}
+      />
+      <OutcomeRows
+        title="Program learning outcomes (PLOs)"
+        rows={doc.plos}
+        disabled={locked}
+        setRows={(v) => change("plos", v)}
+      />
+      <OutcomeRows
+        title="Course learning outcomes (CLOs)"
+        rows={doc.clos}
+        disabled={locked}
+        clo
+        setRows={(v) => change("clos", v)}
+      />
+      <div className="grid gap-md sm:grid-cols-2">
+        <Field
+          label="Student attainment target (%) — institution approved"
+          type="number"
+          min="0"
+          max="100"
+          required
+          disabled={locked}
+          value={doc.studentTarget}
+          onChange={(e) =>
+            change(
+              "studentTarget",
+              e.target.value === "" ? "" : Number(e.target.value),
+            )
+          }
+        />
+        <Field
+          label="Cohort attainment target (%) — institution approved"
+          type="number"
+          min="0"
+          max="100"
+          required
+          disabled={locked}
+          value={doc.cohortTarget}
+          onChange={(e) =>
+            change(
+              "cohortTarget",
+              e.target.value === "" ? "" : Number(e.target.value),
+            )
+          }
+        />
+      </div>
+      <section className="space-y-sm">
+        <h3 className="text-headline-sm">Assessment questions</h3>
+        {doc.questions.map((q, i) => (
+          <div key={i} className="grid gap-sm sm:grid-cols-2 lg:grid-cols-5">
+            {[
+              ["code", "Question code"],
+              ["text", "Question / reference"],
+              ["clo", "CLO code"],
+              ["maximum", "Maximum marks"],
+            ].map(([key, label]) => (
+              <Field
+                key={key}
+                label={label}
+                disabled={locked}
+                type={key === "maximum" ? "number" : "text"}
+                value={q[key]}
+                onChange={(e) =>
+                  change(
+                    "questions",
+                    doc.questions.map((x, n) =>
+                      n === i
+                        ? {
+                            ...x,
+                            [key]:
+                              key === "maximum"
+                                ? Number(e.target.value)
+                                : e.target.value,
+                          }
+                        : x,
+                    ),
+                  )
+                }
+              />
+            ))}
+            <button
+              disabled={locked}
+              className={buttonClass}
+              onClick={() =>
+                change(
+                  "questions",
+                  doc.questions.filter((_, n) => n !== i),
+                )
+              }
+            >
+              Remove question
+            </button>
+          </div>
+        ))}
+        <button
+          className={buttonClass}
+          disabled={locked}
+          onClick={() =>
+            change("questions", [
+              ...doc.questions,
+              { code: "", text: "", clo: "", maximum: 1 },
+            ])
+          }
+        >
+          Add question
+        </button>
+      </section>
+      <section>
+        <h3 className="text-headline-sm mb-sm">Question marks</h3>
+        <p className="text-body-sm mb-sm">
+          Blank marks remain incomplete; they are not converted to zero.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr>
+                <th scope="col">Student</th>
+                {doc.questions.map((q, i) => (
+                  <th key={i} scope="col">
+                    {q.code || "Question"} / {q.maximum}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.students.map((s) => (
+                <tr key={s.id}>
+                  <th scope="row" className="pr-md">
+                    {s.registration_number} · {s.name}
+                  </th>
+                  {doc.questions.map((q, i) => (
+                    <td key={i}>
+                      <input
+                        className={inputClass}
+                        type="number"
+                        min="0"
+                        max={q.maximum}
+                        step="any"
+                        disabled={locked || !q.code}
+                        aria-label={`${s.name}: ${q.code}`}
+                        value={
+                          doc.marks.find(
+                            (m) =>
+                              m.studentId === s.id && m.question === q.code,
+                          )?.score ?? ""
+                        }
+                        onChange={(e) =>
+                          change("marks", [
+                            ...doc.marks.filter(
+                              (m) =>
+                                !(
+                                  m.studentId === s.id && m.question === q.code
+                                ),
+                            ),
+                            ...(e.target.value === ""
+                              ? []
+                              : [
+                                  {
+                                    studentId: s.id,
+                                    question: q.code,
+                                    score: Number(e.target.value),
+                                  },
+                                ]),
+                          ])
+                        }
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!data.students.length && (
+          <p>
+            Enroll students using the roster section below before entering
+            marks.
+          </p>
+        )}
+        <label className="block mt-md">
+          Import marks CSV (registration,question,score)
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            disabled={locked}
+            className="block mt-xs"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              run(async () => {
+                if (file.size > 1000000)
+                  throw new Error("CSV must be under 1 MB.");
+                const rows = (await file.text()).trim().split(/\r?\n/);
+                const marks = rows
+                  .slice(1)
+                  .filter(Boolean)
+                  .map((line) => {
+                    const [registration, question, value, ...extra] = line
+                      .split(",")
+                      .map((s) => s.trim());
+                    const student = data.students.find(
+                      (s) => s.registration_number === registration,
+                    );
+                    if (
+                      !student ||
+                      extra.length ||
+                      !value ||
+                      !Number.isFinite(Number(value))
+                    )
+                      throw new Error(
+                        "Use plain CSV without quoted commas and valid roster registration numbers.",
+                      );
+                    return {
+                      studentId: student.id,
+                      question,
+                      score: Number(value),
+                    };
+                  });
+                change("marks", marks);
+              });
+            }}
+          />
+        </label>
+      </section>
+      <section className="space-y-sm">
+        <h3 className="text-headline-sm">Weekly teaching plan</h3>
+        {doc.weeklyPlan.map((w, i) => (
+          <div key={i} className="grid gap-sm sm:grid-cols-3">
+            <Field
+              label="Week"
+              type="number"
+              disabled={locked}
+              value={w.week}
+              onChange={(e) =>
+                change(
+                  "weeklyPlan",
+                  doc.weeklyPlan.map((x, n) =>
+                    n === i ? { ...x, week: Number(e.target.value) } : x,
+                  ),
+                )
+              }
+            />
+            <Field
+              label="Topic"
+              disabled={locked}
+              value={w.topic}
+              onChange={(e) =>
+                change(
+                  "weeklyPlan",
+                  doc.weeklyPlan.map((x, n) =>
+                    n === i ? { ...x, topic: e.target.value } : x,
+                  ),
+                )
+              }
+            />
+            <button
+              disabled={locked}
+              className={buttonClass}
+              onClick={() =>
+                change(
+                  "weeklyPlan",
+                  doc.weeklyPlan.filter((_, n) => n !== i),
+                )
+              }
+            >
+              Remove week
+            </button>
+          </div>
+        ))}
+        <button
+          disabled={locked}
+          className={buttonClass}
+          onClick={() =>
+            change("weeklyPlan", [
+              ...doc.weeklyPlan,
+              { week: doc.weeklyPlan.length + 1, topic: "" },
+            ])
+          }
+        >
+          Add week
+        </button>
+      </section>
+      <Area
+        label="Instructor feedback and recommendations"
+        value={doc.feedback}
+        disabled={locked}
+        onChange={(e) => change("feedback", e.target.value)}
+      />
+      <section className="space-y-sm">
+        <h3 className="text-headline-sm">
+          Continuous quality improvement actions
+        </h3>
+        {doc.cqi.map((a, i) => (
+          <div key={i} className="grid gap-sm sm:grid-cols-3">
+            <Field
+              label="Action"
+              disabled={locked}
+              value={a.action}
+              onChange={(e) =>
+                change(
+                  "cqi",
+                  doc.cqi.map((x, n) =>
+                    n === i ? { ...x, action: e.target.value } : x,
+                  ),
+                )
+              }
+            />
+            <Field
+              label="Owner"
+              disabled={locked}
+              value={a.owner}
+              onChange={(e) =>
+                change(
+                  "cqi",
+                  doc.cqi.map((x, n) =>
+                    n === i ? { ...x, owner: e.target.value } : x,
+                  ),
+                )
+              }
+            />
+            <label>
+              Status
+              <select
+                className={inputClass}
+                disabled={locked}
+                value={a.status}
+                onChange={(e) =>
+                  change(
+                    "cqi",
+                    doc.cqi.map((x, n) =>
+                      n === i ? { ...x, status: e.target.value } : x,
+                    ),
+                  )
+                }
+              >
+                {["open", "in_progress", "closed"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ))}
+        <button
+          disabled={locked}
+          className={buttonClass}
+          onClick={() =>
+            change("cqi", [
+              ...doc.cqi,
+              { action: "", owner: "", status: "open" },
+            ])
+          }
+        >
+          Add improvement action
+        </button>
+      </section>
+      <div className="flex flex-wrap gap-sm">
+        <button
+          disabled={locked}
+          className="btn-primary min-h-[44px] px-md rounded-md"
+          onClick={() =>
+            run(async () => {
+              await api.save(id, "obe", { document: doc, revision });
+              await load();
+            })
+          }
+        >
+          Save and calculate
+        </button>
+        {administrative && !locked && (
+          <button
+            disabled={dirty || !data.file}
+            className={buttonClass}
+            onClick={() =>
+              run(async () => {
+                await api.transition(id, "approve", { revision });
+                await load();
+              })
+            }
+          >
+            Approve saved revision
+          </button>
+        )}
+        <button
+          className={buttonClass}
+          disabled={!data.file || dirty}
+          onClick={() => run(() => api.download(id, "obe", "json"))}
+        >
+          Export course file
+        </button>
+        <button
+          className={buttonClass}
+          disabled={!data.file || dirty}
+          onClick={() => run(() => api.download(id, "obe", "csv"))}
+        >
+          Export attainment CSV
+        </button>
+      </div>
+      {locked && administrative && (
+        <div className="space-y-sm">
+          <Field
+            label="Reason for reopening"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <button
+            className={buttonClass}
+            onClick={() =>
+              run(async () => {
+                await api.transition(id, "reopen", { revision, reason });
+                await load();
+              })
+            }
+          >
+            Reopen for correction
+          </button>
+        </div>
+      )}
+      {data.attainment && (
+        <section className="space-y-sm">
+          <h3 className="text-headline-sm">Saved attainment results</h3>
+          {dirty && (
+            <p>
+              These results reflect the saved revision. Save changes to
+              recalculate.
+            </p>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr>
+                  <th>Outcome</th>
+                  <th>Attainment</th>
+                  <th>Target</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...data.attainment.clos, ...data.attainment.plos].map((x) => (
+                  <tr key={x.code}>
+                    <td>{x.code}</td>
+                    <td>
+                      {x.percentage === null
+                        ? "Incomplete"
+                        : `${x.percentage.toFixed(2)}%`}
+                    </td>
+                    <td>
+                      {x.attained === null
+                        ? "Review required"
+                        : x.attained
+                          ? "Met"
+                          : "Not met"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Paper check: {data.scrutiny.totalMarks} total marks. Unassessed
+            CLOs: {data.scrutiny.unassessedClos.join(", ") || "none"}. Unmapped
+            CLOs: {data.scrutiny.unmappedClos.join(", ") || "none"}.
+          </p>
+          <p className="text-body-sm text-on-surface-muted">
+            Structural checks do not replace academic scrutiny. AI assistance is
+            not enabled in this workflow.
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}
+function Assessments({ id, run }) {
+  const [data, setData] = useState(null),
+    [reason, setReason] = useState(""),
+    [drafts, setDrafts] = useState({});
+  const load = async () => setData(await api.get(id, "assessments"));
+  useEffect(() => {
+    run(load);
+  }, [id]);
+  if (!data) return <p role="status">Loading assessments…</p>;
+  return (
+    <div className="space-y-md">
+      <p>
+        {data.policyId
+          ? "Approved policy applied."
+          : "Legacy grading scheme: maxima preserved; confirm suitability with your institution."}{" "}
+        Total maximum: {Object.values(data.maximums).reduce((a, b) => a + b, 0)}
+        .
+      </p>
+      <Field
+        label="Reason for an administrative correction after the editing window"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr>
+              <th>Student</th>
+              {Object.entries(data.maximums).map(([code, max]) => (
+                <th key={code}>
+                  {code} / {max}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.students.map((s) => (
+              <tr key={s.id}>
+                <th>
+                  {s.registration_number} · {s.name}
+                </th>
+                {Object.entries(data.maximums).map(([code, max]) => {
+                  const key = `${s.id}:${code}`;
+                  return (
+                    <td key={code}>
+                      <input
+                        aria-label={`${s.name}: ${code}`}
+                        className={inputClass}
+                        type="number"
+                        min="0"
+                        max={max}
+                        step="any"
+                        value={
+                          drafts[key] ??
+                          data.scores.find(
+                            (x) =>
+                              x.student_id === s.id &&
+                              x.component_code === code,
+                          )?.score ??
+                          ""
+                        }
+                        onChange={(e) =>
+                          setDrafts({ ...drafts, [key]: e.target.value })
+                        }
+                      />
+                      <button
+                        className={buttonClass}
+                        disabled={
+                          drafts[key] === undefined || drafts[key] === ""
+                        }
+                        onClick={() =>
+                          run(async () => {
+                            await api.save(id, "assessments", {
+                              studentId: s.id,
+                              componentCode: code,
+                              score: Number(drafts[key]),
+                              reason,
+                            });
+                            setDrafts((d) => {
+                              const n = { ...d };
+                              delete n[key];
+                              return n;
+                            });
+                            await load();
+                          })
+                        }
+                      >
+                        Save {code}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap gap-sm">
+        <button
+          className={buttonClass}
+          disabled={!!data.submission}
+          onClick={() =>
+            run(async () => {
+              await api.submit(id);
+              await load();
+            })
+          }
+        >
+          Submit results
+        </button>
+        <button
+          className={buttonClass}
+          onClick={() => run(() => api.download(id, "assessments", "csv"))}
+        >
+          Export CSV
+        </button>
+      </div>
+      {data.submission && (
+        <p>
+          Edit window ends:{" "}
+          {new Date(data.submission.editable_until).toLocaleString()}
+        </p>
+      )}
+    </div>
+  );
+}
+function Attendance({ id, run }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    run(async () => setData(await api.get(id, "attendance")));
+  }, [id]);
+  if (!data)
+    return (
+      <p>
+        Attendance summary requires an approved policy assigned before sessions
+        begin.
+      </p>
+    );
+  return (
+    <div className="space-y-md">
+      <p>
+        Minimum attendance: {data.rules.minimumAttendance}%. Basis:{" "}
+        {data.rules.basis}. Only finalized records count; pending records
+        prevent a final eligibility decision.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Attendance</th>
+              <th>Pending</th>
+              <th>Eligibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.students.map((s) => (
+              <tr key={s.id}>
+                <td>
+                  {s.registration_number} · {s.name}
+                </td>
+                <td>
+                  {s.percentage === null
+                    ? "No finalized sessions"
+                    : `${s.percentage.toFixed(2)}%`}
+                </td>
+                <td>{s.pending}</td>
+                <td>
+                  {s.eligible === null
+                    ? "Pending review"
+                    : s.eligible
+                      ? "Meets threshold"
+                      : "Below threshold"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button
+        className={buttonClass}
+        onClick={() => run(() => api.download(id, "attendance", "csv"))}
+      >
+        Export attendance CSV
+      </button>
+    </div>
+  );
+}
+function Policy({ id, run, refresh }) {
+  const [policies, setPolicies] = useState([]),
+    [selected, setSelected] = useState(""),
+    [name, setName] = useState(""),
+    [source, setSource] = useState("");
+  const [rules, setRules] = useState({
+    minimumAttendance: "",
+    basis: "session",
+    lateCredit: 1,
+    excused: "exclude",
+    editHours: 24,
+    lecture: {},
+    lab: {},
+  });
+  const [components, setComponents] = useState({ lecture: "", lab: "" });
+  const load = async () => setPolicies((await api.policies()).policies);
+  useEffect(() => {
+    run(load);
+  }, []);
+  return (
+    <section className="space-y-md">
+      <h3 className="text-headline-sm">Academic policy versions</h3>
+      <p>
+        Assign a policy before the first session, score or OBE file. Existing
+        records lock the offering’s policy.
+      </p>
+      <label>
+        Available policies
+        <select
+          className={inputClass}
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+        >
+          <option value="">Select approved policy</option>
+          {policies.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · v{p.version}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        disabled={!selected}
+        className={buttonClass}
+        onClick={() =>
+          run(async () => {
+            await api.assignPolicy(id, selected);
+            await refresh();
+          })
+        }
+      >
+        Assign policy
+      </button>
+      <details>
+        <summary className="cursor-pointer min-h-[44px]">
+          Publish a new policy version (institution administrators)
+        </summary>
+        <div className="space-y-md mt-md">
+          <Field
+            label="Policy name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Field
+            label="Approved institutional source / reference"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          />
+          <Field
+            label="Minimum attendance (%)"
+            type="number"
+            value={rules.minimumAttendance}
+            onChange={(e) =>
+              setRules({
+                ...rules,
+                minimumAttendance:
+                  e.target.value === "" ? "" : Number(e.target.value),
+              })
+            }
+          />
+          <label>
+            Attendance basis
+            <select
+              className={inputClass}
+              value={rules.basis}
+              onChange={(e) => setRules({ ...rules, basis: e.target.value })}
+            >
+              <option value="session">Sessions</option>
+              <option value="hours">Hours</option>
+            </select>
+          </label>
+          <Field
+            label="Late attendance credit (0–1)"
+            type="number"
+            min="0"
+            max="1"
+            step="0.1"
+            value={rules.lateCredit}
+            onChange={(e) =>
+              setRules({ ...rules, lateCredit: Number(e.target.value) })
+            }
+          />
+          <label>
+            Excused absence treatment
+            <select
+              className={inputClass}
+              value={rules.excused}
+              onChange={(e) => setRules({ ...rules, excused: e.target.value })}
+            >
+              {["exclude", "present", "absent"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <Field
+            label="Editing window (hours)"
+            type="number"
+            value={rules.editHours}
+            onChange={(e) =>
+              setRules({ ...rules, editHours: Number(e.target.value) })
+            }
+          />
+          {["lecture", "lab"].map((type) => (
+            <Area
+              key={type}
+              label={`${type} components: one code,maximum per line`}
+              placeholder="mid,25"
+              value={components[type]}
+              onChange={(e) =>
+                setComponents({ ...components, [type]: e.target.value })
+              }
+            />
+          ))}
+          <button
+            className={buttonClass}
+            onClick={() =>
+              run(async () => {
+                const parsed = { ...rules };
+                for (const type of ["lecture", "lab"]) {
+                  const rows = components[type]
+                    .trim()
+                    .split("\n")
+                    .map((line) => line.split(",").map((s) => s.trim()));
+                  if (
+                    rows.some((r) => r.length !== 2) ||
+                    new Set(rows.map((r) => r[0])).size !== rows.length
+                  )
+                    throw new Error(
+                      "Each component needs a unique code and maximum.",
+                    );
+                  parsed[type] = Object.fromEntries(
+                    rows.map(([c, m]) => [c, Number(m)]),
+                  );
+                }
+                await api.createPolicy({ name, source, rules: parsed });
+                await load();
+              })
+            }
+          >
+            Publish immutable version
+          </button>
+        </div>
+      </details>
+    </section>
+  );
+}
+export default function AcademicWorkspace({ module = "obe" }) {
+  const { role } = useAuth(),
+    administrative = ["org_admin", "department_admin"].includes(role);
+  const [courses, setCourses] = useState([]),
+    [id, setId] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(""),
+    [students, setStudents] = useState(""),
+    [reload, setReload] = useState(0);
+  const run = async (fn) => {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const refresh = async () => setCourses((await api.offerings()).offerings);
+  useEffect(() => {
+    run(refresh);
+  }, []);
+  const selected = courses.find((c) => c.id === id);
+  return (
+    <div className="mx-auto max-w-6xl space-y-lg">
+      <header>
+        <h1 className="text-headline-lg">
+          {module === "obe"
+            ? "Outcome based education"
+            : module === "assessments"
+              ? "Assessments"
+              : "Attendance reports"}
+        </h1>
+        <p className="text-body-sm text-on-surface-muted">
+          {module === "obe"
+            ? "Manage course outcomes, evidence and academic approval within irid.ai."
+            : "Manage records in your authorized institution and course scope."}
+        </p>
+      </header>
+      {error && <StatusBanner type="error" message={error} />}{" "}
+      {message && <p role="status">{message}</p>}{" "}
+      {busy && <p role="status">Working…</p>}
+      <label className="block">
+        Course offering
+        <select
+          className={inputClass}
+          value={id}
+          onChange={(e) => {
+            if (
+              id &&
+              !window.confirm("Switch course? Unsaved edits will be lost.")
+            )
+              return;
+            setId(e.target.value);
+            setError("");
+          }}
+        >
+          <option value="">Select a course</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.code} · {c.title} · {c.semester}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!courses.length && !busy && (
+        <p>
+          No course offerings are available. An administrator can create
+          academic records in Administration.
+        </p>
+      )}
+      {id && (
+        <fieldset disabled={busy} className="space-y-lg min-w-0">
+          <p>
+            {selected?.policy_name
+              ? `${selected.policy_name} · version ${selected.policy_version}`
+              : "No policy assigned"}
+          </p>
+          <section className="flat-card p-lg">
+            {module === "obe" ? (
+              <Obe
+                key={`${id}:${reload}`}
+                id={id}
+                administrative={administrative}
+                run={run}
+              />
+            ) : module === "assessments" ? (
+              <Assessments key={`${id}:${reload}`} id={id} run={run} />
+            ) : (
+              <Attendance key={`${id}:${reload}`} id={id} run={run} />
+            )}
+          </section>
+          {administrative && (
+            <section className="flat-card p-lg space-y-lg">
+              <Policy key={id} id={id} run={run} refresh={refresh} />
+              <details>
+                <summary className="cursor-pointer min-h-[44px]">
+                  Enroll students without biometrics
+                </summary>
+                <Area
+                  label="One registration number,name per line (up to 200)"
+                  value={students}
+                  onChange={(e) => setStudents(e.target.value)}
+                />
+                <button
+                  className={buttonClass}
+                  onClick={() =>
+                    run(async () => {
+                      const rows = students
+                        .trim()
+                        .split("\n")
+                        .map((line) => {
+                          const n = line.indexOf(",");
+                          if (n < 1)
+                            throw new Error(
+                              "Use registration number,name per line.",
+                            );
+                          return {
+                            registrationNumber: line.slice(0, n).trim(),
+                            name: line.slice(n + 1).trim(),
+                          };
+                        });
+                      const result = await api.enroll(id, rows);
+                      setStudents("");
+                      setMessage(`${result.enrolled} students enrolled.`);
+                      setReload((x) => x + 1);
+                    })
+                  }
+                >
+                  Enroll students
+                </button>
+              </details>
+            </section>
+          )}
+        </fieldset>
+      )}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import AcademicWorkspace from './pages/AcademicWorkspace.jsx';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
@@ -29,7 +30,7 @@ const PAGE_TITLES = {
   '/attendance': 'Attendance', '/reports': 'Recognition report',
   '/administration': 'Administration',
   '/teaching': 'My teaching schedule',
-  '/gradebook': 'Class gradebook',
+  '/gradebook': 'Assessments', '/obe': 'Outcome based education', '/attendance-reports': 'Attendance reports',
   '/announcements': 'Announcements',
 };
 
@@ -40,10 +41,10 @@ function RouteMetadata() {
 }
 
 function RoleHome() {
-  const { isPending, isAuthenticated, role } = useAuth();
+  const { isPending, isAuthenticated, role, entitlements } = useAuth();
   if (isPending) return <p role="status" className="p-lg text-body-sm text-on-surface-muted">Checking your access…</p>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={role === 'super_admin' ? '/administration' : role === 'teacher' ? '/teaching' : role === 'log_viewer' ? '/logs' : '/dashboard'} replace />;
+  return <Navigate to={role === 'super_admin' ? '/administration' : role === 'teacher' ? (entitlements.attendance_beta ? '/teaching' : entitlements.obe ? '/obe' : entitlements.assessments ? '/gradebook' : '/announcements') : role === 'log_viewer' ? '/logs' : '/dashboard'} replace />;
 }
 
 function AppShell() {
@@ -110,7 +111,9 @@ function AppShell() {
           />
           <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
           <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
-          <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="attendance_beta"><GradebookPage /></ProtectedRoute>} />
+          <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />
+          <Route path="/obe" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="obe"><AcademicWorkspace module="obe" /></ProtectedRoute>} />
+          <Route path="/attendance-reports" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="attendance_beta"><AcademicWorkspace module="attendance" /></ProtectedRoute>} />
           <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher']}><AnnouncementsPage /></ProtectedRoute>} />
           <Route path="/attendance" element={<ProtectedRoute roles={['org_admin', 'department_admin']} module="attendance_beta"><AttendancePage /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security"><ReportsPage /></ProtectedRoute>} />

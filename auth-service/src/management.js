@@ -1,3 +1,5 @@
+import { MODULES, selectMembership } from './modules.js';
+import { createAcademicRouter } from './academic-router.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -28,13 +30,17 @@ async function actorFor(request) {
   if (!session?.user) return null;
   const memberships = await db.query(
     `SELECT m.id AS "memberId", m.role, m."organizationId", o.name AS "organizationName",
-            EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id = m."organizationId" AND e.module_key = 'security' AND e.status = 'active' AND (e.ends_at IS NULL OR e.ends_at > NOW())) AS "securityEnabled",
-            EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id = m."organizationId" AND e.module_key = 'attendance_beta' AND e.status = 'active' AND (e.ends_at IS NULL OR e.ends_at > NOW())) AS "attendanceEnabled"
+            EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id = m."organizationId" AND e.module_key = 'security' AND e.status = 'active' AND e.starts_at <= NOW() AND (e.ends_at IS NULL OR e.ends_at > NOW())) AS "securityEnabled",
+            EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id = m."organizationId" AND e.module_key = 'attendance_beta' AND e.status = 'active' AND e.starts_at <= NOW() AND (e.ends_at IS NULL OR e.ends_at > NOW())) AS "attendanceEnabled",
+             EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id=m."organizationId" AND e.module_key='assessments' AND e.status='active' AND e.starts_at<=NOW() AND (e.ends_at IS NULL OR e.ends_at>NOW())) AS "assessmentsEnabled",
+             EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id=m."organizationId" AND e.module_key='obe' AND e.status='active' AND e.starts_at<=NOW() AND (e.ends_at IS NULL OR e.ends_at>NOW())) AS "obeEnabled"
        FROM member m JOIN organization o ON o.id = m."organizationId"
       WHERE m."userId" = $1 ORDER BY m."createdAt"`,
     [session.user.id],
   );
-  return { user: session.user, memberships: memberships.rows };
+  const selected = await db.query('SELECT organization_id FROM user_active_organizations WHERE user_id=$1', [session.user.id]);
+  const active = selectMembership(memberships.rows, selected.rows[0]?.organization_id);
+  return { user: session.user, allMemberships: memberships.rows, memberships: session.user.role === 'super_admin' ? [] : (active ? [active] : []), activeOrganizationId: active?.organizationId || null };
 }
 
 async function removeCreatedUser(userId) {
@@ -48,7 +54,7 @@ async function removeCreatedUser(userId) {
 
 async function academicActor(request) {
   const membership = request.actor.memberships.find((item) => ['owner', 'org_admin', 'department_admin'].includes(item.role));
-  if (!membership || !membership.attendanceEnabled) return null;
+  if (!membership || !(membership.attendanceEnabled || membership.assessmentsEnabled || membership.obeEnabled)) return null;
   if (['owner', 'org_admin'].includes(membership.role)) return { membership, departmentIds: null };
   const assigned = await db.query(
     `SELECT department_id::text AS id FROM department_admin_assignments WHERE member_id=$1`,
@@ -78,6 +84,16 @@ export function createManagementRouter() {
     }
   });
 
+  router.use((request,response,next) => {
+    const membership=request.actor.memberships[0];
+    const path=request.path;
+    const field=path.includes('/gradebook/') ? 'assessmentsEnabled'
+      : path.startsWith('/teacher/sessions/') || /^\/academic\/sessions\//.test(path) ? 'attendanceEnabled' : null;
+    if(field && !membership?.[field]) return error(response,403,'This module is not active.');
+    next();
+  });
+  router.use(createAcademicRouter());
+
   router.get('/context', (request, response) => {
     const { user, memberships } = request.actor;
     if (user.role !== 'super_admin' && memberships.length === 0) {
@@ -85,7 +101,7 @@ export function createManagementRouter() {
     }
     return response.json({
       user: { id: user.id, name: user.name, email: user.email, role: user.role || 'user' },
-      memberships,
+      memberships, allMemberships: request.actor.allMemberships, activeOrganizationId: request.actor.activeOrganizationId,
     });
   });
 
@@ -97,7 +113,7 @@ export function createManagementRouter() {
         `SELECT o.id, o.name, o.slug, o."createdAt",
                 u.id AS "administratorId", u.name AS "administratorName", u.email AS "administratorEmail"
                 ,COALESCE(entitlements.security, 'suspended') AS "securityStatus"
-                ,COALESCE(entitlements.attendance, 'suspended') AS "attendanceStatus"
+                ,COALESCE(entitlements.attendance, 'suspended') AS "attendanceStatus", COALESCE(entitlements.assessments,'suspended') AS "assessmentsStatus", COALESCE(entitlements.obe,'suspended') AS "obeStatus"
            FROM organization o
            LEFT JOIN LATERAL (
              SELECT m."userId" FROM member m
@@ -107,8 +123,8 @@ export function createManagementRouter() {
            LEFT JOIN "user" u ON u.id = administrator_member."userId"
            LEFT JOIN LATERAL (
              SELECT MAX(status) FILTER (WHERE module_key = 'security') AS security,
-                    MAX(status) FILTER (WHERE module_key = 'attendance_beta') AS attendance
-               FROM organization_entitlements WHERE organization_id = o.id
+                    MAX(status) FILTER (WHERE module_key = 'attendance_beta') AS attendance, MAX(status) FILTER (WHERE module_key='assessments') AS assessments, MAX(status) FILTER (WHERE module_key='obe') AS obe
+               FROM organization_entitlements WHERE organization_id = o.id AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())
            ) entitlements ON TRUE
           WHERE $1 = ''
              OR POSITION(lower($1) IN lower(o.name)) > 0
@@ -128,7 +144,7 @@ export function createManagementRouter() {
     if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
     const moduleKey = request.params.moduleKey;
     const nextStatus = request.body?.status;
-    if (!['security', 'attendance_beta'].includes(moduleKey) || !['active', 'suspended'].includes(nextStatus)) {
+    if (!MODULES.includes(moduleKey) || !['active', 'suspended'].includes(nextStatus)) {
       return error(response, 400, 'Invalid subscription module or status.');
     }
     const client = await db.connect();
@@ -506,7 +522,7 @@ export function createManagementRouter() {
 
   router.get('/teacher/gradebook/:offeringId', async (request, response) => {
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');
-    if(!membership||!membership.attendanceEnabled)return error(response,403,'Attendance access is not active.');
+    if(!membership||!membership.assessmentsEnabled)return error(response,403,'Attendance access is not active.');
     try{
       const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);
       if(offering.rowCount!==1)return error(response,404,'Assigned course was not found.');
@@ -518,7 +534,7 @@ export function createManagementRouter() {
 
   router.put('/teacher/gradebook/:offeringId/scores', async (request, response) => {
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');
-    if(!membership||!membership.attendanceEnabled)return error(response,403,'Attendance access is not active.');
+    if(!membership||!membership.assessmentsEnabled)return error(response,403,'Attendance access is not active.');
     const lectureMaximums={quiz1:2.5,quiz2:2.5,quiz3:2.5,quiz4:2.5,assignment1:3,assignment2:3,assignment3:3,assignment4:3,mid:25,final:50};
     const labMaximums={...Object.fromEntries(Array.from({length:16},(_,index)=>[`task${String(index+1).padStart(2,'0')}`,1.5625])),lab_paper:25,viva:50};
     const {studentId,componentCode}=request.body||{};const score=Number(request.body?.score);
@@ -534,7 +550,7 @@ export function createManagementRouter() {
   });
 
   router.post('/teacher/gradebook/:offeringId/submit', async (request,response)=>{
-    const membership=request.actor.memberships.find((item)=>item.role==='teacher');if(!membership||!membership.attendanceEnabled)return error(response,403,'Attendance access is not active.');
+    const membership=request.actor.memberships.find((item)=>item.role==='teacher');if(!membership||!membership.assessmentsEnabled)return error(response,403,'Attendance access is not active.');
     const owned=await db.query(`SELECT co.id,co.department_id FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);if(owned.rowCount!==1)return error(response,404,'Assigned course was not found.');
     try{const result=await db.query(`INSERT INTO gradebook_submissions(offering_id,first_submitted_at,editable_until,submitted_by_user_id) VALUES($1,NOW(),NOW()+INTERVAL '24 hours',$2) ON CONFLICT(offering_id) DO NOTHING RETURNING first_submitted_at AS "firstSubmittedAt",editable_until AS "editableUntil"`,[request.params.offeringId,request.actor.user.id]);if(!result.rowCount)return error(response,409,'Results were already submitted; the original 24-hour window cannot be restarted.');await db.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,'SUBMIT_GRADEBOOK','course_offering',$4)`,[membership.organizationId,owned.rows[0].department_id,request.actor.user.id,request.params.offeringId]);return response.status(201).json(result.rows[0]);}catch{return error(response,409,'Results could not be submitted.');}
   });
@@ -713,17 +729,17 @@ export function createManagementRouter() {
     if (!membership || !membership.attendanceEnabled) return error(response, 403, 'Attendance access is not active.');
     const client = await db.connect();
     try { await client.query('BEGIN');
-      const row = await client.query(`SELECT te.id,te.department_id,te.room_id,te.day_of_week,te.start_time,te.end_time,t.id teacher_id,
+      const row = await client.query(`SELECT co.policy_id,te.id,te.department_id,te.room_id,te.day_of_week,te.start_time,te.end_time,t.id teacher_id,
           COALESCE(os.timezone,'Asia/Karachi') timezone
         FROM timetable_entries te JOIN course_offerings co ON co.id=te.offering_id JOIN teachers t ON t.id=co.teacher_id
         LEFT JOIN organization_settings os ON os.organization_id=te.organization_id
         WHERE te.id=$1 AND te.organization_id=$2 AND t.user_id=$3 AND te.archived_at IS NULL AND co.archived_at IS NULL
           AND $4::date >= te.effective_from AND (te.effective_until IS NULL OR $4::date <= te.effective_until)
-          AND EXTRACT(ISODOW FROM $4::date)=te.day_of_week FOR UPDATE OF te`, [request.body.timetableEntryId,membership.organizationId,request.actor.user.id,request.body.scheduledDate]);
+          AND EXTRACT(ISODOW FROM $4::date)=te.day_of_week FOR UPDATE OF te,co`, [request.body.timetableEntryId,membership.organizationId,request.actor.user.id,request.body.scheduledDate]);
       if (row.rowCount!==1) { await client.query('ROLLBACK'); return error(response,404,'Assigned timetable entry not found.'); }
       const item=row.rows[0]; const roomId=request.body.actualRoomId||item.room_id;
       const room=await client.query(`SELECT r.id,c.id camera_id FROM rooms r LEFT JOIN cameras c ON c.room_id=r.id AND c.purpose='attendance' AND c.enabled AND c.archived_at IS NULL WHERE r.id=$1 AND r.organization_id=$2 AND r.archived_at IS NULL`,[roomId,membership.organizationId]);
-      if(room.rowCount!==1||!room.rows[0].camera_id){await client.query('ROLLBACK');return error(response,409,'Selected room has no enabled camera.');}
+      if(room.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Selected room is unavailable.');}
       const scheduledDate=request.body.scheduledDate;
       const times=await client.query(`SELECT (($1::date+$2::time) AT TIME ZONE $4) scheduled_start,(($1::date+$3::time) AT TIME ZONE $4) scheduled_end,
         CASE WHEN $5::text='' THEN (($1::date+$2::time) AT TIME ZONE $4) ELSE ($5::timestamp AT TIME ZONE $4) END actual_start,
@@ -733,14 +749,15 @@ export function createManagementRouter() {
         || actualStart.getTime()!==times.rows[0].scheduled_start.getTime()
         || actualEnd.getTime()!==times.rows[0].scheduled_end.getTime();
       if(changed&&!request.body.overrideReason?.trim()){await client.query('ROLLBACK');return error(response,400,'A reason is required for room or time changes.');}
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(room.rows[0].camera_id)]);
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(roomId)]);
       const occupied=await client.query(`SELECT cs.id,cs.actual_end,r.code room_code
           FROM class_sessions cs JOIN rooms r ON r.id=cs.actual_room_id
-         WHERE cs.camera_id=$1 AND cs.organization_id=$2 AND cs.state='active' AND cs.actual_end>NOW()
-         LIMIT 1`,[room.rows[0].camera_id,membership.organizationId]);
+         WHERE cs.actual_room_id=$1 AND cs.organization_id=$2 AND cs.state='active' AND cs.actual_end>NOW()
+         LIMIT 1`,[roomId,membership.organizationId]);
       if(occupied.rowCount){await client.query('ROLLBACK');return error(response,409,`The ${occupied.rows[0].room_code} camera is already assigned to an active class until ${occupied.rows[0].actual_end.toISOString()}.`);}
       const sessionId=randomUUID();
       await client.query(`INSERT INTO class_sessions (id,organization_id,department_id,timetable_entry_id,teacher_id,scheduled_room_id,actual_room_id,camera_id,scheduled_start,scheduled_end,actual_start,actual_end,state,override_reason,started_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14)`,[sessionId,membership.organizationId,item.department_id,item.id,item.teacher_id,item.room_id,roomId,room.rows[0].camera_id,times.rows[0].scheduled_start,times.rows[0].scheduled_end,actualStart,actualEnd,request.body.overrideReason?.trim()||null,request.actor.user.id]);
+      await client.query('UPDATE class_sessions SET policy_id=$1 WHERE id=$2',[item.policy_id,sessionId]);
       await client.query(`INSERT INTO attendance_records (session_id,student_id,status,evidence_status) SELECT $1,ce.student_id,'unresolved','not_seen' FROM course_enrollments ce JOIN course_offerings co ON co.id=ce.offering_id WHERE co.id=(SELECT offering_id FROM timetable_entries WHERE id=$2) AND ce.dropped_at IS NULL`,[sessionId,item.id]);
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'START_CLASS','class_session',$4,$5::jsonb,$6)`,[membership.organizationId,item.department_id,request.actor.user.id,sessionId,JSON.stringify({roomId,actualStart,actualEnd}),request.body.overrideReason?.trim()||null]);
       await client.query('COMMIT'); return response.status(201).json({sessionId,state:'active',roomId,cameraId:room.rows[0].camera_id});
@@ -787,6 +804,8 @@ export function createManagementRouter() {
   router.post('/teacher/sessions/:sessionId/finalize', async (request, response) => {
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');if(!membership||!membership.attendanceEnabled)return error(response,403,'Attendance access is not active.');
     const client=await db.connect();try{await client.query('BEGIN');
+      const locked=await client.query(`SELECT cs.id FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3 AND cs.state='review' FOR UPDATE OF cs`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);
+      if(!locked.rowCount){await client.query('ROLLBACK');return error(response,409,'Attendance is not open for finalization.');}
       const unresolved=await client.query(`SELECT COUNT(*)::int count FROM attendance_records ar JOIN class_sessions cs ON cs.id=ar.session_id JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3 AND cs.state='review' AND ar.status='unresolved'`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);
       if(unresolved.rows[0]?.count!==0){await client.query('ROLLBACK');return error(response,409,'Resolve every student before finalizing attendance.');}
       const done=await client.query(`UPDATE class_sessions cs SET state='finalized',finalized_by_user_id=$1,finalized_at=NOW() FROM teachers t WHERE cs.id=$2 AND cs.organization_id=$3 AND cs.teacher_id=t.id AND t.user_id=$1 AND cs.state='review' RETURNING cs.department_id`,[request.actor.user.id,request.params.sessionId,membership.organizationId]);

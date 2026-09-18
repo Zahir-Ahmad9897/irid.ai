@@ -74,7 +74,7 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
           <td className="px-lg py-md"><p className="text-body-sm font-semibold text-on-surface">{organization.name}</p><p className="text-caption text-on-surface-muted">{organization.slug}</p></td>
           <td className="px-lg py-md"><p className="text-body-sm text-on-surface">{organization.administratorName || 'Not assigned'}</p><p className="text-caption text-on-surface-muted">{organization.administratorEmail || 'No administrator email'}</p></td>
           <td className="px-lg py-md"><div className="flex flex-wrap gap-xs">
-            {[['security', 'Alpha · Security', organization.securityStatus], ['attendance_beta', 'Beta · Attendance', organization.attendanceStatus]].map(([key, label, status]) => {
+            {[['security', 'Alpha · Security', organization.securityStatus], ['attendance_beta', 'Attendance', organization.attendanceStatus], ['assessments', 'Assessments', organization.assessmentsStatus], ['obe', 'OBE', organization.obeStatus]].map(([key, label, status]) => {
               const busy = updatingModule === `${organization.id}:${key}`;
               return <button key={key} type="button" disabled={busy} onClick={() => toggleModule(organization, key, status)} aria-pressed={status === 'active'}
                 className={`min-h-[36px] px-sm rounded-md text-caption font-semibold border ${status === 'active' ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-surface-base text-on-surface-muted border-border-subtle'} disabled:opacity-50`}>

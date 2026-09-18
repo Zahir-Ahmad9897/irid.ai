@@ -5,7 +5,7 @@ import AttendanceWebcamPanel from '../components/AttendanceWebcamPanel.jsx';
 import { managementApi } from '../management-api.js';
 
 const days = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const attendanceStatuses = ['present', 'absent', 'late', 'excused'];
+const attendanceStatuses = ['unresolved', 'present', 'absent', 'late', 'excused'];
 
 function nextDate(day, effectiveFrom, forceFollowingWeek = false) {
   const date = new Date();
@@ -59,13 +59,13 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
     {customize && <div className="grid gap-md sm:grid-cols-2">
       <label className="text-label-md space-y-xs sm:col-span-2"><span>Room for this class</span>
         <select className="input-flat min-h-[44px] px-md rounded-md w-full" value={values.actualRoomId} onChange={(event) => setValues((old) => ({ ...old, actualRoomId: event.target.value }))}>
-          {rooms.map((room) => <option key={room.id} value={room.id} disabled={!room.cameraId}>{room.code} — {room.name}{room.cameraId ? ' — camera ready' : ' — no attendance camera'}</option>)}
+          {rooms.map((room) => <option key={room.id} value={room.id}>{room.code} — {room.name}{room.cameraId ? ' — camera ready' : ' — manual attendance'}</option>)}
         </select>
       </label>
       <label className="text-label-md space-y-xs"><span>Class starts</span><input type="datetime-local" className="input-flat min-h-[44px] px-md rounded-md w-full" value={values.actualStart} onChange={(event) => setValues((old) => ({ ...old, actualStart: event.target.value }))} /></label>
       <label className="text-label-md space-y-xs"><span>Class ends</span><input type="datetime-local" className="input-flat min-h-[44px] px-md rounded-md w-full" value={values.actualEnd} onChange={(event) => setValues((old) => ({ ...old, actualEnd: event.target.value }))} /></label>
       {changed && <label className="text-label-md space-y-xs sm:col-span-2"><span>Reason for this change</span><input required className="input-flat min-h-[44px] px-md rounded-md w-full" value={values.overrideReason} onChange={(event) => setValues((old) => ({ ...old, overrideReason: event.target.value }))} placeholder="For example: scheduled room is unavailable" /></label>}
-      {selectedRoom && <p className="text-body-sm text-on-surface-muted sm:col-span-2 inline-flex items-center gap-xs"><Camera className="w-4 h-4" aria-hidden="true" />The {selectedRoom.code} attendance camera will be reserved for this class.</p>}
+      {selectedRoom && <p className="text-body-sm text-on-surface-muted sm:col-span-2 inline-flex items-center gap-xs"><Camera className="w-4 h-4" aria-hidden="true" />{selectedRoom.cameraId ? `The ${selectedRoom.code} camera is reserved for this class.` : 'This class will use manual attendance.'}</p>}
     </div>}
     <div className="flex flex-wrap gap-sm">
       <button type="button" onClick={submit} disabled={pending || (changed && !values.overrideReason.trim())} className="btn-primary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center">{pending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}Start class</button>
@@ -88,7 +88,7 @@ export default function TeacherSchedulePage() {
     try {
       await managementApi.startClass(input);
       setSelected(null);
-      setState({ pending: false, error: '', success: 'Class started. The room camera is reserved until you stop the class or its end time is reached.' });
+      setState({ pending: false, error: '', success: 'Class started. Use available biometric evidence or stop the class and review attendance manually.' });
       await load();
     } catch (error) { setState({ pending: false, error: error.message, success: '' }); }
   };
@@ -96,7 +96,7 @@ export default function TeacherSchedulePage() {
     setState({ pending: true, error: '', success: '' });
     try {
       const result = stop ? await managementApi.endClass(sessionId) : await managementApi.sessionAttendance(sessionId);
-      setReview({ ...result, students: result.students.map((student) => ({ ...student, status: student.status === 'unresolved' ? 'absent' : student.status, reason: '' })) });
+      setReview({ ...result, students: result.students.map((student) => ({ ...student, status: student.status, reason: '' })) });
       setState({ pending: false, error: '', success: stop ? 'Class stopped. Review the remaining attendance, then finalize it.' : '' });
       await load();
     } catch (error) { setState({ pending: false, error: error.message, success: '' }); }
@@ -105,6 +105,7 @@ export default function TeacherSchedulePage() {
   const finalize = async () => {
     setState({ pending: true, error: '', success: '' });
     try {
+      if(review.students.some(s=>s.status==='unresolved'))throw new Error('Review every unresolved student before finalizing.');
       if (review.students.length) await managementApi.reviewAttendance(review.sessionId, review.students.map(({ id, status, reason }) => ({ studentId: id, status, reason })));
       await managementApi.finalizeAttendance(review.sessionId);
       setReview(null);
@@ -119,8 +120,8 @@ export default function TeacherSchedulePage() {
     <header className="flex gap-md"><CalendarDays className="w-7 h-7 text-primary" aria-hidden="true" /><div><h1 className="text-headline-lg">My classes</h1><p className="text-body-sm text-on-surface-muted">Start with the timetable defaults, or change the room and time for one class.</p></div></header>
     {state.error && <StatusBanner type="error" message={state.error} />}{state.success && <StatusBanner type="success" message={state.success} />}
     <div className="space-y-md">{timetable.map((entry) => <article key={entry.id} className="flat-card p-lg flex flex-col gap-md lg:flex-row lg:items-center lg:justify-between">
-      <div><p className="text-label-md text-primary">{entry.courseCode}</p><h2 className="text-headline-md">{entry.courseTitle}</h2><p className="text-body-sm text-on-surface-muted mt-xs">{entry.department} · {entry.semester}</p><p className="text-body-sm mt-xs">{days[entry.dayOfWeek]} {entry.startTime.slice(0, 5)}–{entry.endTime.slice(0, 5)} · {entry.roomCode} — {entry.roomName}</p>{entry.sessionState === 'active' && <p className="text-body-sm text-status-success mt-sm inline-flex items-center gap-xs"><Camera className="w-4 h-4" aria-hidden="true" />{entry.activeRoomCode} camera assigned until {new Date(entry.activeEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}</div>
-      {entry.sessionState === 'active' ? <div className="flex flex-wrap gap-sm"><button type="button" onClick={() => setWebcamSession(entry)} className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"><Camera className="w-4 h-4" aria-hidden="true" />Use webcam attendance</button><button type="button" onClick={() => openReview(entry.activeSessionId, true)} disabled={state.pending} className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm text-status-error"><Square className="w-4 h-4" aria-hidden="true" />Stop class</button></div> : entry.sessionState === 'review' ? <div className="flex flex-wrap gap-sm"><button type="button" onClick={() => openReview(entry.activeSessionId)} className="btn-primary min-h-[44px] px-lg rounded-md">Review attendance</button><button type="button" onClick={() => { setSelected({ ...entry, scheduleNext: true }); setState((old) => ({ ...old, error: '', success: '' })); }} className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"><CalendarPlus className="w-4 h-4" aria-hidden="true" />Schedule next class</button></div> : <button type="button" onClick={() => { setSelected(entry); setState((old) => ({ ...old, error: '', success: '' })); }} className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"><Play className="w-4 h-4" aria-hidden="true" />Start class</button>}
+      <div><p className="text-label-md text-primary">{entry.courseCode}</p><h2 className="text-headline-md">{entry.courseTitle}</h2><p className="text-body-sm text-on-surface-muted mt-xs">{entry.department} · {entry.semester}</p><p className="text-body-sm mt-xs">{days[entry.dayOfWeek]} {entry.startTime.slice(0, 5)}–{entry.endTime.slice(0, 5)} · {entry.roomCode} — {entry.roomName}</p>{entry.sessionState === 'active' && <p className="text-body-sm text-status-success mt-sm inline-flex items-center gap-xs"><Camera className="w-4 h-4" aria-hidden="true" />{entry.activeRoomCode} class active until {new Date(entry.activeEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}</div>
+      {entry.sessionState === 'active' ? <div className="flex flex-wrap gap-sm"><button type="button" disabled={!entry.activeCameraId} onClick={() => setWebcamSession(entry)} className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"><Camera className="w-4 h-4" aria-hidden="true" />Use webcam attendance</button><button type="button" onClick={() => openReview(entry.activeSessionId, true)} disabled={state.pending} className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm text-status-error"><Square className="w-4 h-4" aria-hidden="true" />Stop class</button></div> : entry.sessionState === 'review' ? <div className="flex flex-wrap gap-sm"><button type="button" onClick={() => openReview(entry.activeSessionId)} className="btn-primary min-h-[44px] px-lg rounded-md">Review attendance</button><button type="button" onClick={() => { setSelected({ ...entry, scheduleNext: true }); setState((old) => ({ ...old, error: '', success: '' })); }} className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"><CalendarPlus className="w-4 h-4" aria-hidden="true" />Schedule next class</button></div> : <button type="button" onClick={() => { setSelected(entry); setState((old) => ({ ...old, error: '', success: '' })); }} className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"><Play className="w-4 h-4" aria-hidden="true" />Start class</button>}
     </article>)}{!timetable.length && <div className="flat-card p-xl text-center text-on-surface-muted">No courses are assigned to you.</div>}</div>
     {selected && <StartClassPanel key={selected.id} entry={selected} rooms={data.rooms} pending={state.pending} onStart={start} onCancel={() => setSelected(null)} />}
     {webcamSession && <AttendanceWebcamPanel sessionId={webcamSession.activeSessionId} courseTitle={webcamSession.courseTitle} onClose={() => setWebcamSession(null)} />}

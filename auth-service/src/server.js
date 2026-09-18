@@ -1,3 +1,5 @@
+import { migrateApplication } from './migrations.js';
+import { db } from './db.js';
 import cors from 'cors';
 import express from 'express';
 import { toNodeHandler } from 'better-auth/node';
@@ -9,6 +11,7 @@ import { startClassSessionExpiryWorker } from './session-expiry.js';
 if (process.env.RUN_MIGRATIONS === 'true') {
   const { runMigrations } = await getMigrations(auth.options);
   await runMigrations();
+  await migrateApplication(db);
 }
 
 const app = express();
@@ -18,8 +21,9 @@ const origins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000,http://lo
 
 app.use(cors({ origin: origins, credentials: true }));
 app.all('/api/auth/*', toNodeHandler(auth));
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use('/api/management', createManagementRouter());
+app.use((error, _request, response, _next) => { response.status(error.status || 500).json({ error: { message: error.status === 413 ? 'Request is too large.' : 'Request could not be completed.' } }); });
 app.get('/health', (_request, response) => response.json({ status: 'healthy' }));
 
 const port = Number(process.env.PORT || 3005);
