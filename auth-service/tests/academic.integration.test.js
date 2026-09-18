@@ -42,6 +42,11 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  await expect(path+'/obe','PUT',{revision:2,document},409);
  await expect(path+'/policy','PUT',{policyId:policy.id},409);
  assert.equal((await call(path+'/obe')).data.attainment.clos[0].percentage,100);
+ await query('UPDATE course_enrollments SET dropped_at=NOW() WHERE offering_id=$1 AND student_id=$2',[id,student]);
+ const frozen=await expect(path+'/obe','GET',null,200);
+ assert.equal(frozen.attainment.clos[0].percentage,100);
+ assert.equal(frozen.students[0].id,student);
+ await query('UPDATE course_enrollments SET dropped_at=NULL WHERE offering_id=$1 AND student_id=$2',[id,student]);
  await expect(path+'/obe/reopen','POST',{revision:2,reason:'Correction'},200);
  await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:15},200);
  await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:21},400);

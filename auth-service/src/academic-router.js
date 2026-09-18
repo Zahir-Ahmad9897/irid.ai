@@ -549,16 +549,16 @@ export function createAcademicRouter() {
             [co.id, co.organization_id],
           )
         ).rows[0] || null;
-      const liveAttainment = file
-        ? calculateAttainment(
-            file.document,
-            students.map((s) => s.id),
-          )
-        : null;
-      const attainment =
+      const approvedSnapshot =
         file?.state === "approved" && file.approval_snapshot
-          ? file.approval_snapshot.attainment
-          : liveAttainment;
+          ? file.approval_snapshot
+          : null;
+      const attainment = approvedSnapshot
+        ? approvedSnapshot.attainment
+        : file
+          ? calculateAttainment(file.document, students.map((s) => s.id))
+          : null;
+      const evidenceStudents = approvedSnapshot?.roster || students;
       if (req.query.format === "json")
         return res
           .type("application/json")
@@ -569,7 +569,7 @@ export function createAcademicRouter() {
               title: co.title,
               policyId: co.policy_id,
               file,
-              students,
+              students: evidenceStudents,
               attainment,
             }),
           );
@@ -604,7 +604,7 @@ export function createAcademicRouter() {
           );
       res.json({
         file,
-        students,
+        students: evidenceStudents,
         attainment,
         scrutiny: file ? scrutinize(file.document) : null,
       });
