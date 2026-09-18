@@ -8,6 +8,7 @@ Branch: `codex/modular-obe-improvements`
 |---|---|---|---|
 | QA-OBE-001 | High | Approve a complete OBE file, drop its marked student, then read the approved file. The API returned HTTP 500 because it recalculated against the live roster before using the immutable snapshot. | Approved reads and exports now use the approval roster and attainment snapshot without live recalculation. Integration regression retained. |
 | QA-AUTH-001 | High | Live recognition requests a JWT every 900 ms. The 60/15-minute auth limiter blocks a normal session in about one minute. | Added expiry-aware token caching, concurrent request deduplication, cache clearing on login/logout, a strict sign-in limit and a separate operational auth limit. |
+| QA-ENROLL-001 | High | The bulk screen submitted only photo and name, but the backend requires registration number and department; every bulk student request failed with HTTP 400. | Added an explicit `REGISTRATION__STUDENT_NAME` contract, editable validation, department selection, keyboard activation and complete multipart metadata. |
 
 ## Automated adversarial coverage
 
