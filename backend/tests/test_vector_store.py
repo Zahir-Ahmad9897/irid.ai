@@ -69,6 +69,17 @@ def test_identical_embeddings_are_isolated_by_organization_filter(store):
     assert store.search("org-b", sample, model_version="arcface-v1")[0].person_id == "b"
 
 
+def test_session_roster_filter_excludes_closer_outsider(store):
+    outsider, roster_member = vector(77), vector(78)
+    store.upsert_embeddings(identity(person="outsider"), [outsider])
+    store.upsert_embeddings(identity(person="roster-member"), [roster_member])
+    unrestricted = store.search("org-a", outsider, model_version="arcface-v1")
+    restricted = store.search("org-a", outsider, model_version="arcface-v1", person_ids=["roster-member"])
+    assert unrestricted[0].person_id == "outsider"
+    assert restricted[0].person_id == "roster-member"
+    assert store.search("org-a", outsider, model_version="arcface-v1", person_ids=[]) == []
+
+
 @pytest.mark.parametrize("org", ["", " ", None])
 def test_missing_organization_context_fails_closed(store, org):
     with pytest.raises(VectorValidationError):
