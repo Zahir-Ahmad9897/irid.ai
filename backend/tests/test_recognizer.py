@@ -1,107 +1,152 @@
-"""
-test_recognizer.py
-------------------
-Basic unit tests for FaceRecognizer's enroll and recognize business logic.
-Uses unittest.mock to bypass actual ONNX file loading and inference to ensure 
-fast, isolated testing of the JSON gallery and cosine similarity math.
-"""
-
-import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import pytest
 
+from src.liveness import LivenessResult
 from src.recognizer import FaceRecognizer
+from src.vector_store import VectorIdentity, VectorSearchResult
 
 
-class TestFaceRecognizerLogic(unittest.TestCase):
-    @patch("src.recognizer.ort.InferenceSession")
-    @patch("src.recognizer.FaceAnalysis")
-    def setUp(self, mock_face_analysis, mock_ort_session) -> None:
-        """Sets up the FaceRecognizer with mocked ONNX and InsightFace components."""
-        # Bypass the physical file existence check for the unit test
-        with patch("pathlib.Path.exists", return_value=True):
-            self.recognizer = FaceRecognizer(
-                onnx_model_path="dummy_model.onnx",
-                gallery_path="dummy_gallery.json",
-            )
-        
-        # Isolate the gallery in memory; disable actual disk I/O
-        self.recognizer.gallery = {}
-        self.recognizer._save_gallery = MagicMock()
-        self.recognizer._load_gallery = MagicMock()
+class FakeVectorStore:
+    def __init__(self):
+        self.results = []
+        self.identities = []
+        self.upserts = []
+        self.deleted = []
 
-    def _generate_normalized_embedding(self) -> np.ndarray:
-        """Helper to generate a valid 512-D L2-normalized vector."""
-        emb = np.random.rand(512).astype(np.float32)
-        return emb / np.linalg.norm(emb)
+    def search(self, organization_id, embedding, *, model_version, limit=1):
+        assert organization_id
+        return self.results[:limit]
 
-    def test_enroll_success(self) -> None:
-        """Tests successful enrollment of a single detected face."""
-        dummy_embedding = self._generate_normalized_embedding()
-        
-        # Mock process_image to simulate detecting exactly one face
-        self.recognizer.process_image = MagicMock(return_value=[{
-            "bbox": [10, 10, 100, 100],
-            "landmarks": [[0, 0]] * 5,
-            "embedding": dummy_embedding
-        }])
-        
-        dummy_image = np.zeros((200, 200, 3), dtype=np.uint8)
-        result = self.recognizer.enroll("Alice", dummy_image)
-        
-        self.assertEqual(result["status"], "success")
-        self.assertIn("Alice", self.recognizer.gallery)
-        self.assertEqual(len(self.recognizer.gallery["Alice"]), 1)
-        # Verify the exact embedding was saved
-        np.testing.assert_array_almost_equal(
-            self.recognizer.gallery["Alice"][0], 
-            dummy_embedding.tolist()
+    def upsert_embeddings(self, identity, embeddings):
+        self.upserts.append((identity, embeddings))
+        return ["point-1"]
+
+    def list_identities(self, organization_id):
+        return self.identities
+
+    def delete_person(self, organization_id, person_id):
+        self.deleted.append((organization_id, person_id))
+        return 1
+
+    def health_check(self):
+        return True
+
+
+@pytest.fixture()
+def recognizer():
+    instance = FaceRecognizer.__new__(FaceRecognizer)
+    instance.vector_store = FakeVectorStore()
+    instance.model_version = "arcface-v1"
+    instance.input_name = "input"
+    instance.session = MagicMock()
+    instance.liveness_detector = SimpleNamespace(live_threshold=0.8, spoof_threshold=0.2, model_id="pad")
+    instance.temporal_liveness = MagicMock()
+    return instance
+
+
+def candidate(score):
+    return VectorSearchResult("point", "person-a", "Alice", score, "department-a", "student", "arcface-v1")
+
+
+@pytest.mark.parametrize("score,threshold,matched", [(0.4, 0.4, True), (0.3999, 0.4, False), (0.9001, 0.9, True)])
+def test_acceptance_threshold_is_preserved(recognizer, score, threshold, matched):
+    recognizer.vector_store.results = [candidate(score)]
+    name, person_id, returned_score, decision = recognizer._identify_embedding("org-a", np.ones(512), threshold)
+    assert decision is matched
+    assert returned_score == round(score, 4)
+    assert (name, person_id) == (("Alice", "person-a") if matched else ("Unknown", None))
+
+
+def test_correct_top_candidate_below_threshold_is_unknown(recognizer):
+    recognizer.vector_store.results = [candidate(0.79)]
+    assert recognizer._identify_embedding("org-a", np.ones(512), 0.8) == ("Unknown", None, 0.79, False)
+
+
+def test_empty_gallery_is_unknown(recognizer):
+    assert recognizer._identify_embedding("org-a", np.ones(512), 0.4) == ("Unknown", None, 0.0, False)
+
+
+def test_prepare_enrollment_rejects_no_and_multiple_faces(recognizer):
+    recognizer.detect_faces = MagicMock(return_value=[])
+    assert recognizer.prepare_enrollment(np.zeros((10, 10, 3)))["status"] == "error"
+    recognizer.detect_faces.return_value = [{}, {}]
+    assert "Multiple" in recognizer.prepare_enrollment(np.zeros((10, 10, 3)))["message"]
+
+
+def test_commit_enrollment_passes_verified_metadata(recognizer):
+    recognizer.vector_store.identities = [{"id": "person-a", "name": "Alice", "samples": 2}]
+    identity = VectorIdentity("org-a", "person-a", "Alice", "department-a", "student", "arcface-v1")
+    result = recognizer.commit_enrollment(identity, np.ones(512))
+    assert result["samples_count"] == 2
+    assert recognizer.vector_store.upserts[0][0] == identity
+
+
+def test_recognition_requires_organization_context(recognizer):
+    with pytest.raises(ValueError, match="Organization"):
+        recognizer.recognize(np.zeros((10, 10, 3)), "")
+
+
+def test_uploaded_image_bypasses_pad_but_still_runs_identity(recognizer):
+    recognizer.detect_faces = MagicMock(return_value=[{"bbox": [0, 0, 8, 8], "landmarks": np.zeros((5, 2))}])
+    recognizer.extract_embedding = MagicMock(return_value=np.ones(512))
+    recognizer.vector_store.results = [candidate(0.9)]
+    with patch("src.recognizer.align_face", return_value=np.zeros((112, 112, 3))):
+        result = recognizer.recognize(np.zeros((20, 20, 3)), "org-a", mode="image")
+    assert result[0]["matched"] is True
+    assert result[0]["liveness"] is None
+
+
+@pytest.mark.parametrize("status", ["spoof", "uncertain"])
+def test_video_pad_blocks_arcface_and_vector_search(recognizer, status):
+    face = {"bbox": [0, 0, 8, 8], "landmarks": np.zeros((5, 2))}
+    recognizer.detect_faces = MagicMock(return_value=[face])
+    observation = LivenessResult(status=status, score=0.1, threshold=0.8, spoof_threshold=0.2, model="pad", frames_evaluated=3)
+    recognizer._evaluate_liveness = MagicMock(return_value=observation)
+    recognizer.temporal_liveness.update.return_value = [observation]
+    recognizer.vector_store.search = MagicMock()
+    result = recognizer.recognize(np.zeros((20, 20, 3)), "org-a", mode="video", stream_key="stream-one")
+    assert result[0]["matched"] is False
+    assert result[0]["similarity"] is None
+    recognizer.vector_store.search.assert_not_called()
+
+
+def test_security_video_skips_pad_and_runs_identity(recognizer):
+    face = {"bbox": [0, 0, 8, 8], "landmarks": np.zeros((5, 2))}
+    recognizer.detect_faces = MagicMock(return_value=[face])
+    recognizer._evaluate_liveness = MagicMock()
+    recognizer.extract_embedding = MagicMock(return_value=np.ones(512))
+    recognizer.vector_store.results = [candidate(0.9)]
+    with patch("src.recognizer.align_face", return_value=np.zeros((112, 112, 3))):
+        result = recognizer.recognize(
+            np.zeros((20, 20, 3)), "org-a", mode="video",
+            stream_key="gate-camera", require_liveness=False,
         )
-
-    def test_recognize_match(self) -> None:
-        """Tests recognition logic when query perfectly matches an enrolled embedding."""
-        known_embedding = self._generate_normalized_embedding()
-        self.recognizer.gallery = {"Alice": [known_embedding.tolist()]}
-        
-        # Mock process_image to return the exact same embedding
-        self.recognizer.process_image = MagicMock(return_value=[{
-            "bbox": [10, 10, 100, 100],
-            "landmarks": [[0, 0]] * 5,
-            "embedding": known_embedding
-        }])
-        
-        dummy_image = np.zeros((200, 200, 3), dtype=np.uint8)
-        predictions = self.recognizer.recognize(dummy_image, threshold=0.4)
-        
-        self.assertEqual(len(predictions), 1)
-        self.assertEqual(predictions[0]["name"], "Alice")
-        self.assertTrue(predictions[0]["matched"])
-        # Dot product of identical normalized vectors is 1.0
-        self.assertAlmostEqual(predictions[0]["similarity"], 1.0, places=5)
-
-    def test_recognize_unknown(self) -> None:
-        """Tests recognition logic when similarity falls below the threshold."""
-        known_embedding = self._generate_normalized_embedding()
-        self.recognizer.gallery = {"Alice": [known_embedding.tolist()]}
-        
-        # Generate a completely orthogonal/different embedding for the query
-        query_embedding = -known_embedding  # Cosine similarity will be -1.0
-        
-        self.recognizer.process_image = MagicMock(return_value=[{
-            "bbox": [10, 10, 100, 100],
-            "landmarks": [[0, 0]] * 5,
-            "embedding": query_embedding
-        }])
-        
-        dummy_image = np.zeros((200, 200, 3), dtype=np.uint8)
-        predictions = self.recognizer.recognize(dummy_image, threshold=0.4)
-        
-        self.assertEqual(len(predictions), 1)
-        self.assertEqual(predictions[0]["name"], "Unknown")
-        self.assertFalse(predictions[0]["matched"])
-        self.assertLess(predictions[0]["similarity"], 0.4)
+    assert result[0]["matched"] is True
+    assert result[0]["liveness"] is None
+    recognizer._evaluate_liveness.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_attendance_fails_closed_when_pad_model_is_unavailable(recognizer):
+    face = {"bbox": [0, 0, 8, 8], "landmarks": np.zeros((5, 2))}
+    recognizer.detect_faces = MagicMock(return_value=[face])
+    recognizer.liveness_detector = None
+    recognizer.liveness_load_error = "liveness_model_unavailable"
+    recognizer._liveness_initialized = True
+    recognizer.vector_store.search = MagicMock()
+    result = recognizer.recognize(
+        np.zeros((20, 20, 3)), "org-a", mode="video",
+        stream_key="class-camera", require_liveness=True,
+    )
+    assert result[0]["matched"] is False
+    assert result[0]["liveness"]["status"] == "uncertain"
+    assert result[0]["liveness"]["reason"] == "liveness_model_unavailable"
+    recognizer.vector_store.search.assert_not_called()
+
+
+def test_delete_is_scoped_by_organization_and_person(recognizer):
+    result = recognizer.delete_identity("org-a", "person-a", "Alice")
+    assert result["removed_samples"] == 1
+    assert recognizer.vector_store.deleted == [("org-a", "person-a")]

@@ -4,49 +4,56 @@
 
 /* ── Design tokens ────────────────────────────────────── */
 :root {
-  /* Ink & Brass Base */
-  --bg-color: #14151A;
-  --surface-base: #191A20;
-  --surface-elevated: #1E2026;
-  --surface-card: #24262C;
-  --surface-hover: #2A2D35;
+  /* Light neutral surfaces */
+  --bg-color: #FEFEFE;
+  --surface-base: #F8FAFC;
+  --surface-elevated: #FFFFFF;
+  --surface-card: #FFFFFF;
+  --surface-hover: #EEF6F6;
+  --auth-background: #FEFEFE;
+  --auth-card-background: #FFF9F0;
   
   /* Text */
-  --on-surface: #EDEBE6;
-  --on-surface-variant: #6B6F76;
-  --on-surface-muted: #4A4D54;
+  --on-surface: #0F172A;
+  --on-surface-variant: #475569;
+  --on-surface-muted: #64748B;
 
   /* Borders */
-  --border-subtle: rgba(107, 111, 118, 0.2);
-  --border-hover: rgba(107, 111, 118, 0.4);
+  --border-subtle: #E2E8F0;
+  --border-hover: #B8C7D9;
 
-  /* Brass Accent */
-  --accent-brass: #B08D57;
-  --accent-brass-hover: #C5A069;
-  --accent-brass-soft: rgba(176, 141, 87, 0.15);
+  /* Primary Accent (Cobalt Blue) */
+  --accent-primary: #2563EB;
+  --accent-primary-hover: #3B82F6;
+  --accent-primary-soft: rgba(37, 99, 235, 0.15);
 
-  /* Desaturated Status Colors */
-  --status-success: #5A9D78;
-  --status-success-bg: rgba(90, 157, 120, 0.12);
-  --status-success-border: rgba(90, 157, 120, 0.25);
+  /* Secondary Accent (Teal) */
+  --accent-secondary: #0F766E;
+  --accent-secondary-hover: #115E59;
+  --accent-secondary-soft: rgba(15, 118, 110, 0.12);
+
+  /* Status Colors */
+  --status-success: #047857;
+  --status-success-bg: rgba(4, 120, 87, 0.10);
+  --status-success-border: rgba(4, 120, 87, 0.28);
   
-  --status-error: #BD5A5A;
-  --status-error-bg: rgba(189, 90, 90, 0.12);
-  --status-error-border: rgba(189, 90, 90, 0.25);
+  --status-error: #E11D48;
+  --status-error-bg: rgba(225, 29, 72, 0.12);
+  --status-error-border: rgba(225, 29, 72, 0.25);
   
-  --status-warning: #B09857;
-  --status-warning-bg: rgba(176, 152, 87, 0.12);
-  --status-warning-border: rgba(176, 152, 87, 0.25);
+  --status-warning: #F59E0B;
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-border: rgba(245, 158, 11, 0.25);
   
-  --status-info: #5A7C9D;
-  --status-info-bg: rgba(90, 124, 157, 0.12);
-  --status-info-border: rgba(90, 124, 157, 0.25);
+  --status-info: #3B82F6;
+  --status-info-bg: rgba(59, 130, 246, 0.12);
+  --status-info-border: rgba(59, 130, 246, 0.25);
 
-  /* Shadows (Actual Elevation Only, No Glow) */
-  --shadow-level-2: 0 4px 12px 0 rgba(0, 0, 0, 0.3);
-  --shadow-level-3: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
+  /* Elevation */
+  --shadow-level-2: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-level-3: 0 12px 30px rgba(15, 23, 42, 0.14);
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 /* ── Base styles ──────────────────────────────────────── */
@@ -59,11 +66,38 @@ body {
   background-color: var(--bg-color);
   color: var(--on-surface);
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* ── Focus Rings (Ink & Brass) ────────────────────────── */
+.auth-shell {
+  background-color: var(--auth-background);
+}
+
+.auth-card {
+  background-color: var(--auth-card-background);
+}
+
+button, input, select, textarea { font: inherit; }
+button { touch-action: manipulation; }
+
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 999;
+  transform: translateY(-200%);
+  background: var(--accent-primary);
+  color: #fff;
+  padding: 0.75rem 1rem;
+  border-radius: 0.375rem;
+  font-weight: 700;
+}
+.skip-link:focus { transform: translateY(0); }
+
+/* ── Focus Rings ────────────────────────── */
 *:focus-visible {
-  outline: 2px solid var(--accent-brass);
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
 
@@ -77,7 +111,7 @@ select:focus-visible,
 textarea:focus-visible,
 [role='button']:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--accent-brass);
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -92,6 +126,7 @@ textarea:focus-visible,
 /* ── Custom scrollbar ─────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -101,17 +136,17 @@ textarea:focus-visible,
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--on-surface-variant);
+  background: var(--on-surface-muted);
 }
 
-/* ── Flat Matte Components ────────────────────────────── */
+/* ── Tactical Operator Components ────────────────────────────── */
 @layer components {
   /* Flat solid card */
   .flat-card {
     background-color: var(--surface-card);
     border: 1px solid var(--border-subtle);
-    border-radius: 1rem;
-    transition: border-color 0.2s ease;
+    border-radius: 0.5rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
   .flat-card:hover {
     border-color: var(--border-hover);
@@ -119,42 +154,39 @@ textarea:focus-visible,
 
   /* Solid sidebar */
   .flat-sidebar {
-    background-color: var(--surface-elevated);
+    background-color: var(--surface-base);
     border-right: 1px solid var(--border-subtle);
   }
 
   /* Solid accent text */
-  .text-brass {
-    color: var(--accent-brass);
+  .text-primary {
+    color: var(--accent-primary);
   }
 
   /* Solid border block */
-  .border-brass {
-    border: 1px solid var(--accent-brass);
+  .border-primary {
+    border: 1px solid var(--accent-primary);
   }
 
-  /* Flat Brass Button */
+  /* Flat Primary Button */
   .btn-primary {
-    background-color: var(--accent-brass);
-    color: var(--bg-color);
+    background-color: var(--accent-primary);
+    color: #ffffff;
     font-weight: 600;
     border: 1px solid transparent;
-    transition: all 0.2s ease;
+    transition: all 0.15s ease;
   }
   .btn-primary:hover {
-    background-color: var(--accent-brass-hover);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-level-2);
+    background-color: var(--accent-primary-hover);
   }
   .btn-primary:active {
-    transform: translateY(0);
+    transform: scale(0.98);
   }
   .btn-primary:disabled {
-    opacity: 0.4;
+    opacity: 0.5;
     cursor: not-allowed;
     transform: none;
-    box-shadow: none;
-    background-color: var(--on-surface-variant);
+    background-color: var(--surface-hover);
     color: var(--on-surface-muted);
   }
 
@@ -163,19 +195,21 @@ textarea:focus-visible,
     background-color: var(--surface-base);
     border: 1px solid var(--border-subtle);
     color: var(--on-surface);
-    transition: all 0.2s ease;
+    transition: all 0.15s ease;
+    border-radius: 0.375rem;
   }
   .input-flat::placeholder {
     color: var(--on-surface-variant);
   }
   .input-flat:focus {
-    border-color: var(--accent-brass);
+    border-color: var(--accent-primary);
     outline: none;
     background-color: var(--surface-elevated);
+    box-shadow: 0 0 0 1px var(--accent-primary);
   }
 
   /* Range slider styling */
-  .range-brass {
+  .range-accent {
     -webkit-appearance: none;
     appearance: none;
     height: 4px;
@@ -184,17 +218,32 @@ textarea:focus-visible,
     border: 1px solid var(--border-subtle);
     outline: none;
   }
-  .range-brass::-webkit-slider-thumb {
+  .range-accent::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: var(--accent-brass);
+    background: var(--accent-primary);
     cursor: pointer;
     transition: transform 0.1s ease;
+    border: 2px solid var(--bg-color);
   }
-  .range-brass::-webkit-slider-thumb:hover {
-    transform: scale(1.1);
+  .range-accent::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
   }
+
+  /* Bounding Box Corner Brackets */
+  .bbox-corner {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: inherit;
+    border-style: solid;
+    border-width: 0;
+  }
+  .bbox-tl { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
+  .bbox-tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
+  .bbox-bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
+  .bbox-br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
 }

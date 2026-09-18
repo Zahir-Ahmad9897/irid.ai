@@ -6,5 +6,13 @@ export default defineConfig({
   server: {
     host: true, // Exposes the server to the Docker network
     port: 3000,
+    proxy: {
+      '/api/auth': { target: 'http://localhost:3005', changeOrigin: true },
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+    },
   }
 })

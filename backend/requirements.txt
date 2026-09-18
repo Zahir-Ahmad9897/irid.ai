@@ -3,10 +3,12 @@ uvicorn[standard]==0.30.6
 python-multipart==0.0.9
 pydantic==2.9.2
 python-dotenv==1.0.1
+psycopg[binary,pool]==3.2.10
+PyJWT[crypto]==2.10.1
 
 numpy==1.26.4
 opencv-python-headless==4.10.0.84
-faiss-cpu==1.8.0.post1
+qdrant-client==1.15.1
 onnxruntime==1.19.2
 insightface==0.7.3
 huggingface_hub==0.25.1

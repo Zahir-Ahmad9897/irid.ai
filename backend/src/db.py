@@ -1,92 +1,142 @@
-"""
-src/db.py
----------
-SQLite persistence layer: connection management, schema initialization,
-and helper functions for system logs and the deletion audit log.
-
-Reconstructed to match every call site in api/main.py and api/auth.py:
-  - init_db()                                   -> create tables if missing
-  - get_db()                                     -> context manager yielding
-                                                     a sqlite3.Connection with
-                                                     row_factory = sqlite3.Row
-  - insert_log(camera, name, status, confidence) -> system_logs table
-  - insert_audit(action, target, actor)          -> audit_logs table
-
-The users/sessions tables used by api/auth.py are created separately via
-init_auth_db(), but share this same database file and get_db() connection.
-"""
+"""PostgreSQL persistence for operational and audit events."""
 
 import os
-import sqlite3
+from uuid import uuid4
 from contextlib import contextmanager
 
-# Persisted via the `./backend/data:/app/data` volume mount in docker-compose.yml
-DB_DIR = os.getenv("DB_DIR", "data")
-DB_PATH = os.getenv("DB_PATH", os.path.join(DB_DIR, "app.db"))
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is required; SQLite is no longer supported")
+
+POOL = ConnectionPool(
+    conninfo=DATABASE_URL,
+    min_size=int(os.getenv("DB_POOL_MIN", "1")),
+    max_size=int(os.getenv("DB_POOL_MAX", "10")),
+    kwargs={"row_factory": dict_row},
+    open=False,
+)
 
 
 def init_db() -> None:
-    """Creates the core application tables if they don't already exist."""
-    os.makedirs(DB_DIR, exist_ok=True)
-    with get_db() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS system_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL DEFAULT (datetime('now')),
-                camera TEXT,
-                name TEXT,
-                status TEXT NOT NULL,
-                confidence REAL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS audit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL DEFAULT (datetime('now')),
-                action TEXT NOT NULL,
-                target TEXT,
-                actor TEXT
-            )
-            """
-        )
-        conn.commit()
+    POOL.open(wait=True)
+
+
+def close_db() -> None:
+    POOL.close()
 
 
 @contextmanager
 def get_db():
-    """
-    Context manager yielding a sqlite3.Connection with row_factory set so
-    rows behave like dicts (supports both `dict(row)` and `row["col"]`).
-    Usable both as `with get_db() as conn: conn.execute(...)` and
-    `with get_db() as conn: cursor = conn.cursor(); cursor.execute(...)`.
-    """
-    os.makedirs(DB_DIR, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    try:
+    with POOL.connection() as conn:
         yield conn
-    finally:
-        conn.close()
 
 
-def insert_log(camera: str, name: str | None, status: str, confidence: float | None) -> None:
-    """Records a single recognition event (enrollment or recognize call)."""
+def insert_log(
+    camera: str,
+    name: str | None,
+    status: str,
+    confidence: float | None,
+    liveness_status: str | None = None,
+    liveness_score: float | None = None,
+    liveness_model: str | None = None,
+    liveness_frames: int | None = None,
+    organization_id: str | None = None,
+    department_id: str | None = None,
+) -> None:
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO system_logs (camera, name, status, confidence) VALUES (?, ?, ?, ?)",
-            (camera, name, status, confidence),
+            """INSERT INTO system_logs
+               (camera, name, status, confidence, liveness_status, liveness_score,
+                liveness_model, liveness_frames, organization_id, department_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (camera, name, status, confidence, liveness_status, liveness_score,
+             liveness_model, liveness_frames, organization_id, department_id),
         )
-        conn.commit()
 
 
 def insert_audit(action: str, target: str | None, actor: str) -> None:
-    """Records an administrative action (currently: identity deletion)."""
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO audit_logs (action, target, actor) VALUES (?, ?, ?)",
+            "INSERT INTO audit_logs (action, target, actor) VALUES (%s, %s, %s)",
             (action, target, actor),
         )
-        conn.commit()
+
+
+def insert_biometric_identity(
+    organization_id: str,
+    department_id: str | None,
+    gallery_name: str,
+    display_name: str,
+    enrolled_by_user_id: str,
+    registration_number: str | None = None,
+    person_type: str = "student",
+    semester_id: str | None = None,
+    batch_number: str | None = None,
+    course_offering_ids: list[str] | None = None,
+) -> dict:
+    """Persist tenant-safe directory metadata; never stores an embedding or image."""
+    with get_db() as conn:
+        person_id = None
+        if department_id and (registration_number or person_type == "faculty"):
+            existing = conn.execute(
+                "SELECT id, department_id FROM people WHERE organization_id=%s AND registration_number=%s AND archived_at IS NULL FOR UPDATE",
+                (organization_id, registration_number),
+            ).fetchone() if registration_number else None
+            if existing and str(existing["department_id"]) != str(department_id):
+                raise ValueError("Registration number already belongs to another department.")
+            if existing:
+                person_id = existing["id"]
+                conn.execute(
+                    "UPDATE people SET name=%s,enrollment_status='enrolled',enrolled_by_user_id=%s,semester_id=%s,batch_number=%s,updated_at=NOW() WHERE id=%s",
+                    (display_name, enrolled_by_user_id, semester_id, batch_number, person_id),
+                )
+            else:
+                person_id = str(uuid4())
+                conn.execute(
+                    """INSERT INTO people
+                       (id,organization_id,department_id,person_type,registration_number,name,enrollment_status,enrolled_by_user_id,semester_id,batch_number)
+                       VALUES (%s,%s,%s,%s,%s,%s,'enrolled',%s,%s,%s)""",
+                    (person_id, organization_id, department_id, person_type, registration_number, display_name, enrolled_by_user_id, semester_id, batch_number),
+                )
+            for offering_id in course_offering_ids or []:
+                conn.execute(
+                    """INSERT INTO course_enrollments (offering_id,student_id)
+                       SELECT id,%s FROM course_offerings WHERE id=%s AND organization_id=%s
+                         AND department_id=%s AND semester_id=%s AND archived_at IS NULL
+                       ON CONFLICT (offering_id,student_id) DO UPDATE SET dropped_at=NULL""",
+                    (person_id, offering_id, organization_id, department_id, semester_id),
+                )
+        stable_gallery_name = str(person_id or gallery_name)
+        existing_biometric = conn.execute(
+            "SELECT id FROM biometric_identity_records WHERE organization_id=%s AND person_id=%s AND archived_at IS NULL FOR UPDATE",
+            (organization_id, person_id),
+        ).fetchone() if person_id else None
+        conn.execute(
+            """INSERT INTO biometric_identity_records
+               (id, organization_id, department_id, gallery_name, display_name, enrolled_by_user_id, person_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (organization_id, department_id, gallery_name)
+               DO UPDATE SET display_name = EXCLUDED.display_name,
+                             enrolled_by_user_id = EXCLUDED.enrolled_by_user_id,
+                             person_id = EXCLUDED.person_id, enrolled_at = NOW(), archived_at = NULL""",
+            (str(uuid4()), organization_id, department_id, stable_gallery_name, display_name, enrolled_by_user_id, person_id),
+        )
+        return {"person_id": str(person_id) if person_id else None, "record_created": existing_biometric is None}
+
+
+def compensate_failed_vector_enrollment(organization_id: str, person_id: str, record_created: bool) -> None:
+    """Remove only metadata created by a vector write that failed."""
+    if not record_created:
+        return
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE biometric_identity_records SET archived_at=NOW() WHERE organization_id=%s AND person_id=%s AND archived_at IS NULL",
+            (organization_id, person_id),
+        )
+        conn.execute(
+            "UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE organization_id=%s AND id=%s",
+            (organization_id, person_id),
+        )

@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useRef } from 'react';
+import React, { useCallback, useId, useState, useRef } from 'react';
 import { UploadCloud, X } from 'lucide-react';
 
 /**
@@ -21,17 +21,26 @@ export default function UploadZone({
   overlay = null,
   onImageLoad,
   imgRef,
+  onError,
 }) {
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef(null);
+  const inputId = useId();
 
   const acceptFile = useCallback(
     (selected) => {
       if (!selected) return;
-      if (!/^image\/(jpeg|jpg|png)$/.test(selected.type)) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(selected.type)) {
+        onError?.('Use a JPG, PNG, or WebP image.');
+        return;
+      }
+      if (selected.size > 10 * 1024 * 1024) {
+        onError?.('The image must be 10 MB or smaller.');
+        return;
+      }
       onFileSelect(selected);
     },
-    [onFileSelect]
+    [onFileSelect, onError]
   );
 
   const handleDrop = (e) => {
@@ -51,20 +60,22 @@ export default function UploadZone({
   if (previewUrl) {
     return (
       <div className="relative rounded-xl overflow-hidden border border-border-subtle bg-surface-base flex justify-center items-center group">
-        <img
-          ref={imgRef}
-          src={previewUrl}
-          alt="Uploaded preview"
-          className="object-contain max-h-[420px] w-auto"
-          onLoad={(e) =>
-            onImageLoad?.({ w: e.target.naturalWidth, h: e.target.naturalHeight })
-          }
-        />
-        {overlay}
+        <div className="relative max-w-full">
+          <img
+            ref={imgRef}
+            src={previewUrl}
+            alt={`Selected image preview${file?.name ? `: ${file.name}` : ''}`}
+            className="block object-contain max-h-[420px] max-w-full w-auto"
+            onLoad={(e) =>
+              onImageLoad?.({ w: e.target.naturalWidth, h: e.target.naturalHeight })
+            }
+          />
+          {overlay}
+        </div>
         <button
           type="button"
           onClick={onClear}
-          className="absolute top-md right-md p-2 bg-surface-elevated/90 backdrop-blur border border-border-subtle shadow-level-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+          className="absolute top-md right-md p-2 min-w-[44px] min-h-[44px] bg-surface-elevated border border-border-subtle shadow-level-2 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors"
           aria-label="Remove image"
         >
           <X className="w-4 h-4" />
@@ -74,26 +85,25 @@ export default function UploadZone({
   }
 
   return (
-    <div
-      onClick={() => inputRef.current?.click()}
+    <label
+      htmlFor={inputId}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragActive(true);
       }}
       onDragLeave={() => setIsDragActive(false)}
       onDrop={handleDrop}
-      role="button"
-      tabIndex={0}
       className={`flex flex-col items-center justify-center w-full min-h-[260px] border-2 border-dashed rounded-xl cursor-pointer transition-all duration-300 ease-in-out
         ${isDragActive
           ? 'border-accent-cyan bg-primary-soft'
           : 'border-border-subtle-light bg-surface-base hover:bg-surface-hover hover:border-border-subtle-hover'}`}
     >
       <input
+        id={inputId}
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/jpg,image/png"
-        className="hidden"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
         onChange={handleInputChange}
       />
       <div className="p-4 rounded-full bg-surface-elevated border border-border-subtle mb-md">
@@ -103,8 +113,8 @@ export default function UploadZone({
         Drag &amp; drop an image here, or click to browse
       </p>
       <p className="text-on-surface-muted text-body-sm mt-xs text-center max-w-xs">
-        Supports JPG, JPEG, and PNG formats.
+        JPG, PNG, or WebP · 10 MB maximum · processed locally before upload
       </p>
-    </div>
+    </label>
   );
 }

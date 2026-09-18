@@ -1,0 +1,75 @@
+import React, { useEffect, useState } from 'react';
+import { Loader2, ShieldCheck, Users } from 'lucide-react';
+import StatusBanner from '../components/StatusBanner.jsx';
+import { managementApi } from '../management-api.js';
+import OrganizationDirectory from '../components/OrganizationDirectory.jsx';
+import AcademicAdministration from '../components/AcademicAdministration.jsx';
+import CameraAdministration from '../components/CameraAdministration.jsx';
+import OrganizationDepartmentDirectory from '../components/OrganizationDepartmentDirectory.jsx';
+import CredentialPasswordField from '../components/CredentialPasswordField.jsx';
+
+const emptyAccount = { name: '', email: '', password: '' };
+
+function Field({ id, label, type = 'text', value, onChange, autoComplete }) {
+  if (type === 'password') return <CredentialPasswordField id={id} label={label} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} />;
+  return <div className="space-y-xs"><label htmlFor={id} className="block text-label-md text-on-surface">{label}</label>
+    <input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete}
+      className="w-full min-h-[44px] px-md py-sm rounded-md input-flat text-body-md" required /></div>;
+}
+
+function ProvisionForm({ kind, onCreated }) {
+  const organization = kind === 'organization';
+  const [scope, setScope] = useState(organization ? { organizationName: '', organizationSlug: '' } : { departmentName: '', departmentCode: '' });
+  const [account, setAccount] = useState(emptyAccount);
+  const [state, setState] = useState({ pending: false, error: '', success: '' });
+  const submit = async (event) => {
+    event.preventDefault();
+    setState({ pending: true, error: '', success: '' });
+    try {
+      const result = organization ? await managementApi.createOrganization({ ...scope, ...account }) : await managementApi.createDepartment({ ...scope, ...account });
+      setState({ pending: false, error: '', success: `${result.administrator.name} was provisioned as ${organization ? 'organization admin' : 'department admin'}.` });
+      setScope(organization ? { organizationName: '', organizationSlug: '' } : { departmentName: '', departmentCode: '' });
+      setAccount(emptyAccount);
+      onCreated?.();
+    } catch (error) { setState({ pending: false, error: error.message, success: '' }); }
+  };
+  return <form onSubmit={submit} className="flat-card p-lg space-y-md">
+    <div><h2 className="text-headline-md text-on-surface">{organization ? 'Add organization' : 'Add department'}</h2>
+      <p className="text-body-sm text-on-surface-muted mt-xs">{organization ? 'Create one tenant and its first organization administrator.' : 'Create a department and assign its administrator.'}</p></div>
+    {state.error && <StatusBanner type="error" message={state.error} />}{state.success && <StatusBanner type="success" message={state.success} />}
+    <div className="grid gap-md sm:grid-cols-2">
+      {organization ? <><Field id="organization-name" label="Organization name" value={scope.organizationName} onChange={(value) => setScope((old) => ({ ...old, organizationName: value }))} />
+        <Field id="organization-slug" label="Organization slug" value={scope.organizationSlug} onChange={(value) => setScope((old) => ({ ...old, organizationSlug: value.toLowerCase() }))} /></>
+        : <><Field id="department-name" label="Department name" value={scope.departmentName} onChange={(value) => setScope((old) => ({ ...old, departmentName: value }))} />
+        <Field id="department-code" label="Department code" value={scope.departmentCode} onChange={(value) => setScope((old) => ({ ...old, departmentCode: value.toUpperCase() }))} /></>}
+    </div>
+    <div className="border-t border-border-subtle pt-md"><h3 className="text-label-md text-on-surface mb-md">Administrator credentials</h3>
+      <div className="grid gap-md sm:grid-cols-2"><Field id={`${kind}-admin-name`} label="Full name" value={account.name} onChange={(value) => setAccount((old) => ({ ...old, name: value }))} autoComplete="off" />
+        <Field id={`${kind}-admin-email`} label="Email address" type="email" value={account.email} onChange={(value) => setAccount((old) => ({ ...old, email: value }))} autoComplete="off" />
+        <Field id={`${kind}-admin-password`} label="Initial password (12+ characters)" type="password" value={account.password} onChange={(value) => setAccount((old) => ({ ...old, password: value }))} autoComplete="new-password" /></div></div>
+    <button type="submit" disabled={state.pending} className="btn-primary min-h-[44px] px-lg rounded-lg inline-flex items-center gap-sm disabled:opacity-50">
+      {state.pending && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}{state.pending ? 'Provisioning…' : organization ? 'Create organization admin' : 'Create department admin'}</button>
+  </form>;
+}
+
+export default function AdministrationPage() {
+  const [context, setContext] = useState(null); const [error, setError] = useState('');
+  const [directoryVersion, setDirectoryVersion] = useState(0);
+  useEffect(() => { managementApi.context().then(setContext).catch((cause) => setError(cause.message)); }, []);
+  if (error) return <StatusBanner type="error" message={error} />;
+  if (!context) return <p role="status" className="text-body-sm text-on-surface-muted">Loading administration access…</p>;
+  const isSuperAdmin = context.user.role === 'super_admin';
+  const isOrgAdmin = context.memberships.some((membership) => ['owner', 'org_admin'].includes(membership.role));
+  const isDepartmentAdmin = context.memberships.some((membership) => membership.role === 'department_admin');
+  const attendanceEnabled = context.memberships.some((membership) => ['owner', 'org_admin', 'department_admin'].includes(membership.role) && membership.attendanceEnabled);
+  const cameraEnabled = context.memberships.some((membership) => ['owner', 'org_admin', 'department_admin'].includes(membership.role) && (membership.securityEnabled || membership.attendanceEnabled));
+  const departmentOnly = isDepartmentAdmin && !isOrgAdmin;
+  return <div className="max-w-5xl mx-auto space-y-lg"><header className="flex items-start gap-md">
+    <div className="w-11 h-11 rounded-lg bg-primary-subtle grid place-items-center"><ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" /></div>
+    <div><h1 className="text-headline-lg text-on-surface">{departmentOnly ? 'Academic setup' : 'Administration'}</h1><p className="text-body-sm text-on-surface-muted mt-xs">{departmentOnly ? 'Manage teachers, rooms, semesters, courses and the weekly timetable for your assigned department.' : 'Provisioned accounts only. Access is enforced by the authentication service.'}</p></div></header>
+    {isSuperAdmin && <><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /></>}{isOrgAdmin && <><ProvisionForm kind="department" /><OrganizationDepartmentDirectory />{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Attendance Beta unavailable</h2><p className="text-body-sm text-on-surface-muted mt-xs">Your platform subscription does not currently include academic scheduling.</p></div>}</>}
+    {isDepartmentAdmin && <>{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
+    {(isOrgAdmin || isDepartmentAdmin) && cameraEnabled && <CameraAdministration />}
+    {!isSuperAdmin && !isOrgAdmin && !isDepartmentAdmin && <div className="flat-card p-lg"><Users className="w-5 h-5 text-on-surface-muted" aria-hidden="true" /><h2 className="text-headline-md mt-sm">Department access</h2><p className="text-body-sm text-on-surface-muted mt-xs">No academic administration permission is assigned.</p></div>}
+  </div>;
+}

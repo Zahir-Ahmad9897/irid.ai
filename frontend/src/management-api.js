@@ -1,0 +1,49 @@
+async function request(path, options = {}) {
+  const response = await fetch(`/api/management${path}`, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.error?.message || 'The administration request failed.');
+  return data;
+}
+
+export const managementApi = {
+  context: () => request('/context'),
+  listDepartmentEnrollments: (query = '', type = 'student') => request(`/department-enrollments?query=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}`),
+  listOrganizations: (query = '') => request(`/organizations?query=${encodeURIComponent(query)}`),
+  createOrganization: (input) => request('/organizations', { method: 'POST', body: JSON.stringify(input) }),
+  deleteOrganization: (organizationId) => request(`/organizations/${encodeURIComponent(organizationId)}`, { method: 'DELETE' }),
+  setEntitlement: (organizationId, moduleKey, status) => request(`/organizations/${encodeURIComponent(organizationId)}/entitlements/${encodeURIComponent(moduleKey)}`, {
+    method: 'PUT', body: JSON.stringify({ status }),
+  }),
+  createDepartment: (input) => request('/departments', { method: 'POST', body: JSON.stringify(input) }),
+  academicCatalog: () => request('/academic/catalog'),
+  createTeacher: (input) => request('/academic/teachers', { method: 'POST', body: JSON.stringify(input) }),
+  createAcademicResource: (input) => request('/academic/resources', { method: 'POST', body: JSON.stringify(input) }),
+  teacherSchedule: () => request('/teacher/schedule'),
+  teacherGradebook: (offeringId) => request(`/teacher/gradebook/${encodeURIComponent(offeringId)}`),
+  saveTeacherScore: (offeringId, input) => request(`/teacher/gradebook/${encodeURIComponent(offeringId)}/scores`, { method: 'PUT', body: JSON.stringify(input) }),
+  submitTeacherGradebook: (offeringId) => request(`/teacher/gradebook/${encodeURIComponent(offeringId)}/submit`, { method: 'POST' }),
+  notifications: () => request('/notifications'),
+  markNotificationRead: (id) => request(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
+  announcements: () => request('/announcements'),
+  startClass: (input) => request('/teacher/sessions/start', { method: 'POST', body: JSON.stringify(input) }),
+  endClass: (sessionId) => request(`/teacher/sessions/${encodeURIComponent(sessionId)}/end`, { method: 'POST' }),
+  sessionAttendance: (sessionId) => request(`/teacher/sessions/${encodeURIComponent(sessionId)}/attendance`),
+  reviewAttendance: (sessionId, records) => request(`/teacher/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'PUT', body: JSON.stringify({ records }) }),
+  finalizeAttendance: (sessionId) => request(`/teacher/sessions/${encodeURIComponent(sessionId)}/finalize`, { method: 'POST' }),
+  listCameras: () => request('/cameras'),
+  createCamera: (input) => request('/cameras', { method: 'POST', body: JSON.stringify(input) }),
+  setCameraState: (cameraId, enabled) => request(`/cameras/${encodeURIComponent(cameraId)}/state`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  archiveCamera: (cameraId) => request(`/cameras/${encodeURIComponent(cameraId)}`, { method: 'DELETE' }),
+  organizationDepartments: () => request('/organization/departments'),
+  removeDepartment: (id, reason) => request(`/organization/departments/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
+  removeDepartmentAdmin: (id, reason) => request(`/organization/department-admins/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
+  replaceDepartmentAdmin: (departmentId, input) => request(`/organization/departments/${encodeURIComponent(departmentId)}/administrator`, { method: 'POST', body: JSON.stringify(input) }),
+  createAnnouncement: (input) => request('/announcements', { method: 'POST', body: JSON.stringify(input) }),
+  adminSaveScore: (offeringId, input) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}/scores`, { method: 'PUT', body: JSON.stringify(input) }),
+  adminGradebook: (offeringId) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}`),
+  adminReviewAttendance: (sessionId, input) => request(`/academic/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'PUT', body: JSON.stringify(input) }),
+};

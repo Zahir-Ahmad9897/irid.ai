@@ -1,151 +1,107 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { login as loginRequest, signup as signupRequest } from '../api.js';
+import { authClient } from '../auth-client.js';
+import { managementApi } from '../management-api.js';
 
 const AuthContext = createContext(null);
-const STORAGE_KEY = 'vv_auth';
-const ACCOUNT_KEY = 'vv_has_account';
-const INACTIVITY_LIMIT_MS = 15 * 60 * 1000; // 15 minutes
-const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
+const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+const MEMBERSHIP_ROLE_PRIORITY = ['owner', 'org_admin', 'department_admin', 'teacher', 'log_viewer'];
 
-function readStoredAuth() {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+function resolveEffectiveRole(session, accessContext) {
+  if (session?.user?.role === 'super_admin') return 'super_admin';
+
+  const membershipRoles = new Set(
+    (accessContext?.memberships || []).map((membership) => membership.role),
+  );
+  const role = MEMBERSHIP_ROLE_PRIORITY.find((candidate) => membershipRoles.has(candidate));
+
+  return role === 'owner' ? 'org_admin' : role || null;
 }
 
 export function AuthProvider({ children }) {
-  const [auth, setAuth] = useState(readStoredAuth);
+  const { data: session, isPending, refetch } = authClient.useSession();
   const [loginError, setLoginError] = useState(null);
   const [loggingIn, setLoggingIn] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
-  const [hasAccount, setHasAccount] = useState(() => !!localStorage.getItem(ACCOUNT_KEY));
+  const [accessContext, setAccessContext] = useState(null);
+  const [accessPending, setAccessPending] = useState(false);
   const timeoutRef = useRef(null);
 
-  const persist = useCallback((value) => {
-    setAuth(value);
-    if (value) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    else sessionStorage.removeItem(STORAGE_KEY);
-  }, []);
+  const logout = useCallback(async (expired = false) => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    await authClient.signOut();
+    setSessionExpired(expired);
+    await refetch();
+  }, [refetch]);
 
-  const logout = useCallback(
-    (expired = false) => {
-      persist(null);
-      setSessionExpired(expired);
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    },
-    [persist]
-  );
-
-  const login = useCallback(
-    async (username, password) => {
-      setLoggingIn(true);
-      setLoginError(null);
-      try {
-        const res = await loginRequest(username, password);
-        const session = {
-          token: res?.token || 'demo-token',
-          user: res?.user || { name: username, role: 'admin' },
-        };
-        persist(session);
-        setSessionExpired(false);
-        localStorage.setItem(ACCOUNT_KEY, '1');
-        setHasAccount(true);
-        return true;
-      } catch (err) {
-        // Network failure (no /auth/login endpoint yet) falls back to a demo
-        // session so the rest of the UI stays explorable; a real credential
-        // rejection (non-2xx JSON error) still blocks sign-in.
-        if (err.message?.includes('Could not reach the server')) {
-          persist({ token: 'demo-token', user: { name: username, role: 'admin' } });
-          setSessionExpired(false);
-          localStorage.setItem(ACCOUNT_KEY, '1');
-          setHasAccount(true);
-          return true;
-        }
-        setLoginError(err.message || 'Invalid credentials.');
-        return false;
-      } finally {
-        setLoggingIn(false);
-      }
-    },
-    [persist]
-  );
-
-  const signup = useCallback(
-    async (username, password) => {
-      setLoggingIn(true);
-      setLoginError(null);
-      try {
-        const res = await signupRequest(username, password);
-        const session = {
-          token: res?.token || 'demo-token',
-          user: res?.user || { name: username, role: 'admin' },
-        };
-        persist(session);
-        setSessionExpired(false);
-        localStorage.setItem(ACCOUNT_KEY, '1');
-        setHasAccount(true);
-        return true;
-      } catch (err) {
-        // Network failure fallback — same as login demo mode
-        if (err.message?.includes('Could not reach the server')) {
-          persist({ token: 'demo-token', user: { name: username, role: 'admin' } });
-          setSessionExpired(false);
-          localStorage.setItem(ACCOUNT_KEY, '1');
-          setHasAccount(true);
-          return true;
-        }
-        setLoginError(err.message || 'Could not create account.');
-        return false;
-      } finally {
-        setLoggingIn(false);
-      }
-    },
-    [persist]
-  );
-
-  // 15-minute inactivity auto-logout
   useEffect(() => {
-    if (!auth) return undefined;
+    let active = true;
+    if (!session) { setAccessContext(null); return undefined; }
+    setAccessPending(true);
+    managementApi.context()
+      .then((data) => { if (active) setAccessContext(data); })
+      .catch(async () => { if (active) { setAccessContext(null); await logout(); } })
+      .finally(() => { if (active) setAccessPending(false); });
+    return () => { active = false; };
+  }, [session, logout]);
 
+  const login = useCallback(async (email, password) => {
+    setLoggingIn(true);
+    setLoginError(null);
+    try {
+      const { error } = await authClient.signIn.email({ email, password });
+      if (error) throw new Error(error.message || 'Invalid email or password.');
+      setSessionExpired(false);
+      await refetch();
+      return true;
+    } catch (error) {
+      setLoginError(error.message || 'Sign in failed.');
+      return false;
+    } finally {
+      setLoggingIn(false);
+    }
+  }, [refetch]);
+
+  useEffect(() => {
+    if (!session) return undefined;
     const resetTimer = () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       timeoutRef.current = setTimeout(() => logout(true), INACTIVITY_LIMIT_MS);
     };
-
     resetTimer();
-    ACTIVITY_EVENTS.forEach((evt) => window.addEventListener(evt, resetTimer));
+    ACTIVITY_EVENTS.forEach((event) => window.addEventListener(event, resetTimer, { passive: true }));
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      ACTIVITY_EVENTS.forEach((evt) => window.removeEventListener(evt, resetTimer));
+      ACTIVITY_EVENTS.forEach((event) => window.removeEventListener(event, resetTimer));
     };
-  }, [auth, logout]);
+  }, [session, logout]);
 
-  const value = useMemo(
-    () => ({
-      isAuthenticated: !!auth,
-      user: auth?.user || null,
-      role: auth?.user?.role || null,
-      hasAccount,
-      login,
-      signup,
-      logout,
-      loginError,
-      loggingIn,
-      sessionExpired,
-      clearSessionExpired: () => setSessionExpired(false),
-    }),
-    [auth, hasAccount, login, signup, logout, loginError, loggingIn, sessionExpired]
-  );
+  const effectiveRole = resolveEffectiveRole(session, accessContext);
+  const entitlements = useMemo(() => ({
+    security: accessContext?.memberships?.some((membership) => membership.securityEnabled) || false,
+    attendance_beta: accessContext?.memberships?.some((membership) => membership.attendanceEnabled) || false,
+  }), [accessContext]);
+
+  const value = useMemo(() => ({
+    isAuthenticated: !!session && !!effectiveRole,
+    isPending: isPending || (!!session && accessPending),
+    user: session?.user || null,
+    role: effectiveRole,
+    accessContext,
+    entitlements,
+    login,
+    logout,
+    loginError,
+    loggingIn,
+    sessionExpired,
+    clearSessionExpired: () => setSessionExpired(false),
+  }), [session, effectiveRole, accessContext, entitlements, isPending, accessPending, login, logout, loginError, loggingIn, sessionExpired]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used within AuthProvider');
+  return context;
 }

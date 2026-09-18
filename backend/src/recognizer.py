@@ -1,14 +1,7 @@
-"""
-recognizer.py
--------------
-ONNX-based Face Recognition engine wrapping InsightFace SCRFD face detector
-and ArcFace ONNX feature extractor (via ONNX Runtime CPUExecutionProvider).
-Manages face enrollment, embedding extraction, and gallery persistence
-using FAISS for fast vector similarity search.
-Automatically downloads the ONNX model from Hugging Face if not found locally.
-"""
+"""SCRFD + ArcFace + PAD recognition pipeline with tenant-scoped vector storage."""
 
-import json
+from __future__ import annotations
+
 import logging
 import os
 import threading
@@ -16,286 +9,248 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 import cv2
-import faiss
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
 from insightface.app import FaceAnalysis
 
-logger = logging.getLogger(__name__)
-
-from dotenv import load_dotenv
-load_dotenv()
-
 from src.align import align_face
 from src.config import (
+    ARCFACE_MODEL_VERSION,
     DEFAULT_ONNX_MODEL_PATH,
     DEFAULT_SIMILARITY_THRESHOLD,
-    EMBEDDING_DIM,
-    FAISS_INDEX_PATH,
-    FAISS_NAMES_PATH,
-    GALLERY_JSON_PATH,
     SCRFD_DET_SIZE,
     SCRFD_MODEL_NAME,
+    LIVENESS_LIVE_THRESHOLD,
+    LIVENESS_SPOOF_THRESHOLD,
 )
+from src.liveness import (
+    LivenessDetector,
+    LivenessInferenceError,
+    LivenessModelError,
+    LivenessResult,
+    TemporalLivenessAggregator,
+)
+from src.vector_store import QdrantVectorStore, VectorIdentity, VectorStore, VectorStoreError, normalized_vector
+
+logger = logging.getLogger(__name__)
 
 
 class FaceRecognizer:
-    """
-    ONNX-based Face Recognition Pipeline.
-    
-    Provides facial detection, landmark alignment, 512-D feature extraction,
-    FAISS-backed gallery management, and 1:N identity search using inner product
-    (equivalent to cosine similarity on L2-normalized embeddings).
-    """
+    """Heavy biometric inference with vector persistence hidden behind VectorStore."""
 
     def __init__(
         self,
         onnx_model_path: Union[str, Path] = DEFAULT_ONNX_MODEL_PATH,
-        faiss_index_path: Union[str, Path] = FAISS_INDEX_PATH,
-        faiss_names_path: Union[str, Path] = FAISS_NAMES_PATH,
-        gallery_json_path: Union[str, Path] = GALLERY_JSON_PATH,
         providers: Optional[List[str]] = None,
+        liveness_detector: Optional[LivenessDetector] = None,
+        temporal_liveness: Optional[TemporalLivenessAggregator] = None,
+        vector_store: VectorStore | None = None,
     ) -> None:
-        """
-        Initializes the FaceRecognizer with ONNX Runtime session and SCRFD detector.
-        Downloads model from Hugging Face if it does not exist locally.
-        """
         self.onnx_model_path = Path(onnx_model_path)
-        self.faiss_index_path = Path(faiss_index_path)
-        self.faiss_names_path = Path(faiss_names_path)
-        self.gallery_json_path = Path(gallery_json_path)
-        self._gallery_lock = threading.Lock()
-        if providers is None:
-            providers = ["CPUExecutionProvider"]
-
-        # Fetch from Hugging Face if not available locally
+        providers = providers or ["CPUExecutionProvider"]
         if not self.onnx_model_path.exists():
-            logger.info("Model not found at %s. Downloading from Hugging Face Hub...", self.onnx_model_path)
             try:
-                # Determine which filename to pull based on the requested path
                 filename = self.onnx_model_path.name
-                if filename not in ["iresnet50_arcface_int8.onnx", "iresnet50_arcface.onnx"]:
-                    filename = "iresnet50_arcface_int8.onnx" # Fallback to quantized
-                
-                cached_path = hf_hub_download(
+                if filename not in {"iresnet50_arcface_int8.onnx", "iresnet50_arcface.onnx"}:
+                    filename = "iresnet50_arcface_int8.onnx"
+                self.onnx_model_path = Path(hf_hub_download(
                     repo_id="zahir9897/face-recognition-checkpoints",
                     filename=filename,
-                    token=os.environ.get("HF_TOKEN")
-                )
-                self.onnx_model_path = Path(cached_path)
-                logger.info("Successfully loaded model from Hugging Face cache: %s", self.onnx_model_path)
-            except Exception as e:
-                raise FileNotFoundError(
-                    f"Failed to find local model and could not download from Hugging Face: {e}"
-                )
+                    token=os.environ.get("HF_TOKEN"),
+                ))
+            except Exception as exc:
+                raise FileNotFoundError("ArcFace model is unavailable.") from exc
 
-        # Initialize ONNX Runtime Session for ArcFace Backbone
-        session_options = ort.SessionOptions()
-        session_options.graph_optimization_level = (
-            ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        )
-        self.session = ort.InferenceSession(
-            str(self.onnx_model_path),
-            session_options,
-            providers=providers,
-        )
-        self.input_name: str = self.session.get_inputs()[0].name
-
-        # Initialize InsightFace SCRFD Detector
-        self.detector = FaceAnalysis(
-            name=SCRFD_MODEL_NAME,
-            allowed_modules=["detection"],
-            providers=providers,
-        )
+        options = ort.SessionOptions()
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        self.session = ort.InferenceSession(str(self.onnx_model_path), options, providers=providers)
+        self.input_name = self.session.get_inputs()[0].name
+        self.detector = FaceAnalysis(name=SCRFD_MODEL_NAME, allowed_modules=["detection"], providers=providers)
         self.detector.prepare(ctx_id=-1, det_size=SCRFD_DET_SIZE)
-
-        # Initialize FAISS index and name mapping
-        self.names: List[str] = []
-        self._load_gallery()
-
-    # ── Gallery Persistence (FAISS) ─────────────────────────────────
-
-    def _load_gallery(self) -> None:
-        """Loads FAISS index and name mapping from disk. Falls back to migrating legacy JSON."""
-        with self._gallery_lock:
-            self.faiss_index_path.parent.mkdir(parents=True, exist_ok=True)
-
-            if self.faiss_index_path.exists() and self.faiss_names_path.exists():
-                # Load existing FAISS index
-                self.index = faiss.read_index(str(self.faiss_index_path))
-                with open(self.faiss_names_path, "r", encoding="utf-8") as f:
-                    self.names = json.load(f)
-                logger.info(
-                    "Loaded FAISS gallery: %d vectors, %d name entries.",
-                    self.index.ntotal, len(self.names),
-                )
-            elif self.gallery_json_path.exists():
-                # Migrate from legacy JSON gallery
-                logger.info("Migrating legacy gallery.json to FAISS index...")
-                self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
-                self.names = []
-                try:
-                    with open(self.gallery_json_path, "r", encoding="utf-8") as f:
-                        legacy_gallery: Dict[str, List[List[float]]] = json.load(f)
-                    for person_name, embeddings in legacy_gallery.items():
-                        for emb in embeddings:
-                            vec = np.array(emb, dtype=np.float32).reshape(1, -1)
-                            faiss.normalize_L2(vec)
-                            self.index.add(vec)
-                            self.names.append(person_name)
-                    self._save_gallery_unlocked()
-                    logger.info(
-                        "Migration complete: %d vectors from %d identities.",
-                        self.index.ntotal, len(set(self.names)),
-                    )
-                except Exception as e:
-                    logger.error("Failed to migrate legacy gallery: %s", e)
-                    self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
-                    self.names = []
-            else:
-                # Fresh start
-                self.index = faiss.IndexFlatIP(EMBEDDING_DIM)
-                self.names = []
-
-    def _save_gallery_unlocked(self) -> None:
-        """Saves FAISS index and name mapping to disk. Caller must hold _gallery_lock."""
-        self.faiss_index_path.parent.mkdir(parents=True, exist_ok=True)
-        faiss.write_index(self.index, str(self.faiss_index_path))
-        with open(self.faiss_names_path, "w", encoding="utf-8") as f:
-            json.dump(self.names, f)
-
-    def _save_gallery(self) -> None:
-        """Saves gallery to disk (thread-safe)."""
-        with self._gallery_lock:
-            self._save_gallery_unlocked()
-
-    # ── Embedding Extraction ────────────────────────────────────────
+        # PAD is loaded lazily because security-only cameras must not pay its
+        # model-download, memory, or startup-latency cost.
+        self.liveness_detector = liveness_detector
+        self.liveness_load_error: Optional[str] = None
+        self._liveness_initialized = liveness_detector is not None
+        self._liveness_lock = threading.Lock()
+        self._providers = providers
+        self.temporal_liveness = temporal_liveness or TemporalLivenessAggregator(
+            live_threshold=self.liveness_detector.live_threshold if self.liveness_detector else LIVENESS_LIVE_THRESHOLD,
+            spoof_threshold=self.liveness_detector.spoof_threshold if self.liveness_detector else LIVENESS_SPOOF_THRESHOLD,
+        )
+        self.vector_store = vector_store or QdrantVectorStore()
+        self.model_version = ARCFACE_MODEL_VERSION
 
     def extract_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
-        """
-        Extracts and L2-normalizes a 512-D embedding vector from an aligned 112x112 face crop.
-        """
+        """Preserve the existing ArcFace RGB, normalization, and L2 preprocessing."""
         rgb = cv2.cvtColor(aligned_face_bgr, cv2.COLOR_BGR2RGB)
         tensor = np.transpose(rgb, (2, 0, 1)).astype(np.float32)
-        tensor = (tensor - 127.5) / 128.0
-        tensor = np.expand_dims(tensor, axis=0)  
+        tensor = np.expand_dims((tensor - 127.5) / 128.0, axis=0)
+        embedding = self.session.run(None, {self.input_name: tensor})[0].flatten()
+        return np.asarray(normalized_vector(embedding), dtype=np.float32)
 
-        outputs = self.session.run(None, {self.input_name: tensor})
-        embedding: np.ndarray = outputs[0].flatten()
+    def detect_faces(self, image: np.ndarray) -> List[Dict[str, Any]]:
+        return [{
+            "bbox": face.bbox.astype(int).tolist(),
+            "landmarks": face.kps.astype(np.float32),
+        } for face in self.detector.get(image)]
 
-        norm = np.linalg.norm(embedding)
-        if norm > 0:
-            embedding = embedding / norm
-
-        return embedding
-
-    def process_image(self, image: np.ndarray) -> List[Dict[str, Any]]:
-        """
-        Detects, aligns, and extracts embeddings for all faces in an input image.
-        """
-        detected_faces = self.detector.get(image)
-        results: List[Dict[str, Any]] = []
-
-        for face in detected_faces:
-            bbox = face.bbox.astype(int).tolist()  
-            landmarks = face.kps  
-
-            aligned = align_face(image, landmarks)
-            if aligned is None:
-                continue
-
-            embedding = self.extract_embedding(aligned)
-            results.append(
-                {
-                    "bbox": bbox,
-                    "landmarks": landmarks.tolist(),
-                    "embedding": embedding,
-                }
-            )
-
-        return results
-
-    # ── Enroll ──────────────────────────────────────────────────────
-
-    def enroll(self, name: str, image: np.ndarray) -> Dict[str, Any]:
-        """Enrolls a new person into the FAISS gallery."""
-        faces = self.process_image(image)
-
-        if len(faces) == 0:
+    def prepare_enrollment(self, image: np.ndarray) -> dict:
+        """Validate one face and compute an embedding without mutating external state."""
+        faces = self.detect_faces(image)
+        if not faces:
             return {"status": "error", "message": "No face detected in image."}
         if len(faces) > 1:
-            return {
-                "status": "error",
-                "message": "Multiple faces detected. Please upload an image with a single face.",
-            }
+            return {"status": "error", "message": "Multiple faces detected. Please upload an image with a single face."}
+        aligned = align_face(image, faces[0]["landmarks"])
+        if aligned is None:
+            return {"status": "error", "message": "Face alignment failed."}
+        return {"status": "success", "embedding": self.extract_embedding(aligned)}
 
-        embedding = faces[0]["embedding"].astype(np.float32).reshape(1, -1)
-        faiss.normalize_L2(embedding)
-
-        with self._gallery_lock:
-            self.index.add(embedding)
-            self.names.append(name)
-            samples_count = self.names.count(name)
-            self._save_gallery_unlocked()
-
+    def commit_enrollment(self, identity: VectorIdentity, embedding: np.ndarray) -> dict:
+        point_ids = self.vector_store.upsert_embeddings(identity, [embedding])
+        samples = next((item["samples"] for item in self.vector_store.list_identities(identity.organization_id) if item["id"] == identity.person_id), 1)
         return {
             "status": "success",
-            "message": f"Successfully enrolled '{name}'. Total face samples for '{name}': {samples_count}",
-            "enrolled_name": name,
-            "samples_count": samples_count,
+            "message": f"Successfully enrolled '{identity.display_name}'. Total samples: {samples}",
+            "enrolled_name": identity.display_name,
+            "samples_count": samples,
+            "point_ids": point_ids,
         }
 
-    # ── Recognize ───────────────────────────────────────────────────
+    def _evaluate_liveness(self, image: np.ndarray, bbox: List[int]) -> LivenessResult:
+        self._ensure_liveness()
+        if self.liveness_detector is None:
+            return LivenessResult(
+                status="uncertain", score=None,
+                threshold=LIVENESS_LIVE_THRESHOLD,
+                spoof_threshold=LIVENESS_SPOOF_THRESHOLD,
+                model="MiniFASNetV2-unavailable", frames_evaluated=0,
+                reason=self.liveness_load_error or "liveness_model_unavailable",
+            )
+        try:
+            return self.liveness_detector.evaluate(image, bbox)
+        except LivenessInferenceError:
+            logger.exception("PAD inference failed; identity recognition is blocked.")
+            return LivenessResult(
+                status="uncertain", score=None,
+                threshold=self.liveness_detector.live_threshold,
+                spoof_threshold=self.liveness_detector.spoof_threshold,
+                model=self.liveness_detector.model_id,
+                frames_evaluated=0, reason="liveness_inference_failed",
+            )
+
+    def _ensure_liveness(self) -> None:
+        """Initialize the single shared PAD session only for attendance traffic."""
+        if getattr(self, "_liveness_initialized", False):
+            return
+        with self._liveness_lock:
+            if self._liveness_initialized:
+                return
+            try:
+                self.liveness_detector = LivenessDetector(providers=self._providers)
+            except LivenessModelError:
+                logger.exception("PAD model unavailable; attendance recognition is disabled.")
+                self.liveness_load_error = "liveness_model_unavailable"
+            finally:
+                # Cache failure as well as success: repeated frames must not
+                # repeatedly download/reload a failed model.
+                self._liveness_initialized = True
+
+    @staticmethod
+    def _blocked_prediction(face: Dict[str, Any], liveness: LivenessResult) -> Dict[str, Any]:
+        return {
+            "bbox": face["bbox"], "name": "Unknown", "person_id": None,
+            "similarity": None, "matched": False,
+            "liveness": liveness.as_dict(), "liveness_event": liveness.decision_changed,
+        }
+
+    def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float) -> tuple[str, str | None, Optional[float], bool]:
+        candidates = self.vector_store.search(
+            organization_id, embedding, model_version=self.model_version, limit=1,
+        )
+        if not candidates:
+            return "Unknown", None, 0.0, False
+        candidate = candidates[0]
+        score = round(float(candidate.score), 4)
+        if score >= threshold:
+            return candidate.display_name, candidate.person_id, score, True
+        return "Unknown", None, score, False
 
     def recognize(
         self,
         image: np.ndarray,
+        organization_id: str,
         threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+        mode: str = "image",
+        stream_key: Optional[str] = None,
+        require_liveness: Optional[bool] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Performs 1:N face identification using FAISS inner-product search
-        against all enrolled embeddings.
-        """
-        faces = self.process_image(image)
-        predictions: List[Dict[str, Any]] = []
-
-        if self.index.ntotal == 0:
-            # No enrolled faces — mark all as unknown
-            for face in faces:
-                predictions.append(
-                    {
-                        "bbox": face["bbox"],
-                        "name": "Unknown",
-                        "similarity": 0.0,
-                        "matched": False,
-                    }
-                )
-            return predictions
-
-        for face in faces:
-            query = face["embedding"].astype(np.float32).reshape(1, -1)
-            faiss.normalize_L2(query)
-
-            # Search top-1 nearest neighbor
-            similarities, indices = self.index.search(query, 1)
-            best_sim = float(similarities[0][0])
-            best_idx = int(indices[0][0])
-
-            if best_sim >= threshold and best_idx >= 0:
-                best_name = self.names[best_idx]
-                matched = True
-            else:
-                best_name = "Unknown"
-                matched = False
-
-            predictions.append(
-                {
-                    "bbox": face["bbox"],
-                    "name": best_name,
-                    "similarity": round(best_sim, 4),
-                    "matched": matched,
-                }
+        if not str(organization_id or "").strip():
+            raise ValueError("Organization context is required for recognition.")
+        if mode not in {"image", "video"}:
+            raise ValueError("Recognition mode must be 'image' or 'video'.")
+        if mode == "video" and not stream_key:
+            raise ValueError("Video recognition requires an isolated stream key.")
+        faces = self.detect_faces(image)
+        liveness_required = mode == "video" if require_liveness is None else require_liveness
+        if liveness_required and mode != "video":
+            raise ValueError("Liveness may only be required for a video stream.")
+        liveness: List[Optional[LivenessResult]] = [None] * len(faces)
+        if liveness_required:
+            observations = [self._evaluate_liveness(image, face["bbox"]) for face in faces]
+            liveness = self.temporal_liveness.update(
+                stream_key,
+                [(face["bbox"], observation) for face, observation in zip(faces, observations)],
             )
-
+        predictions = []
+        for face, observation in zip(faces, liveness):
+            if observation is not None and observation.status != "live":
+                predictions.append(self._blocked_prediction(face, observation))
+                continue
+            aligned = align_face(image, face["landmarks"])
+            if aligned is None:
+                failed = observation or LivenessResult(
+                    status="uncertain", score=None,
+                    threshold=self.liveness_detector.live_threshold if self.liveness_detector else LIVENESS_LIVE_THRESHOLD,
+                    spoof_threshold=self.liveness_detector.spoof_threshold if self.liveness_detector else LIVENESS_SPOOF_THRESHOLD,
+                    model=self.liveness_detector.model_id if self.liveness_detector else "MiniFASNetV2-unavailable",
+                    frames_evaluated=0, reason="face_alignment_failed",
+                )
+                predictions.append(self._blocked_prediction(face, failed))
+                continue
+            name, person_id, similarity, matched = self._identify_embedding(
+                organization_id, self.extract_embedding(aligned), threshold,
+            )
+            predictions.append({
+                "bbox": face["bbox"], "name": name, "person_id": person_id,
+                "similarity": similarity, "matched": matched,
+                "liveness": observation.as_dict() if observation else None,
+                "liveness_event": observation.decision_changed if observation else False,
+            })
         return predictions
+
+    def get_identities(self, organization_id: str) -> List[Dict[str, Any]]:
+        return self.vector_store.list_identities(organization_id)
+
+    def delete_identity(self, organization_id: str, person_id: str, display_name: str | None = None) -> Dict[str, Any]:
+        removed = self.vector_store.delete_person(organization_id, person_id)
+        if not removed:
+            return {"status": "error", "message": "Identity was not found in this organization."}
+        name = display_name or person_id
+        return {
+            "status": "success", "message": f"Deleted identity '{name}'.",
+            "deleted_name": name, "removed_samples": removed,
+        }
+
+    def health_check(self) -> dict:
+        return {
+            "vector_store": "qdrant",
+            "vector_store_ready": self.vector_store.health_check(),
+            "liveness_state": (
+                "ready" if self.liveness_detector is not None
+                else "failed" if self.liveness_load_error
+                else "not_loaded"
+            ),
+        }

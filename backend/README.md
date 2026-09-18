@@ -29,7 +29,11 @@ docker run -p 8000:8000 -v $(pwd)/data:/app/data face-recognition-backend
 |--------|-------------|-------------------------------------------------|
 | GET    | `/health`   | Service + model status                          |
 | POST   | `/enroll`   | `multipart/form-data`: `name`, `file` (image)    |
-| POST   | `/recognize`| `multipart/form-data`: `file` (image), `threshold` (float, optional) |
+| POST   | `/recognize`| Transient recognition with liveness gating       |
+| GET    | `/identities` | Enrolled identity metadata                     |
+| DELETE | `/identities/{name}` | Admin-authorized identity deletion       |
+| GET    | `/logs`     | Persisted recognition and PAD events             |
+| GET    | `/audit-log` | Admin identity-mutation audit trail             |
 
 Full request/response schemas are in `api/schemas.py`; interactive docs are
 served at `/docs` (Swagger) and `/redoc` once the server is running.
@@ -48,14 +52,11 @@ backend/
 
 ## Frontend integration
 
-The `../frontend` app expects this API at `VITE_API_URL` (defaults to
-`http://localhost:8000` for local dev) and calls exactly the three endpoints
-above. Set `CORS_ORIGINS` here to include the frontend's dev server URL
+The `../frontend` app uses same-origin `/api` in Docker (nginx proxies it to
+the backend). Set `VITE_API_URL=http://localhost:8000` for direct local Vite
+development. Set `CORS_ORIGINS` here to include the frontend's dev server URL
 (`http://localhost:5173` for `vite dev`, or your deployed origin) or requests
 will be blocked by the browser.
 
-Only `/health`, `/enroll`, and `/recognize` exist today. Frontend pages that
-reference additional endpoints (`/logs`, `/identities`, `/audit-log`,
-`/auth/login` — used by the system logs, entity management, live video, and
-login screens) fall back to demo data until those routes are implemented on
-this backend; see `frontend/README.md` for the exact contracts they expect.
+Authentication and sessions are owned by the Better Auth service. The UI uses
+live API contracts and does not synthesize fallback records on failure.

@@ -45,6 +45,8 @@ eggs/
 .eggs/
 lib/
 lib64/
+!frontend/src/lib/
+!frontend/src/lib/imagePipeline.js
 parts/
 sdist/
 var/
@@ -94,11 +96,15 @@ backend/data/*.faiss
 .insightface/
 .cache/
 huggingface_cache/
+.model-cache/
+.uv-cache/
 
 # ==============================================================================
 # Frontend (Node / React)
 # ==============================================================================
 frontend/node_modules/
+auth-service/node_modules/
+auth-service/.env
 frontend/dist/
 frontend/build/
 frontend/.eslintcache
@@ -127,3 +133,13 @@ docker-compose.override.yml
 # ==============================================================================
 *.db
 *.sqlite3
+
+# ==============================================================================
+# Temporary / Agent Files
+# ==============================================================================
+implementation_plan.md
+loop.md
+update.txt
+update_gradebook.py
+update_management.py
+.codex/

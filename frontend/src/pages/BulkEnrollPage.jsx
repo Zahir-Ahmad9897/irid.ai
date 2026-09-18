@@ -72,7 +72,7 @@ export default function BulkEnrollPage() {
     <div className="max-w-3xl animate-slide-up">
       <div className="flex items-center gap-md mb-md">
         <div className="w-10 h-10 rounded-lg bg-primary-soft flex items-center justify-center">
-          <Layers className="w-5 h-5 text-accent-brass" />
+          <Layers className="w-5 h-5 text-primary" />
         </div>
         <div>
           <h1 className="text-headline-lg text-on-surface">Bulk Enrollment</h1>
@@ -121,7 +121,7 @@ export default function BulkEnrollPage() {
               <div className="shrink-0">
                 {item.status === 'done' && <CheckCircle2 className="w-5 h-5 text-status-success" />}
                 {item.status === 'error' && <XCircle className="w-5 h-5 text-status-error" />}
-                {item.status === 'encoding' && <Loader2 className="w-5 h-5 text-accent-brass animate-spin" />}
+                {item.status === 'encoding' && <Loader2 className="w-5 h-5 text-primary animate-spin" />}
                 {item.status === 'pending' && <div className="w-5 h-5 rounded-full border-2 border-border-subtle-light" />}
               </div>
 

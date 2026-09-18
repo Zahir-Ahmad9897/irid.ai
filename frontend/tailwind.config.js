@@ -8,9 +8,10 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['"Roboto Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
       },
       colors: {
-        // ── Ink & Brass surfaces ──
+        // ── Slate Base ──
         background: 'var(--bg-color)',
         'surface-base': 'var(--surface-base)',
         'surface-elevated': 'var(--surface-elevated)',
@@ -21,14 +22,19 @@ export default {
         'on-surface-muted': 'var(--on-surface-muted)',
 
         // ── Borders ──
-        'glass-border': 'var(--border-subtle)', // Kept variable name for compat with hardcoded classes if any, though we'll remove them
+        'glass-border': 'var(--border-subtle)', 
         'border-subtle': 'var(--border-subtle)',
         'border-hover': 'var(--border-hover)',
 
-        // ── Primary (Brass) ──
-        primary: 'var(--accent-brass)',
-        'on-primary': 'var(--bg-color)',
-        'primary-soft': 'var(--accent-brass-soft)',
+        // ── Primary (Cobalt) ──
+        primary: 'var(--accent-primary)',
+        'on-primary': '#FFFFFF',
+        'primary-soft': 'var(--accent-primary-soft)',
+        secondary: 'var(--accent-secondary)',
+        'secondary-hover': 'var(--accent-secondary-hover)',
+        'secondary-soft': 'var(--accent-secondary-soft)',
+        'accent-cyan': 'var(--accent-secondary)',
+        'accent-violet': 'var(--accent-secondary)',
 
         // ── Status ──
         'status-success': 'var(--status-success)',
@@ -39,34 +45,34 @@ export default {
         'status-error-border': 'var(--status-error-border)',
         'status-warning': 'var(--status-warning)',
         'status-warning-bg': 'var(--status-warning-bg)',
+        'status-warning-border': 'var(--status-warning-border)',
         'status-info': 'var(--status-info)',
         'status-info-bg': 'var(--status-info-bg)',
         'status-info-border': 'var(--status-info-border)',
 
         // ── Sidebar ──
-        'sidebar-bg': 'var(--surface-elevated)',
-        'sidebar-active': 'var(--surface-hover)',
-        'sidebar-active-border': 'var(--accent-brass)',
+        'sidebar-bg': 'var(--surface-base)',
+        'sidebar-active': 'var(--surface-elevated)',
+        'sidebar-active-border': 'var(--accent-primary)',
       },
       fontSize: {
-        // Removed letter-spacing overrides for a cleaner, non-techy look
-        'display-lg': ['36px', { lineHeight: '44px', fontWeight: '700' }],
-        'headline-lg': ['30px', { lineHeight: '38px', fontWeight: '600' }],
-        'headline-md': ['24px', { lineHeight: '32px', fontWeight: '600' }],
-        'body-lg': ['18px', { lineHeight: '28px', fontWeight: '400' }],
-        'body-md': ['16px', { lineHeight: '24px', fontWeight: '400' }],
-        'body-sm': ['14px', { lineHeight: '20px', fontWeight: '400' }],
-        'label-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
-        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'display-lg': ['32px', { lineHeight: '40px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '600' }],
         caption: ['12px', { lineHeight: '16px', fontWeight: '400' }],
       },
       borderRadius: {
         sm: '0.25rem',
-        DEFAULT: '0.5rem',
-        md: '0.75rem',
-        lg: '1rem',
-        xl: '1.5rem',
-        '2xl': '2rem',
+        DEFAULT: '0.375rem',
+        md: '0.5rem',
+        lg: '0.75rem',
+        xl: '1rem',
+        '2xl': '1.5rem',
         full: '9999px',
       },
       spacing: {
@@ -85,6 +91,16 @@ export default {
         'level-2': 'var(--shadow-level-2)',
         'level-3': 'var(--shadow-level-3)',
       },
+      animation: {
+        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        'glow-pulse': 'glow-pulse 2s ease-in-out infinite',
+      },
+      keyframes: {
+        'glow-pulse': {
+          '0%, 100%': { opacity: 1, boxShadow: '0 0 10px rgba(16, 185, 129, 0.5)' },
+          '50%': { opacity: 0.6, boxShadow: '0 0 2px rgba(16, 185, 129, 0.2)' },
+        }
+      }
     },
   },
   plugins: [],

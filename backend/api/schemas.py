@@ -4,8 +4,8 @@ schemas.py
 Pydantic schemas for request validation and API response formatting.
 """
 
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+from pydantic import BaseModel, Field, model_validator
 
 
 class EnrollmentResponse(BaseModel):
@@ -15,6 +15,19 @@ class EnrollmentResponse(BaseModel):
     message: str = Field(..., description="Detailed result message")
     enrolled_name: Optional[str] = Field(None, description="Name of enrolled person if successful")
     samples_count: Optional[int] = Field(None, description="Total enrolled samples for this person")
+    person_id: Optional[str] = Field(None, description="Linked tenant-directory person identifier")
+
+
+class LivenessInfo(BaseModel):
+    """Explainable PAD decision metadata without unsupported attack claims."""
+
+    status: Literal["live", "spoof", "uncertain"]
+    score: Optional[float] = Field(None, ge=0.0, le=1.0)
+    threshold: float = Field(..., ge=0.0, le=1.0)
+    spoof_threshold: float = Field(..., ge=0.0, le=1.0)
+    model: str
+    frames_evaluated: int = Field(..., ge=0)
+    reason: Optional[str] = None
 
 
 class DetectionPrediction(BaseModel):
@@ -22,8 +35,21 @@ class DetectionPrediction(BaseModel):
 
     bbox: List[int] = Field(..., description="Bounding box coordinates [x1, y1, x2, y2]")
     name: str = Field(..., description="Identified person name or 'Unknown'")
-    similarity: float = Field(..., description="Cosine similarity score")
+    similarity: Optional[float] = Field(
+        None, description="Cosine similarity; absent when liveness blocks recognition"
+    )
     matched: bool = Field(..., description="True if similarity score >= threshold")
+    liveness: Optional[LivenessInfo] = Field(
+        None, description="PAD result for live-video mode; not evaluated for uploaded images"
+    )
+
+    @model_validator(mode="after")
+    def liveness_must_gate_identity(self):
+        if self.liveness is not None and self.liveness.status != "live" and (
+            self.matched or self.similarity is not None
+        ):
+            raise ValueError("Identity output is forbidden unless liveness is live.")
+        return self
 
 
 class RecognitionResponse(BaseModel):
@@ -34,3 +60,47 @@ class RecognitionResponse(BaseModel):
     predictions: List[DetectionPrediction] = Field(
         ..., description="List of recognition results for each detected face"
     )
+    camera_purpose: Optional[Literal["entrance", "interior", "exit", "attendance"]] = None
+    attendance_session_id: Optional[str] = None
+    attendance_updated: int = Field(default=0, ge=0)
+
+
+class IdentitySummary(BaseModel):
+    """Non-biometric identity metadata safe to return to authenticated clients."""
+
+    id: str
+    name: str
+    samples: int = Field(..., ge=1)
+
+
+class IdentityDeletionResponse(BaseModel):
+    """Result of removing all biometric samples for one identity."""
+
+    status: str
+    message: str
+    deleted_name: str
+    removed_samples: int = Field(..., ge=1)
+
+
+class Base64Image(BaseModel):
+    """Transient image payload. The encoded image is never persisted."""
+
+    image_base64: str = Field(..., min_length=16, max_length=4_000_000)
+    media_type: str = Field(default="image/jpeg", pattern=r"^image/(jpeg|png|webp)$")
+
+
+class Base64EnrollmentRequest(Base64Image):
+    name: str = Field(..., min_length=1, max_length=160)
+    registration_number: Optional[str] = Field(None, min_length=1, max_length=80)
+    department_id: Optional[str] = Field(None, min_length=36, max_length=36)
+    person_type: Literal["student", "faculty"] = "student"
+    semester_id: Optional[str] = Field(None, min_length=36, max_length=36)
+    batch_number: Optional[str] = Field(None, min_length=1, max_length=80)
+    course_offering_ids: List[str] = Field(default_factory=list, max_length=30)
+
+
+class Base64RecognitionRequest(Base64Image):
+    threshold: float = Field(default=0.4, ge=-1.0, le=1.0)
+    mode: Literal["image", "video"] = "image"
+    stream_id: Optional[str] = Field(None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    camera_id: Optional[str] = Field(None, min_length=36, max_length=36)

@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle, ScrollText } from 'lucide-react';
 import DataGrid from '../components/DataGrid.jsx';
 import { fetchLogs } from '../api.js';
 import { useToast } from '../components/ui.jsx';
+import LivenessStatus from '../components/LivenessStatus.jsx';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All detections' },
@@ -74,9 +75,24 @@ export default function LogsPage() {
     },
     {
       key: 'confidence',
-      label: 'Confidence',
-      render: (row) => `${(row.confidence * 100).toFixed(1)}%`,
-      csv: (row) => (row.confidence * 100).toFixed(1),
+      label: 'Similarity',
+      render: (row) => typeof row.confidence === 'number' ? `${(row.confidence * 100).toFixed(1)}%` : 'Blocked',
+      csv: (row) => typeof row.confidence === 'number' ? (row.confidence * 100).toFixed(1) : '',
+    },
+    {
+      key: 'liveness_status',
+      label: 'Liveness',
+      render: (row) => row.liveness_status ? (
+        <LivenessStatus
+          compact
+          liveness={{
+            status: row.liveness_status,
+            score: row.liveness_score,
+            frames_evaluated: row.liveness_frames,
+          }}
+        />
+      ) : 'Not recorded',
+      csv: (row) => row.liveness_status || '',
     },
   ];
 
@@ -84,11 +100,11 @@ export default function LogsPage() {
     <div className="max-w-6xl animate-slide-up">
       <div className="flex items-center gap-md mb-md">
         <div className="w-10 h-10 rounded-lg bg-primary-soft flex items-center justify-center">
-          <ScrollText className="w-5 h-5 text-accent-brass" />
+          <ScrollText className="w-5 h-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-headline-lg text-on-surface">System Logs</h1>
-          <p className="text-body-sm text-on-surface-variant">Known and unknown detection events across all cameras.</p>
+          <h1 className="text-headline-lg text-on-surface">Activity log</h1>
+          <p className="text-body-sm text-on-surface-variant">Known and unknown detections from cameras in your authorized scope.</p>
         </div>
       </div>
 

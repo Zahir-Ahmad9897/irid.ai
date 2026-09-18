@@ -1,9 +1,12 @@
+import { getApiAccessToken } from './auth-client.js';
+import { prepareImagePayload } from './lib/imagePipeline.js';
+
 // Base URL for the FastAPI backend in ../backend (api/main.py). Empty by
 // default so requests go to same-origin `/api/...`, which nginx reverse-
 // proxies to the backend container. For local dev without Docker, set
 // VITE_API_URL=http://localhost:8000 in .env — matches `uvicorn api.main:app
 // --port 8000`.
-export const API_URL = import.meta.env.VITE_API_URL || '';
+export const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 /**
  * Wraps fetch with JSON/multipart handling and consistent error surfacing.
@@ -15,8 +18,12 @@ export const API_URL = import.meta.env.VITE_API_URL || '';
 async function request(path, options = {}) {
   let res;
   try {
-    res = await fetch(`${API_URL}${path}`, options);
+    const token = await getApiAccessToken();
+    const headers = new Headers(options.headers || {});
+    headers.set('Authorization', `Bearer ${token}`);
+    res = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: 'include' });
   } catch (networkErr) {
+    if (networkErr?.message?.includes('session')) throw networkErr;
     throw new Error('Could not reach the server. Check your connection and try again.');
   }
 
@@ -40,23 +47,44 @@ async function request(path, options = {}) {
  * @param {File} imageFile
  * @param {string} name
  */
-export function enrollIdentity(imageFile, name) {
-  const formData = new FormData();
-  formData.append('file', imageFile);
-  formData.append('name', name);
-  return request('/enroll', { method: 'POST', body: formData });
+export async function enrollIdentity(imageFile, name, registrationNumber, options = {}) {
+  const image = await prepareImagePayload(imageFile);
+  return request('/enroll/base64', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, course_offering_ids: options.courseOfferingIds || [], ...image }),
+  });
 }
 
 /**
  * Recognize faces in an image against enrolled identities.
  * @param {File|Blob} imageFile
- * @param {number} threshold - Confidence threshold between 0 and 1.
+ * @param {number} threshold - Similarity threshold between -1 and 1.
+ * @param {{mode?:'image'|'video',streamId?:string}} options
  */
-export function recognizeFaces(imageFile, threshold) {
-  const formData = new FormData();
-  formData.append('file', imageFile);
-  formData.append('threshold', String(threshold));
-  return request('/recognize', { method: 'POST', body: formData });
+export async function recognizeFaces(imageFile, threshold, { mode = 'image', streamId, cameraId } = {}) {
+  const image = await prepareImagePayload(imageFile);
+  const data = await request('/recognize/base64', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ threshold, mode, stream_id: streamId, camera_id: cameraId, ...image }),
+  });
+
+  // Detection coordinates refer to the prepared (potentially resized) image,
+  // not necessarily to the original File shown in the preview.
+  return {
+    data,
+    imageDims: { w: image.width, h: image.height },
+  };
+}
+
+export async function recognizeAttendanceFaces(imageFile, sessionId, streamId, threshold = 0.45) {
+  const image = await prepareImagePayload(imageFile);
+  const data = await request(`/attendance/sessions/${encodeURIComponent(sessionId)}/recognize/base64`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ threshold, mode: 'video', stream_id: streamId, ...image }),
+  });
+  return { data, imageDims: { w: image.width, h: image.height } };
 }
 
 // ── Auth ─────────────────────────────────────────────────────────────
@@ -98,6 +126,11 @@ export function fetchLogs(params = {}) {
   return request(`/logs${qs ? `?${qs}` : ''}`);
 }
 
+/** Return the backend's actual model/readiness state. */
+export function fetchHealth() {
+  return request('/health');
+}
+
 // ── Identity / entity management ───────────────────────────────────────
 export function listIdentities() {
   return request('/identities');
@@ -112,6 +145,9 @@ export function fetchAuditLog() {
   return request('/audit-log');
 }
 
+export function fetchTenantIdentities() { return request('/tenant-identities'); }
+export function deleteTenantIdentity(id) { return request(`/tenant-identities/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+
 // ── Bulk enrollment ─────────────────────────────────────────────────────
 /**
  * Enroll one identity from a batch, reporting upload progress via XHR
@@ -121,13 +157,19 @@ export function fetchAuditLog() {
  * @param {(pct:number)=>void} onProgress
  */
 export function enrollIdentityWithProgress(file, name, onProgress) {
-  return new Promise((resolve, reject) => {
+  return new Promise(async (resolve, reject) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('name', name);
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_URL}/enroll`);
+    try {
+      xhr.setRequestHeader('Authorization', `Bearer ${await getApiAccessToken()}`);
+    } catch (error) {
+      reject(error);
+      return;
+    }
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     };

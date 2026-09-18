@@ -121,15 +121,32 @@ export function NetworkBanner() {
  * ──────────────────────────────────────────────────────────────────── */
 export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
   const ref = useRef(null);
+  const titleId = React.useId();
+  const previousFocus = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+    previousFocus.current = document.activeElement;
+    const appRoot = document.getElementById('root');
+    appRoot?.setAttribute('inert', '');
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
+      if (e.key === 'Tab') {
+        const items = ref.current?.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+        if (!items?.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
     };
     window.addEventListener('keydown', onKey);
     ref.current?.focus();
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      appRoot?.removeAttribute('inert');
+      previousFocus.current?.focus?.();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -144,11 +161,11 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         className={`relative w-full ${widths[size]} flat-card p-lg animate-slide-up outline-none`}
       >
         <div className="flex items-start justify-between gap-md mb-md">
-          <h2 className="text-headline-md text-on-surface">{title}</h2>
+          <h2 id={titleId} className="text-headline-md text-on-surface">{title}</h2>
           <button
             type="button"
             onClick={onClose}

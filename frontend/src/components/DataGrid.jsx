@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react';
 import { SkeletonRow } from './ui.jsx';
 
@@ -55,6 +55,7 @@ export default function DataGrid({
   exportFilename = 'export.csv',
 }) {
   const [page, setPage] = useState(1);
+  const searchId = useId();
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const paged = useMemo(
     () => rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
@@ -62,6 +63,7 @@ export default function DataGrid({
   );
 
   const goToPage = (p) => setPage(Math.min(Math.max(1, p), totalPages));
+  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
   return (
     <div className="flat-card overflow-hidden">
@@ -69,8 +71,10 @@ export default function DataGrid({
       <div className="flex flex-wrap items-center gap-sm p-md border-b border-border-subtle">
         {onSearchChange && (
           <div className="relative flex-1 min-w-[200px]">
+            <label htmlFor={searchId} className="sr-only">{searchPlaceholder}</label>
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-muted" />
             <input
+              id={searchId}
               type="text"
               value={search}
               onChange={(e) => {
@@ -78,7 +82,7 @@ export default function DataGrid({
                 setPage(1);
               }}
               placeholder={searchPlaceholder}
-              className="w-full pl-9 pr-md py-2 rounded-lg input-flat text-body-sm"
+              className="w-full min-h-[44px] pl-9 pr-md py-2 rounded-lg input-flat text-body-sm"
             />
           </div>
         )}
@@ -90,7 +94,7 @@ export default function DataGrid({
               filters.onChange(e.target.value);
               setPage(1);
             }}
-            className="px-md py-2 rounded-lg input-flat text-body-sm min-h-[40px]"
+            className="px-md py-2 rounded-lg input-flat text-body-sm min-h-[44px]"
             aria-label={filters.label}
           >
             {filters.options.map((opt) => (
@@ -105,7 +109,7 @@ export default function DataGrid({
           type="button"
           onClick={() => downloadCSV(rows, columns, exportFilename)}
           disabled={rows.length === 0}
-          className="inline-flex items-center gap-sm px-md py-2 min-h-[40px] rounded-lg text-body-sm font-medium border border-border-subtle text-on-surface hover:bg-surface-hover transition-colors disabled:opacity-40"
+          className="inline-flex items-center gap-sm px-md py-2 min-h-[44px] rounded-lg text-body-sm font-medium border border-border-subtle text-on-surface hover:bg-surface-hover transition-colors disabled:opacity-40"
         >
           <Download className="w-4 h-4" />
           Export CSV
@@ -115,6 +119,7 @@ export default function DataGrid({
       {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left">
+          <caption className="sr-only">Data results</caption>
           <thead>
             <tr className="border-b border-border-subtle">
               {columns.map((c) => (
@@ -161,7 +166,7 @@ export default function DataGrid({
               type="button"
               onClick={() => goToPage(page - 1)}
               disabled={page === 1}
-              className="p-2 min-w-[40px] min-h-[40px] rounded-lg border border-border-subtle text-on-surface-variant hover:bg-surface-hover disabled:opacity-30 transition-colors"
+              className="p-2 min-w-[44px] min-h-[44px] rounded-lg border border-border-subtle text-on-surface-variant hover:bg-surface-hover disabled:opacity-30 transition-colors"
               aria-label="Previous page"
             >
               <ChevronLeft className="w-4 h-4 mx-auto" />
@@ -170,7 +175,7 @@ export default function DataGrid({
               type="button"
               onClick={() => goToPage(page + 1)}
               disabled={page === totalPages}
-              className="p-2 min-w-[40px] min-h-[40px] rounded-lg border border-border-subtle text-on-surface-variant hover:bg-surface-hover disabled:opacity-30 transition-colors"
+              className="p-2 min-w-[44px] min-h-[44px] rounded-lg border border-border-subtle text-on-surface-variant hover:bg-surface-hover disabled:opacity-30 transition-colors"
               aria-label="Next page"
             >
               <ChevronRight className="w-4 h-4 mx-auto" />

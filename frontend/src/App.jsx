@@ -1,9 +1,11 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { ToastProvider, NetworkBanner } from './components/ui.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Sidebar from './components/Sidebar.jsx';
+import AppHeader from './components/AppHeader.jsx';
+import AppFooter from './components/AppFooter.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import LogsPage from './pages/LogsPage.jsx';
@@ -12,22 +14,53 @@ import BulkEnrollPage from './pages/BulkEnrollPage.jsx';
 import RecognizePage from './pages/RecognizePage.jsx';
 import LivePage from './pages/LivePage.jsx';
 import EntitiesPage from './pages/EntitiesPage.jsx';
+import AdministrationPage from './pages/AdministrationPage.jsx';
+import TeacherSchedulePage from './pages/TeacherSchedulePage.jsx';
+import GradebookPage from './pages/GradebookPage.jsx';
+import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
+
+const PAGE_TITLES = {
+  '/login': 'Sign in', '/dashboard': 'Overview', '/logs': 'Activity log',
+  '/live': 'Live recognition', '/recognize': 'Image verification',
+  '/enroll': 'Enroll identity', '/bulk-enroll': 'Bulk enrollment',
+  '/entities': 'Identity directory',
+  '/administration': 'Administration',
+  '/teaching': 'My teaching schedule',
+  '/gradebook': 'Class gradebook',
+  '/announcements': 'Announcements',
+};
+
+function RouteMetadata() {
+  const { pathname } = useLocation();
+  useEffect(() => { document.title = `${PAGE_TITLES[pathname] || 'irid.ai'} | irid.ai`; }, [pathname]);
+  return null;
+}
+
+function RoleHome() {
+  const { isPending, isAuthenticated, role } = useAuth();
+  if (isPending) return <p role="status" className="p-lg text-body-sm text-on-surface-muted">Checking your access…</p>;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return <Navigate to={role === 'super_admin' ? '/administration' : role === 'teacher' ? '/teaching' : role === 'log_viewer' ? '/logs' : '/dashboard'} replace />;
+}
 
 function AppShell() {
   const { isAuthenticated } = useAuth();
 
   return (
     <div className="min-h-screen bg-background text-on-surface font-sans">
+      <RouteMetadata />
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <NetworkBanner />
       {isAuthenticated && <Sidebar />}
-      <main className={isAuthenticated ? 'ml-64 p-xl animate-fade-in' : ''}>
+      {isAuthenticated && <AppHeader />}
+      <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-64 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/" element={<RoleHome />} />
           <Route
             path="/dashboard"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute roles={['org_admin', 'department_admin']}>
                 <DashboardPage />
               </ProtectedRoute>
             }
@@ -35,7 +68,7 @@ function AppShell() {
           <Route
             path="/logs"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security">
                 <LogsPage />
               </ProtectedRoute>
             }
@@ -43,7 +76,7 @@ function AppShell() {
           <Route
             path="/live"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute roles={['org_admin', 'department_admin']} module="security">
                 <LivePage />
               </ProtectedRoute>
             }
@@ -51,7 +84,7 @@ function AppShell() {
           <Route
             path="/recognize"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute roles={['org_admin', 'department_admin']} module="security">
                 <RecognizePage />
               </ProtectedRoute>
             }
@@ -59,7 +92,7 @@ function AppShell() {
           <Route
             path="/enroll"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute roles={['org_admin', 'department_admin']}>
                 <EnrollPage />
               </ProtectedRoute>
             }
@@ -67,15 +100,19 @@ function AppShell() {
           <Route
             path="/bulk-enroll"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute roles={['org_admin', 'department_admin']}>
                 <BulkEnrollPage />
               </ProtectedRoute>
             }
           />
+          <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
+          <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
+          <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="attendance_beta"><GradebookPage /></ProtectedRoute>} />
+          <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher']}><AnnouncementsPage /></ProtectedRoute>} />
           <Route
             path="/entities"
             element={
-              <ProtectedRoute roles={['admin']}>
+              <ProtectedRoute roles={['org_admin', 'department_admin']}>
                 <EntitiesPage />
               </ProtectedRoute>
             }
@@ -83,6 +120,7 @@ function AppShell() {
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </main>
+      {isAuthenticated && <AppFooter />}
     </div>
   );
 }
