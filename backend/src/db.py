@@ -80,6 +80,20 @@ def insert_biometric_identity(
 ) -> dict:
     """Persist tenant-safe directory metadata; never stores an embedding or image."""
     with get_db() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"identity-quota:{organization_id}",))
+        quota = conn.execute(
+            "SELECT MAX((limits->>'maxIdentities')::integer) AS value FROM organization_entitlements "
+            "WHERE organization_id=%s AND status='active' AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW()) "
+            "AND limits ? 'maxIdentities'",
+            (organization_id,),
+        ).fetchone()
+        if quota and quota["value"] is not None:
+            current = conn.execute(
+                "SELECT COUNT(*) AS value FROM biometric_identity_records WHERE organization_id=%s AND archived_at IS NULL",
+                (organization_id,),
+            ).fetchone()["value"]
+            if current >= quota["value"]:
+                raise ValueError("The active subscription identity limit has been reached.")
         person_id = None
         if department_id and (registration_number or person_type == "faculty"):
             existing = conn.execute(

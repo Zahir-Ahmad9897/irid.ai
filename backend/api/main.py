@@ -189,18 +189,17 @@ def run_enrollment(name: str, image: np.ndarray, user: dict, registration_number
     prepared = app.state.recognizer.prepare_enrollment(image)
     if prepared["status"] == "error":
         raise HTTPException(status_code=400, detail=prepared["message"])
-    metadata = insert_biometric_identity(
-        organization_id=user["organization_id"],
-        department_id=selected_department,
-        gallery_name=clean_name,
-        display_name=clean_name,
-        enrolled_by_user_id=user["sub"],
-        registration_number=clean_registration,
-        person_type=person_type,
-        semester_id=semester_id if person_type == "student" else None,
-        batch_number=(batch_number or "").strip() if person_type == "student" else None,
-        course_offering_ids=course_offering_ids if person_type == "student" else [],
-    )
+    try:
+        metadata = insert_biometric_identity(
+            organization_id=user["organization_id"], department_id=selected_department,
+            gallery_name=clean_name, display_name=clean_name, enrolled_by_user_id=user["sub"],
+            registration_number=clean_registration, person_type=person_type,
+            semester_id=semester_id if person_type == "student" else None,
+            batch_number=(batch_number or "").strip() if person_type == "student" else None,
+            course_offering_ids=course_offering_ids if person_type == "student" else [],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     person_id = metadata["person_id"]
     if not person_id:
         raise HTTPException(status_code=409, detail="A stable person record is required for biometric enrollment.")

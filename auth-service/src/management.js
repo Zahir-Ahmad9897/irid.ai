@@ -1,4 +1,4 @@
-import { MODULES, selectMembership } from './modules.js';
+import { MODULES, selectMembership, validateSubscriptionConfig } from './modules.js';
 import { createAcademicRouter } from './academic-router.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -147,6 +147,9 @@ export function createManagementRouter() {
     if (!MODULES.includes(moduleKey) || !['active', 'suspended'].includes(nextStatus)) {
       return error(response, 400, 'Invalid subscription module or status.');
     }
+    let config;
+    try { config = validateSubscriptionConfig(request.body); }
+    catch (cause) { return error(response, 400, cause.message); }
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -156,24 +159,25 @@ export function createManagementRouter() {
         return error(response, 404, 'Organization not found.');
       }
       const previous = await client.query(
-        `SELECT status FROM organization_entitlements WHERE organization_id = $1 AND module_key = $2 FOR UPDATE`,
+        `SELECT status,tier,limits,starts_at,ends_at FROM organization_entitlements WHERE organization_id = $1 AND module_key = $2 FOR UPDATE`,
         [request.params.organizationId, moduleKey],
       );
       await client.query(
-        `INSERT INTO organization_entitlements (organization_id, module_key, status, changed_by_user_id)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO organization_entitlements (organization_id, module_key, status, changed_by_user_id,tier,limits,starts_at,ends_at)
+         VALUES ($1, $2, $3, $4,$5,$6::jsonb,$7,$8)
          ON CONFLICT (organization_id, module_key) DO UPDATE SET
-           status = EXCLUDED.status, changed_by_user_id = EXCLUDED.changed_by_user_id, changed_at = NOW()`,
-        [request.params.organizationId, moduleKey, nextStatus, request.actor.user.id],
+           status = EXCLUDED.status, changed_by_user_id = EXCLUDED.changed_by_user_id,
+           tier=EXCLUDED.tier,limits=EXCLUDED.limits,starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,changed_at = NOW()`,
+        [request.params.organizationId, moduleKey, nextStatus, request.actor.user.id,config.tier,JSON.stringify(config.limits),config.startsAt,config.endsAt],
       );
       await client.query(
         `INSERT INTO platform_subscription_audit
-           (organization_id, actor_user_id, module_key, previous_status, new_status)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [request.params.organizationId, request.actor.user.id, moduleKey, previous.rows[0]?.status || null, nextStatus],
+           (organization_id, actor_user_id, module_key, previous_status, new_status,previous_config,new_config)
+         VALUES ($1, $2, $3, $4, $5,$6::jsonb,$7::jsonb)`,
+        [request.params.organizationId, request.actor.user.id, moduleKey, previous.rows[0]?.status || null, nextStatus,JSON.stringify(previous.rows[0] || null),JSON.stringify(config)],
       );
       await client.query('COMMIT');
-      return response.json({ organizationId: request.params.organizationId, module: moduleKey, status: nextStatus });
+      return response.json({ organizationId: request.params.organizationId, module: moduleKey, status: nextStatus, ...config });
     } catch {
       await client.query('ROLLBACK');
       return error(response, 409, 'Subscription module could not be updated safely.');
@@ -619,7 +623,75 @@ export function createManagementRouter() {
         );
       }
       await client.query(
-        `INSERT INTO tenant_audit_events(organization_id, departm…999 tokens truncated…, 'org_admin', 'department_admin'].includes(item.role));
+        `INSERT INTO tenant_audit_events(organization_id, department_id, actor_user_id, action, target_type, target_id, after_values, reason) 
+         VALUES($1, $2, $3, 'ADMIN_ATTENDANCE_CORRECTION', 'class_session', $4, $5::jsonb, $6)`,
+        [scope.membership.organizationId, owned.rows[0].department_id, request.actor.user.id, request.params.sessionId, JSON.stringify({ records }), reason]
+      );
+      await client.query('COMMIT');
+      return response.json({ updated: records.length });
+    } catch (e) {
+      await client.query('ROLLBACK');
+      return error(response, 409, 'Correction could not be saved.');
+    } finally {
+      client.release();
+    }
+  });
+
+  router.get('/notifications', async (request, response) => {
+    try {
+      const rows = await db.query(
+        `SELECT id::text, kind, message, target_type AS "targetType", target_id AS "targetId", created_at AS "createdAt", read_at AS "readAt" 
+           FROM user_notifications WHERE recipient_user_id=$1
+          ORDER BY created_at DESC LIMIT 50`,
+        [request.actor.user.id]
+      );
+      return response.json({ notifications: rows.rows });
+    } catch (e) {
+      console.error(e);
+      return error(response, 503, 'Notifications could not be loaded.');
+    }
+  });
+  router.patch('/notifications/:notificationId/read', async (request, response) => {
+    const result = await db.query(
+      `UPDATE user_notifications SET read_at=COALESCE(read_at,NOW())
+        WHERE id=$1 AND recipient_user_id=$2 RETURNING id::text,read_at AS "readAt"`,
+      [request.params.notificationId, request.actor.user.id],
+    );
+    if (result.rowCount !== 1) return error(response, 404, 'Notification not found.');
+    return response.json(result.rows[0]);
+  });
+
+  router.get('/announcements', async (request, response) => {
+    const membership = request.actor.memberships.find((item) => ['owner', 'org_admin', 'department_admin', 'teacher'].includes(item.role));
+    if (!membership) return error(response, 403, 'Announcement access is not available.');
+    try {
+      const departments = membership.role === 'department_admin'
+        ? await db.query(`SELECT d.id::text,d.name,d.code FROM department_admin_assignments a JOIN departments d ON d.id=a.department_id WHERE a.member_id=$1 AND d.archived_at IS NULL ORDER BY d.name`, [membership.memberId])
+        : { rows: [] };
+      const inbox = await db.query(
+        `SELECT a.id::text,a.message,a.target_role AS "targetRole",a.created_at AS "createdAt",
+                d.name AS "departmentName",u.name AS "senderName",n.id::text AS "notificationId",n.read_at AS "readAt"
+           FROM user_notifications n JOIN announcements a ON a.id::text=n.target_id
+           JOIN "user" u ON u.id=a.sender_user_id LEFT JOIN departments d ON d.id=a.department_id
+          WHERE n.recipient_user_id=$1 AND n.kind='ANNOUNCEMENT' ORDER BY a.created_at DESC LIMIT 100`,
+        [request.actor.user.id],
+      );
+      const sent = announcementAudienceFor(membership.role) ? await db.query(
+        `SELECT a.id::text,a.message,a.target_role AS "targetRole",a.created_at AS "createdAt",d.name AS "departmentName",
+                COUNT(n.id)::int AS "recipientCount"
+           FROM announcements a LEFT JOIN departments d ON d.id=a.department_id
+           LEFT JOIN user_notifications n ON n.kind='ANNOUNCEMENT' AND n.target_id=a.id::text
+          WHERE a.sender_user_id=$1 AND a.organization_id=$2 GROUP BY a.id,d.name ORDER BY a.created_at DESC LIMIT 100`,
+        [request.actor.user.id, membership.organizationId],
+      ) : { rows: [] };
+      return response.json({ audienceRole: announcementAudienceFor(membership.role), departments: departments.rows, inbox: inbox.rows, sent: sent.rows });
+    } catch {
+      return error(response, 503, 'Announcements could not be loaded.');
+    }
+  });
+
+  router.post('/announcements', async (request, response) => {
+    const membership = request.actor.memberships.find((item) => ['owner', 'org_admin', 'department_admin'].includes(item.role));
     if (!membership) return error(response, 403, 'Only organization and department administrators may send announcements.');
     const input = validateAnnouncementInput(request.body, membership.role);
     if (input.error) return error(response, input.error.includes('only to') ? 403 : 400, input.error);
@@ -760,6 +832,10 @@ export function createManagementRouter() {
     if(departmentIds&&(!departmentId||!departmentIds.includes(departmentId)))return error(response,403,'You may configure cameras only in your assigned department.');
     if(departmentIds&&request.body.purpose!=='attendance'&&request.body.purpose!=='interior')return error(response,403,'Department cameras may be classroom attendance or department interior cameras.');
     const client=await db.connect();try{await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`camera-quota:${membership.organizationId}`]);
+      const moduleKey=request.body.purpose==='attendance'?'attendance_beta':'security';
+      const quota=await client.query(`SELECT (limits->>'maxCameras')::integer value FROM organization_entitlements WHERE organization_id=$1 AND module_key=$2 AND status='active' AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())`,[membership.organizationId,moduleKey]);
+      if(quota.rows[0]?.value){const count=await client.query(`SELECT COUNT(*)::integer value FROM cameras WHERE organization_id=$1 AND purpose ${request.body.purpose==='attendance'?"='attendance'":"<>'attendance'"} AND archived_at IS NULL`,[membership.organizationId]);if(count.rows[0].value>=quota.rows[0].value){await client.query('ROLLBACK');return error(response,409,'The active subscription camera limit has been reached.');}}
       if(departmentId){const department=await client.query(`SELECT id FROM departments WHERE id=$1 AND organization_id=$2 AND archived_at IS NULL`,[departmentId,membership.organizationId]);if(department.rowCount!==1)throw new Error('Invalid department.');}
       if(request.body.purpose==='attendance'){const room=await client.query(`SELECT id FROM rooms WHERE id=$1 AND department_id=$2 AND organization_id=$3 AND archived_at IS NULL`,[request.body.roomId,departmentId,membership.organizationId]);if(room.rowCount!==1)throw new Error('Room is outside the selected department.');}
       const id=randomUUID();const secret=request.body.sourceType==='rtsp'?encryptCameraSecret({url:request.body.connectionUrl,username:request.body.username||'',password:request.body.password||''}):null;
