@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Video, VideoOff, Settings, CheckCircle2, XCircle } from 'lucide-react';
 import { useCamera } from '../hooks/useCamera.js';
-import { useUndoRedo } from '../hooks/useUndoRedo.js';
 import { recognizeFaces } from '../api.js';
 import BoundingBoxOverlay from '../components/BoundingBoxOverlay.jsx';
 import LivenessStatus from '../components/LivenessStatus.jsx';
@@ -19,7 +18,6 @@ export default function LivePage() {
   const canvasRef = useRef(null);
   const scanTimer = useRef(null);
   const streamIdRef = useRef(null);
-  const thresholdRef = useRef(0.45);
   const scanInFlightRef = useRef(false);
 
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
@@ -36,16 +34,6 @@ export default function LivePage() {
     const cameras = data.cameras.filter((camera) => camera.enabled);
     setConfiguredCameras(cameras); setSelectedCameraId((current) => current || cameras[0]?.id || '');
   }).catch((cause) => setCameraLoadError(cause.message || 'Configured cameras could not be loaded.')); }, []);
-
-  // Threshold slider gets its own undo/redo history — the requirement is a
-  // general navigation/forms history hook, applied here to the control most
-  // in need of "step back" (accidental drags on a security-sensitive value).
-  const thresholdHistory = useUndoRedo(0.45);
-  const threshold = thresholdHistory.state;
-
-  useEffect(() => {
-    thresholdRef.current = threshold;
-  }, [threshold]);
 
   useEffect(() => () => {
     stop();
@@ -84,7 +72,7 @@ export default function LivePage() {
         try {
           const { data, imageDims: coordinateSpace } = await recognizeFaces(
             blob,
-            thresholdRef.current,
+            0.4,
             { mode: 'video', streamId: streamIdRef.current, cameraId: selectedCameraId }
           );
           if (!cancelled) {
@@ -117,16 +105,7 @@ export default function LivePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, selectedCameraId]);
 
-  // Re-derive match/unknown in real time as the slider moves, without
-  // waiting for the next network round trip.
-  const faces = useMemo(
-    () =>
-      rawFaces.map((f) => ({
-        ...f,
-        matched: typeof f.similarity === 'number' ? f.similarity >= threshold : !!f.matched,
-      })),
-    [rawFaces, threshold]
-  );
+  const faces = rawFaces;
 
   const matchCount = faces.filter((f) => f.matched).length;
 
@@ -206,52 +185,7 @@ export default function LivePage() {
           </div>
           <canvas ref={canvasRef} className="hidden" />
 
-          <div className="space-y-xs">
-            <div className="flex items-center justify-between">
-              <label htmlFor="threshold" className="text-label-md text-on-surface">
-                Similarity Threshold
-              </label>
-              <span className="text-body-sm font-medium text-on-surface">
-                {threshold.toFixed(2)}
-              </span>
-            </div>
-            <input
-              id="threshold"
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={threshold}
-              onChange={(e) => thresholdHistory.set(parseFloat(e.target.value), { commit: false })}
-              onMouseUp={thresholdHistory.commit}
-              onTouchEnd={thresholdHistory.commit}
-              className="w-full range-accent"
-              aria-valuetext={`Similarity threshold ${threshold.toFixed(2)}`}
-            />
-            <p className="text-caption text-on-surface-muted">A match requires the similarity score to meet this threshold and the liveness check to pass.</p>
-            <div className="flex items-center justify-between text-caption text-on-surface-muted">
-              <span>Loose</span>
-              <div className="flex gap-sm">
-                <button
-                  type="button"
-                  onClick={thresholdHistory.undo}
-                  disabled={!thresholdHistory.canUndo}
-                  className="underline decoration-dotted disabled:opacity-30 disabled:no-underline"
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  onClick={thresholdHistory.redo}
-                  disabled={!thresholdHistory.canRedo}
-                  className="underline decoration-dotted disabled:opacity-30 disabled:no-underline"
-                >
-                  Redo
-                </button>
-              </div>
-              <span>Strict</span>
-            </div>
-          </div>
+          <p className="text-caption text-on-surface-muted">Match decisions use the server-controlled, deployment-calibrated policy. Operators cannot lower it from this screen.</p>
         </div>
 
         {/* Results panel */}

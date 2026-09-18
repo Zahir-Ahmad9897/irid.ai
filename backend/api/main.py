@@ -12,6 +12,7 @@ import base64
 import binascii
 from contextlib import asynccontextmanager
 from pathlib import Path
+from uuid import uuid4
 
 from dotenv import load_dotenv
 
@@ -79,6 +80,7 @@ async def lifespan(app: FastAPI):
     try:
         logger.info("Loading FaceRecognizer model...")
         app.state.recognizer = FaceRecognizer()
+        recover_biometric_deletions(app.state.recognizer)
         logger.info("FaceRecognizer ready.")
         yield
     finally:
@@ -154,6 +156,54 @@ def decode_base64_image(encoded: str) -> np.ndarray:
             detail="Invalid base64 image payload.",
         ) from exc
     return decode_image_file(file_bytes)
+
+
+def recover_biometric_deletions(recognizer: FaceRecognizer) -> None:
+    """Complete idempotent cross-store deletions left by an interrupted request."""
+    with get_db() as conn:
+        operations = conn.execute(
+            "SELECT * FROM biometric_operations WHERE state IN ('requested','vector_deleted') ORDER BY created_at LIMIT 100"
+        ).fetchall()
+    for operation in operations:
+        try:
+            if operation["state"] == "requested":
+                # Qdrant deletion is idempotent: zero points also means the desired
+                # postcondition was already reached before an interrupted state update.
+                recognizer.vector_store.delete_person(operation["organization_id"], str(operation["person_id"]))
+                with get_db() as conn:
+                    conn.execute("UPDATE biometric_operations SET state='vector_deleted',updated_at=NOW(),last_error=NULL WHERE id=%s", (operation["id"],))
+            with get_db() as conn:
+                conn.execute("UPDATE biometric_identity_records SET archived_at=COALESCE(archived_at,NOW()) WHERE id=%s AND organization_id=%s", (operation["identity_record_id"], operation["organization_id"]))
+                conn.execute("UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE id=%s", (operation["person_id"],))
+                conn.execute("UPDATE biometric_operations SET state='completed',updated_at=NOW(),last_error=NULL WHERE id=%s", (operation["id"],))
+        except Exception:
+            logger.exception("Biometric deletion recovery failed for operation %s", operation["id"])
+            with get_db() as conn:
+                conn.execute("UPDATE biometric_operations SET state='failed',updated_at=NOW(),last_error='Recovery failed; operator review required' WHERE id=%s", (operation["id"],))
+
+
+def delete_biometric_record(record: dict, user: dict, reason: str) -> dict:
+    operation_id = str(uuid4())
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO biometric_operations(id,organization_id,identity_record_id,person_id,operation,state,requested_by,reason) VALUES(%s,%s,%s,%s,'delete','requested',%s,%s)",
+            (operation_id, user["organization_id"], record["id"], record["person_id"], user["sub"], reason),
+        )
+    result = app.state.recognizer.delete_identity(user["organization_id"], str(record["person_id"]), record["display_name"])
+    if result["status"] == "error":
+        with get_db() as conn:
+            conn.execute("UPDATE biometric_operations SET state='failed',last_error='Vector deletion failed',updated_at=NOW() WHERE id=%s", (operation_id,))
+        raise HTTPException(status_code=409, detail="Biometric gallery deletion failed; directory record was preserved.")
+    with get_db() as conn:
+        conn.execute("UPDATE biometric_operations SET state='vector_deleted',updated_at=NOW() WHERE id=%s", (operation_id,))
+        conn.execute("UPDATE biometric_identity_records SET archived_at=NOW() WHERE id=%s AND organization_id=%s", (record["id"], user["organization_id"]))
+        conn.execute("UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE id=%s", (record["person_id"],))
+        conn.execute(
+            "INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES(%s,%s,%s,'DELETE_IDENTITY','biometric_identity',%s,%s::jsonb,%s)",
+            (user["organization_id"], record.get("department_id"), user["sub"], str(record["id"]), json.dumps({"name": record["display_name"], "operationId": operation_id}), reason),
+        )
+        conn.execute("UPDATE biometric_operations SET state='completed',updated_at=NOW() WHERE id=%s", (operation_id,))
+    return result
 
 
 def run_enrollment(name: str, image: np.ndarray, user: dict, registration_number: str | None = None, department_id: str | None = None, person_type: str = "student", semester_id: str | None = None, batch_number: str | None = None, course_offering_ids: list[str] | None = None, require_class_metadata: bool = False) -> EnrollmentResponse:
@@ -531,20 +581,7 @@ async def delete_tenant_identity(identity_id: str, user: dict = Depends(require_
             raise HTTPException(status_code=404, detail="Identity not found in your organization.")
     if not record["person_id"]:
         raise HTTPException(status_code=409, detail="Legacy biometric identity has no tenant-safe person identifier.")
-    result = app.state.recognizer.delete_identity(user["organization_id"], str(record["person_id"]), record["display_name"])
-    if result["status"] == "error":
-        raise HTTPException(status_code=409, detail="Biometric gallery deletion failed; directory record was preserved.")
-    with get_db() as conn:
-        conn.execute("UPDATE biometric_identity_records SET archived_at=NOW() WHERE id=%s", (identity_id,))
-        if record["person_id"]:
-            conn.execute("UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE id=%s", (record["person_id"],))
-        conn.execute(
-            """INSERT INTO tenant_audit_events
-               (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason)
-               VALUES (%s,%s,%s,'DELETE_IDENTITY','biometric_identity',%s,%s::jsonb,%s)""",
-            (user["organization_id"],record["department_id"],user["sub"],identity_id,
-             json.dumps({"name": record["display_name"]}), "Confirmed by organization administrator"),
-        )
+    result = delete_biometric_record(record, user, "Confirmed by organization administrator")
     return {"deleted": True, "id": identity_id, "name": record["display_name"], "removed_samples": result["removed_samples"]}
 
 
@@ -560,22 +597,13 @@ async def delete_identity(name: str, user: dict = Depends(require_security_user)
         raise HTTPException(status_code=403, detail="Organization-admin access required.")
     with get_db() as conn:
         record = conn.execute(
-            """SELECT id,person_id,display_name FROM biometric_identity_records
+            """SELECT id,person_id,display_name,department_id FROM biometric_identity_records
                  WHERE organization_id=%s AND display_name=%s AND archived_at IS NULL""",
             (user["organization_id"], name),
         ).fetchone()
     if not record or not record["person_id"]:
         raise HTTPException(status_code=404, detail="Identity was not found in your organization.")
-    recognizer = app.state.recognizer
-    res = recognizer.delete_identity(user["organization_id"], str(record["person_id"]), record["display_name"])
-    if res["status"] == "error":
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=res["message"])
-    
-    with get_db() as conn:
-        conn.execute("UPDATE biometric_identity_records SET archived_at=NOW() WHERE id=%s", (record["id"],))
-        conn.execute("UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE id=%s", (record["person_id"],))
-    insert_audit(action="DELETE_IDENTITY", target=str(record["person_id"]), actor=user["sub"], organization_id=user["organization_id"])
-    return res
+    return delete_biometric_record(record, user, "Confirmed through legacy-compatible identity endpoint")
 
 
 @app.get("/audit-log", status_code=status.HTTP_200_OK, summary="Get deletion audit log")

@@ -8,7 +8,6 @@ import { recognizeFaces } from '../api.js';
 export default function RecognizePage() {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
-  const [threshold, setThreshold] = useState(0.4);
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState([]);
   const [imageDims, setImageDims] = useState({ w: 0, h: 0 });
@@ -46,7 +45,7 @@ export default function RecognizePage() {
     setBanner(null);
     setResults([]);
     try {
-      const { data, imageDims: coordinateSpace } = await recognizeFaces(file, threshold);
+      const { data, imageDims: coordinateSpace } = await recognizeFaces(file, 0.4);
       const faces = data.predictions;
       setImageDims(coordinateSpace);
       setResults(faces);
@@ -90,30 +89,7 @@ export default function RecognizePage() {
           </div>
 
           <form onSubmit={handleSubmit} className="flat-card p-lg space-y-lg">
-            <div className="space-y-xs">
-              <div className="flex items-center justify-between">
-                <label htmlFor="threshold" className="text-label-md text-on-surface uppercase tracking-wider text-on-surface-muted">
-                  Similarity Threshold
-                </label>
-                <span className="text-body-sm text-primary font-mono font-medium">
-                  {threshold.toFixed(2)}
-                </span>
-              </div>
-              <input
-                id="threshold"
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={threshold}
-                onChange={(e) => setThreshold(parseFloat(e.target.value))}
-                className="w-full range-accent"
-              />
-              <div className="flex justify-between text-caption text-on-surface-muted">
-                <span>Loose</span>
-                <span>Strict</span>
-              </div>
-            </div>
+            <p className="text-body-sm text-on-surface-muted">The match threshold is controlled by the server's calibrated security policy and cannot be lowered here.</p>
 
             <button
               type="submit"
