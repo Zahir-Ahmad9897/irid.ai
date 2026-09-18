@@ -28,6 +28,7 @@ const NAV_ITEMS = [
 
 function Navigation({ onNavigate }) {
   const { user, role, entitlements, accessContext, logout } = useAuth();
+  const [switchError, setSwitchError] = useState('');
   const location = useLocation();
   const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(role)
     && (!item.module || entitlements?.[item.module])
@@ -38,7 +39,7 @@ function Navigation({ onNavigate }) {
         <img src="/irid.ai-logo.png" alt="" className="w-10 h-10 object-contain" />
         <div><p className="text-[17px] leading-tight font-bold text-primary">irid.ai</p><p className="text-caption text-on-surface-muted">Institution operations</p></div>
       </div>
-      {(accessContext?.allMemberships?.length||0)>1 && <label className="block p-md text-body-sm">Institution<select className="input-flat min-h-[44px] w-full" value={accessContext.activeOrganizationId||''} onChange={async e=>{try{await academicApi.switchOrganization(e.target.value);window.location.assign('/');}catch(error){window.alert(error.message);}}}>{accessContext.allMemberships.map(m=><option key={m.organizationId} value={m.organizationId}>{m.organizationName}</option>)}</select></label>}
+      {(accessContext?.allMemberships?.length||0)>1 && <div className="p-md"><label className="block text-body-sm">Institution<select className="input-flat min-h-[44px] w-full" value={accessContext.activeOrganizationId||''} onChange={async e=>{setSwitchError('');try{await academicApi.switchOrganization(e.target.value);window.location.assign('/');}catch(error){setSwitchError(error.message);}}}>{accessContext.allMemberships.map(m=><option key={m.organizationId} value={m.organizationId}>{m.organizationName}</option>)}</select></label>{switchError&&<p role="alert" className="mt-xs text-caption text-status-error">{switchError}</p>}</div>}
       <ul className="flex flex-col gap-xs flex-grow overflow-y-auto px-sm py-md">
         {visibleItems.map(({ to, label, roleLabels, Icon }) => {
           const active = location.pathname === to || location.pathname.startsWith(`${to}/`);

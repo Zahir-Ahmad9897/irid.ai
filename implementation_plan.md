@@ -1,0 +1,17 @@
+# Authorized implementation plan
+
+Product: irid.ai remains the platform; OBE is an optional module.
+Source baseline: 7e60697. User authorized implementation and push in this conversation.
+
+1. FR-AUTH-001: repair startup, live entitlement/role checks, tenant audit isolation and server-authoritative recognition threshold.
+2. FR-ATT-001: bind evidence to exact active session, serialize finalization, allow manual sessions and provide policy-based reports.
+3. FR-MOD-001: independently gate assessments/OBE with shared academics; preserve legacy attendance entitlements; support active institution selection.
+4. FR-POL-001: immutable policy versions for course offerings, validated attendance/assessment parameters.
+5. FR-OBE-001: optional tenant-scoped OBE workspace, mappings, marks, deterministic attainment, approvals, CQI and exports.
+6. FR-OPS-001: ordered migrations, tests, documentation and deployment guidance.
+
+Every phase requires focused tests. No automatic deployment or claims of regulatory compliance. Preserve existing grading totals until an institution explicitly chooses a new version.
+
+## Checkpoint outcome
+
+The working branch now implements the core code-level controls in this plan. OBE remains optional and independently entitled. Production release is still gated on real infrastructure, camera/PAD calibration, privacy and academic-policy approval, accessibility/penetration/load testing, backup restoration, and a controlled pilot. Those activities require deployment credentials, hardware, institutional decisions or external evidence and cannot truthfully be completed from repository code alone.
