@@ -1,22 +1,22 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { UploadCloud, CheckCircle2, XCircle, Loader2, Layers, X } from 'lucide-react';
 import { enrollIdentityWithProgress } from '../api.js';
 import { useToast } from '../components/ui.jsx';
-
-function nameFromFilename(filename) {
-  return filename
-    .replace(/\.[^/.]+$/, '')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
+import { identityFromFilename, validBulkIdentity } from '../lib/bulkEnrollment.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { managementApi } from '../management-api.js';
 
 let idSeq = 0;
 
 export default function BulkEnrollPage() {
   const toast = useToast();
+  const { role } = useAuth();
+  const [departments, setDepartments] = useState([]);
+  const [departmentId, setDepartmentId] = useState('');
   const [items, setItems] = useState([]); // {id, file, name, progress, status, error}
   const [isDragActive, setIsDragActive] = useState(false);
   const inputRef = useRef(null);
+  useEffect(()=>{managementApi.academicCatalog().then(data=>{setDepartments(data.departments||[]);if(role==='department_admin')setDepartmentId(data.departments?.[0]?.id||'');}).catch(error=>toast.error(error.message));},[role,toast]);
 
   const addFiles = useCallback((fileList) => {
     const accepted = Array.from(fileList).filter((f) => /^image\/(jpeg|jpg|png)$/.test(f.type));
@@ -26,7 +26,7 @@ export default function BulkEnrollPage() {
       ...accepted.map((file) => ({
         id: ++idSeq,
         file,
-        name: nameFromFilename(file.name),
+        ...identityFromFilename(file.name),
         progress: 0,
         status: 'pending', // pending | encoding | done | error
         error: null,
@@ -41,19 +41,23 @@ export default function BulkEnrollPage() {
 
   const runEnrollment = async () => {
     const pending = items.filter((it) => it.status === 'pending' || it.status === 'error');
+    let failed = 0;
     for (const item of pending) {
       updateItem(item.id, { status: 'encoding', progress: 0, error: null });
       try {
         // eslint-disable-next-line no-await-in-loop
-        await enrollIdentityWithProgress(item.file, item.name, (pct) =>
-          updateItem(item.id, { progress: pct })
+        await enrollIdentityWithProgress(
+          item.file,
+          item.name,
+          (pct) => updateItem(item.id, { progress: pct }),
+          { registrationNumber: item.registrationNumber, departmentId },
         );
         updateItem(item.id, { status: 'done', progress: 100 });
       } catch (err) {
+        failed += 1;
         updateItem(item.id, { status: 'error', error: err.message || 'Enrollment failed.' });
       }
     }
-    const failed = items.filter((it) => it.status === 'error').length;
     if (failed === 0) toast.success('Bulk enrollment complete.');
     else toast.error(`${failed} file(s) failed to enroll — retry below.`);
   };
@@ -65,7 +69,8 @@ export default function BulkEnrollPage() {
   };
 
   const doneCount = items.filter((it) => it.status === 'done').length;
-  const canRun = items.some((it) => it.status === 'pending' || it.status === 'error');
+  const candidates = items.filter((it) => it.status === 'pending' || it.status === 'error');
+  const canRun = Boolean(departmentId) && candidates.length > 0 && candidates.every(validBulkIdentity);
   const isRunning = items.some((it) => it.status === 'encoding');
 
   return (
@@ -77,11 +82,12 @@ export default function BulkEnrollPage() {
         <div>
           <h1 className="text-headline-lg text-on-surface">Bulk Enrollment</h1>
           <p className="text-body-sm text-on-surface-variant">
-            Drop a batch of photos to enroll many identities at once. Names are inferred from filenames — edit
-            before running.
+            Name files as REGISTRATION__STUDENT_NAME.jpg. Review both fields before enrollment.
           </p>
         </div>
       </div>
+
+      {role === 'org_admin' && <label className="mb-md block text-body-sm">Department<select className="input-flat mt-xs min-h-[44px] w-full" value={departmentId} onChange={(event)=>setDepartmentId(event.target.value)}><option value="">Select department…</option>{departments.map(department=><option key={department.id} value={department.id}>{department.code} — {department.name}</option>)}</select></label>}
 
       <div
         onClick={() => inputRef.current?.click()}
@@ -93,6 +99,7 @@ export default function BulkEnrollPage() {
         onDrop={handleDrop}
         role="button"
         tabIndex={0}
+        onKeyDown={(event)=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();inputRef.current?.click();}}}
         className={`flex flex-col items-center justify-center w-full min-h-[200px] border-2 border-dashed rounded-xl cursor-pointer transition-all duration-300
           ${isDragActive ? 'border-accent-cyan bg-primary-soft' : 'border-border-subtle-light bg-surface-base hover:bg-surface-hover hover:border-border-subtle-hover'}`}
       >
@@ -133,6 +140,15 @@ export default function BulkEnrollPage() {
                   onChange={(e) => updateItem(item.id, { name: e.target.value })}
                   className="w-full bg-transparent text-body-sm font-medium text-on-surface border-b border-transparent focus:border-accent-cyan outline-none disabled:opacity-70"
                 />
+                <input
+                  type="text"
+                  aria-label={`Registration number for ${item.name || item.file.name}`}
+                  value={item.registrationNumber}
+                  disabled={item.status === 'encoding' || item.status === 'done'}
+                  onChange={(e) => updateItem(item.id, { registrationNumber: e.target.value.toUpperCase() })}
+                  className="mt-xs w-full bg-transparent text-caption text-on-surface-muted border-b border-transparent focus:border-accent-cyan outline-none disabled:opacity-70"
+                />
+                {!validBulkIdentity(item) && <p className="text-caption text-status-error mt-1">Use REGISTRATION__STUDENT_NAME in the filename or correct both fields.</p>}
                 <div className="mt-1 h-1.5 rounded-full bg-surface-hover overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-200 ${item.status === 'error' ? 'bg-status-error' : 'bg-gradient-to-r from-accent-cyan to-accent-violet'}`}

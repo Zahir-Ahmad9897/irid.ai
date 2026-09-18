@@ -160,11 +160,14 @@ export function deleteTenantIdentity(id) { return request(`/tenant-identities/${
  * @param {string} name
  * @param {(pct:number)=>void} onProgress
  */
-export function enrollIdentityWithProgress(file, name, onProgress) {
+export function enrollIdentityWithProgress(file, name, onProgress, options = {}) {
   return new Promise(async (resolve, reject) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('name', name);
+    formData.append('registration_number', options.registrationNumber);
+    if (options.departmentId) formData.append('department_id', options.departmentId);
+    formData.append('person_type', 'student');
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_URL}/enroll`);
