@@ -23,6 +23,7 @@ const route = (fn) => async (req, res, next) => {
   }
 };
 const json = (value) => JSON.stringify(value);
+const OBE_CALCULATION_VERSION = "obe-attainment-v1";
 function member(req, module) {
   const m = req.actor.memberships[0];
   if (req.actor.user.role === "super_admin" || !m)
@@ -501,6 +502,28 @@ export function createAcademicRouter() {
               409,
               "Already submitted; the editing window cannot restart.",
             );
+          const students = await roster(co, client);
+          if (!students.length)
+            throw fail(409, "Enroll students before submitting results.");
+          const maximums =
+            co.rules?.[co.delivery_type] || legacyMaximums(co.delivery_type);
+          const entered = await client.query(
+            "SELECT student_id::text,component_code FROM academic_component_scores WHERE offering_id=$1",
+            [co.id],
+          );
+          const keys = new Set(
+            entered.rows.map((x) => `${x.student_id}:${x.component_code}`),
+          );
+          const missing = students.reduce(
+            (count, student) =>
+              count +
+              Object.keys(maximums).filter(
+                (code) => !keys.has(`${student.id}:${code}`),
+              ).length,
+            0,
+          );
+          if (missing)
+            throw fail(409, `${missing} required assessment scores are incomplete.`);
           const hours = co.rules?.editHours ?? 24;
           await client.query(
             "INSERT INTO gradebook_submissions(offering_id,editable_until,submitted_by_user_id) VALUES($1,NOW()+$2*INTERVAL '1 hour',$3)",
@@ -526,12 +549,16 @@ export function createAcademicRouter() {
             [co.id, co.organization_id],
           )
         ).rows[0] || null;
-      const attainment = file
+      const liveAttainment = file
         ? calculateAttainment(
             file.document,
             students.map((s) => s.id),
           )
         : null;
+      const attainment =
+        file?.state === "approved" && file.approval_snapshot
+          ? file.approval_snapshot.attainment
+          : liveAttainment;
       if (req.query.format === "json")
         return res
           .type("application/json")
@@ -690,14 +717,30 @@ export function createAcademicRouter() {
             );
           const revision = file.revision + 1,
             state = approve ? "approved" : "draft";
+          const currentRoster = await roster(co, client);
+          const approvalSnapshot = approve
+            ? {
+                roster: currentRoster.map((student) => ({
+                  id: student.id,
+                  name: student.name,
+                  registrationNumber: student.registration_number,
+                })),
+                attainment: results,
+                policyId: co.policy_id,
+                documentRevision: file.revision,
+                approvedAt: new Date().toISOString(),
+              }
+            : null;
           await client.query(
-            "UPDATE obe_course_files SET state=$1,revision=$2,approved_by=$3,approved_at=$4,updated_by=$5,updated_at=NOW() WHERE id=$6",
+            "UPDATE obe_course_files SET state=$1,revision=$2,approved_by=$3,approved_at=$4,updated_by=$5,approval_snapshot=$6::jsonb,calculation_version=$7,updated_at=NOW() WHERE id=$8",
             [
               state,
               revision,
               approve ? req.actor.user.id : null,
               approve ? new Date() : null,
               req.actor.user.id,
+              json(approvalSnapshot),
+              approve ? OBE_CALCULATION_VERSION : null,
               file.id,
             ],
           );

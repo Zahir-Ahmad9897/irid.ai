@@ -45,6 +45,8 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  await expect(path+'/obe/reopen','POST',{revision:2,reason:'Correction'},200);
  await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:15},200);
  await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:21},400);
+ await expect(path+'/assessments/submit','POST',{},409);
+ await expect(path+'/assessments','PUT',{studentId:student,componentCode:'final',score:70},200);
  await expect(path+'/assessments/submit','POST',{},200);
  assert.equal(Number((await query('SELECT EXTRACT(EPOCH FROM(editable_until-first_submitted_at))/3600 hours FROM gradebook_submissions')).rows[0].hours),12);
  await assert.rejects(()=>query("UPDATE academic_policy_versions SET name='changed' WHERE id=$1",[policy.id]),/immutable/);

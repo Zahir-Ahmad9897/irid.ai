@@ -524,7 +524,7 @@ export function createManagementRouter() {
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');
     if(!membership||!membership.assessmentsEnabled)return error(response,403,'Attendance access is not active.');
     try{
-      const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);
+      const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL AND co.policy_id IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);
       if(offering.rowCount!==1)return error(response,404,'Assigned course was not found.');
       const students=await db.query(`SELECT p.id,p.name,p.registration_number AS "registrationNumber",p.batch_number AS "batchNumber" FROM course_enrollments ce JOIN people p ON p.id=ce.student_id WHERE ce.offering_id=$1 AND ce.dropped_at IS NULL AND p.archived_at IS NULL ORDER BY p.registration_number,p.name`,[request.params.offeringId]);
       const scoreTable=offering.rows[0].deliveryType==='lab'?'lab_scores':'assessment_scores';const scores=await db.query(`SELECT student_id AS "studentId",component_code AS "componentCode",score::float,max_score::float AS "maxScore" FROM ${scoreTable} WHERE offering_id=$1`,[request.params.offeringId]);
@@ -539,7 +539,7 @@ export function createManagementRouter() {
     const labMaximums={...Object.fromEntries(Array.from({length:16},(_,index)=>[`task${String(index+1).padStart(2,'0')}`,1.5625])),lab_paper:25,viva:50};
     const {studentId,componentCode}=request.body||{};const score=Number(request.body?.score);
     const client=await db.connect();try{await client.query('BEGIN');
-      const allowed=await client.query(`SELECT co.department_id,c.delivery_type,submission.editable_until FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN courses c ON c.id=co.course_id JOIN course_enrollments ce ON ce.offering_id=co.id AND ce.student_id=$4 AND ce.dropped_at IS NULL LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id,studentId]);
+      const allowed=await client.query(`SELECT co.department_id,c.delivery_type,submission.editable_until FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN courses c ON c.id=co.course_id JOIN course_enrollments ce ON ce.offering_id=co.id AND ce.student_id=$4 AND ce.dropped_at IS NULL LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL AND co.policy_id IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id,studentId]);
       if(allowed.rowCount!==1){await client.query('ROLLBACK');return error(response,404,'Student is not enrolled in your assigned course.');}
       if(allowed.rows[0].editable_until&&new Date(allowed.rows[0].editable_until)<=new Date()){await client.query('ROLLBACK');return error(response,423,'The 24-hour teacher editing window has closed. Contact your department administrator.');}
       const isLab=allowed.rows[0].delivery_type==='lab';const maximum=(isLab?labMaximums:lectureMaximums)[componentCode];if(!maximum||!Number.isFinite(score)||score<0||score>maximum){await client.query('ROLLBACK');return error(response,400,'Score is outside the allowed maximum.');}
@@ -551,14 +551,14 @@ export function createManagementRouter() {
 
   router.post('/teacher/gradebook/:offeringId/submit', async (request,response)=>{
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');if(!membership||!membership.assessmentsEnabled)return error(response,403,'Attendance access is not active.');
-    const owned=await db.query(`SELECT co.id,co.department_id FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);if(owned.rowCount!==1)return error(response,404,'Assigned course was not found.');
+    const owned=await db.query(`SELECT co.id,co.department_id FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL AND co.policy_id IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);if(owned.rowCount!==1)return error(response,409,'Use the policy-based assessment workspace for this course.');
     try{const result=await db.query(`INSERT INTO gradebook_submissions(offering_id,first_submitted_at,editable_until,submitted_by_user_id) VALUES($1,NOW(),NOW()+INTERVAL '24 hours',$2) ON CONFLICT(offering_id) DO NOTHING RETURNING first_submitted_at AS "firstSubmittedAt",editable_until AS "editableUntil"`,[request.params.offeringId,request.actor.user.id]);if(!result.rowCount)return error(response,409,'Results were already submitted; the original 24-hour window cannot be restarted.');await db.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id) VALUES($1,$2,$3,'SUBMIT_GRADEBOOK','course_offering',$4)`,[membership.organizationId,owned.rows[0].department_id,request.actor.user.id,request.params.offeringId]);return response.status(201).json(result.rows[0]);}catch{return error(response,409,'Results could not be submitted.');}
   });
 
   router.get('/academic/gradebook/:offeringId',async(request,response)=>{
     const scope=await academicActor(request);if(!scope)return error(response,403,'Academic administration is not available.');
     try{
-      const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,t.user_id AS "teacherUserId",p.name AS "teacherName",submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id JOIN teachers t ON t.id=co.teacher_id JOIN people p ON p.id=t.person_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND ($3::uuid[] IS NULL OR co.department_id=ANY($3)) AND co.archived_at IS NULL`,[request.params.offeringId,scope.membership.organizationId,scope.departmentIds]);
+      const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,t.user_id AS "teacherUserId",p.name AS "teacherName",submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id JOIN teachers t ON t.id=co.teacher_id JOIN people p ON p.id=t.person_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND ($3::uuid[] IS NULL OR co.department_id=ANY($3)) AND co.archived_at IS NULL AND co.policy_id IS NULL`,[request.params.offeringId,scope.membership.organizationId,scope.departmentIds]);
       if(offering.rowCount!==1)return error(response,404,'Course was not found in your academic scope.');
       const students=await db.query(`SELECT p.id,p.name,p.registration_number AS "registrationNumber",p.batch_number AS "batchNumber" FROM course_enrollments ce JOIN people p ON p.id=ce.student_id WHERE ce.offering_id=$1 AND ce.dropped_at IS NULL AND p.archived_at IS NULL ORDER BY p.registration_number,p.name`,[request.params.offeringId]);
       const table=offering.rows[0].deliveryType==='lab'?'lab_scores':'assessment_scores';const scores=await db.query(`SELECT student_id AS "studentId",component_code AS "componentCode",score::float,max_score::float AS "maxScore" FROM ${table} WHERE offering_id=$1`,[request.params.offeringId]);
@@ -569,7 +569,7 @@ export function createManagementRouter() {
   router.put('/academic/gradebook/:offeringId/scores',async(request,response)=>{
     const scope=await academicActor(request);if(!scope)return error(response,403,'Academic administration is not available.');const reason=request.body?.reason?.trim();if(!reason)return error(response,400,'A correction reason is required.');
     const {studentId,componentCode}=request.body||{};const score=Number(request.body?.score);const lecture={quiz1:2.5,quiz2:2.5,quiz3:2.5,quiz4:2.5,assignment1:3,assignment2:3,assignment3:3,assignment4:3,mid:25,final:50};const lab={...Object.fromEntries(Array.from({length:16},(_,i)=>[`task${String(i+1).padStart(2,'0')}`,1.5625])),lab_paper:25,viva:50};
-    const client=await db.connect();try{await client.query('BEGIN');const row=await client.query(`SELECT co.department_id,c.delivery_type,c.code course_code,c.title course_title,t.user_id teacher_user_id,p.name student_name,p.registration_number FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN teachers t ON t.id=co.teacher_id JOIN course_enrollments ce ON ce.offering_id=co.id AND ce.student_id=$4 AND ce.dropped_at IS NULL JOIN people p ON p.id=ce.student_id JOIN gradebook_submissions gs ON gs.offering_id=co.id AND gs.editable_until<=NOW() WHERE co.id=$1 AND co.organization_id=$2 AND ($3::uuid[] IS NULL OR co.department_id=ANY($3))`,[request.params.offeringId,scope.membership.organizationId,scope.departmentIds,studentId]);if(row.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Administrative corrections open after the teacher 24-hour editing window closes.');}const maximum=(row.rows[0].delivery_type==='lab'?lab:lecture)[componentCode];if(!maximum||!Number.isFinite(score)||score<0||score>maximum){await client.query('ROLLBACK');return error(response,400,'Score is outside the allowed maximum.');}const table=row.rows[0].delivery_type==='lab'?'lab_scores':'assessment_scores';const previous=await client.query(`SELECT score::float,max_score::float FROM ${table} WHERE offering_id=$1 AND student_id=$2 AND component_code=$3 FOR UPDATE`,[request.params.offeringId,studentId,componentCode]);const before=previous.rows[0]?.score??null;await client.query(`INSERT INTO ${table}(offering_id,student_id,component_code,score,max_score,updated_by_user_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(offering_id,student_id,component_code) DO UPDATE SET score=EXCLUDED.score,updated_by_user_id=EXCLUDED.updated_by_user_id,updated_at=NOW()`,[request.params.offeringId,studentId,componentCode,score,maximum,request.actor.user.id]);const change=`${row.rows[0].course_code} · ${row.rows[0].registration_number||row.rows[0].student_name} · ${componentCode}: ${before??'not entered'} → ${score}/${maximum}. Reason: ${reason}`;await client.query(`INSERT INTO user_notifications(organization_id,recipient_user_id,kind,message,target_type,target_id) VALUES($1,$2,'GRADE_CORRECTION',$3,'course_offering',$4)`,[scope.membership.organizationId,row.rows[0].teacher_user_id,change,request.params.offeringId]);if(['owner','org_admin'].includes(scope.membership.role))await client.query(`INSERT INTO user_notifications(organization_id,recipient_user_id,kind,message,target_type,target_id) SELECT $1,m."userId",'GRADE_CORRECTION',$2,'course_offering',$3 FROM department_admin_assignments a JOIN member m ON m.id=a.member_id WHERE a.department_id=$4`,[scope.membership.organizationId,change,request.params.offeringId,row.rows[0].department_id]);await client.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,before_values,after_values,reason) VALUES($1,$2,$3,'ADMIN_SCORE_CORRECTION','assessment_score',$4,$5::jsonb,$6::jsonb,$7)`,[scope.membership.organizationId,row.rows[0].department_id,request.actor.user.id,`${request.params.offeringId}:${studentId}:${componentCode}`,JSON.stringify({score:before}),JSON.stringify({score,maxScore:maximum,studentId,componentCode}),reason]);await client.query('COMMIT');return response.json({saved:true,before,after:score});}catch{await client.query('ROLLBACK');return error(response,409,'Correction could not be saved.');}finally{client.release();}
+    const client=await db.connect();try{await client.query('BEGIN');const row=await client.query(`SELECT co.department_id,c.delivery_type,c.code course_code,c.title course_title,t.user_id teacher_user_id,p.name student_name,p.registration_number FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN teachers t ON t.id=co.teacher_id JOIN course_enrollments ce ON ce.offering_id=co.id AND ce.student_id=$4 AND ce.dropped_at IS NULL JOIN people p ON p.id=ce.student_id JOIN gradebook_submissions gs ON gs.offering_id=co.id AND gs.editable_until<=NOW() WHERE co.id=$1 AND co.organization_id=$2 AND ($3::uuid[] IS NULL OR co.department_id=ANY($3)) AND co.policy_id IS NULL`,[request.params.offeringId,scope.membership.organizationId,scope.departmentIds,studentId]);if(row.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Use the policy-based workspace, or wait until the legacy editing window closes.');}const maximum=(row.rows[0].delivery_type==='lab'?lab:lecture)[componentCode];if(!maximum||!Number.isFinite(score)||score<0||score>maximum){await client.query('ROLLBACK');return error(response,400,'Score is outside the allowed maximum.');}const table=row.rows[0].delivery_type==='lab'?'lab_scores':'assessment_scores';const previous=await client.query(`SELECT score::float,max_score::float FROM ${table} WHERE offering_id=$1 AND student_id=$2 AND component_code=$3 FOR UPDATE`,[request.params.offeringId,studentId,componentCode]);const before=previous.rows[0]?.score??null;await client.query(`INSERT INTO ${table}(offering_id,student_id,component_code,score,max_score,updated_by_user_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(offering_id,student_id,component_code) DO UPDATE SET score=EXCLUDED.score,updated_by_user_id=EXCLUDED.updated_by_user_id,updated_at=NOW()`,[request.params.offeringId,studentId,componentCode,score,maximum,request.actor.user.id]);const change=`${row.rows[0].course_code} · ${row.rows[0].registration_number||row.rows[0].student_name} · ${componentCode}: ${before??'not entered'} → ${score}/${maximum}. Reason: ${reason}`;await client.query(`INSERT INTO user_notifications(organization_id,recipient_user_id,kind,message,target_type,target_id) VALUES($1,$2,'GRADE_CORRECTION',$3,'course_offering',$4)`,[scope.membership.organizationId,row.rows[0].teacher_user_id,change,request.params.offeringId]);if(['owner','org_admin'].includes(scope.membership.role))await client.query(`INSERT INTO user_notifications(organization_id,recipient_user_id,kind,message,target_type,target_id) SELECT $1,m."userId",'GRADE_CORRECTION',$2,'course_offering',$3 FROM department_admin_assignments a JOIN member m ON m.id=a.member_id WHERE a.department_id=$4`,[scope.membership.organizationId,change,request.params.offeringId,row.rows[0].department_id]);await client.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,before_values,after_values,reason) VALUES($1,$2,$3,'ADMIN_SCORE_CORRECTION','assessment_score',$4,$5::jsonb,$6::jsonb,$7)`,[scope.membership.organizationId,row.rows[0].department_id,request.actor.user.id,`${request.params.offeringId}:${studentId}:${componentCode}`,JSON.stringify({score:before}),JSON.stringify({score,maxScore:maximum,studentId,componentCode}),reason]);await client.query('COMMIT');return response.json({saved:true,before,after:score});}catch{await client.query('ROLLBACK');return error(response,409,'Correction could not be saved.');}finally{client.release();}
   });
 
   
@@ -619,75 +619,7 @@ export function createManagementRouter() {
         );
       }
       await client.query(
-        `INSERT INTO tenant_audit_events(organization_id, department_id, actor_user_id, action, target_type, target_id, after_values, reason) 
-         VALUES($1, $2, $3, 'ADMIN_ATTENDANCE_CORRECTION', 'class_session', $4, $5::jsonb, $6)`,
-        [scope.membership.organizationId, owned.rows[0].department_id, request.actor.user.id, request.params.sessionId, JSON.stringify({ records }), reason]
-      );
-      await client.query('COMMIT');
-      return response.json({ updated: records.length });
-    } catch (e) {
-      await client.query('ROLLBACK');
-      return error(response, 409, 'Correction could not be saved.');
-    } finally {
-      client.release();
-    }
-  });
-
-  router.get('/notifications', async (request, response) => {
-    try {
-      const rows = await db.query(
-        `SELECT id::text, kind, message, target_type AS "targetType", target_id AS "targetId", created_at AS "createdAt", read_at AS "readAt" 
-           FROM user_notifications WHERE recipient_user_id=$1
-          ORDER BY created_at DESC LIMIT 50`,
-        [request.actor.user.id]
-      );
-      return response.json({ notifications: rows.rows });
-    } catch (e) {
-      console.error(e);
-      return error(response, 503, 'Notifications could not be loaded.');
-    }
-  });
-  router.patch('/notifications/:notificationId/read', async (request, response) => {
-    const result = await db.query(
-      `UPDATE user_notifications SET read_at=COALESCE(read_at,NOW())
-        WHERE id=$1 AND recipient_user_id=$2 RETURNING id::text,read_at AS "readAt"`,
-      [request.params.notificationId, request.actor.user.id],
-    );
-    if (result.rowCount !== 1) return error(response, 404, 'Notification not found.');
-    return response.json(result.rows[0]);
-  });
-
-  router.get('/announcements', async (request, response) => {
-    const membership = request.actor.memberships.find((item) => ['owner', 'org_admin', 'department_admin', 'teacher'].includes(item.role));
-    if (!membership) return error(response, 403, 'Announcement access is not available.');
-    try {
-      const departments = membership.role === 'department_admin'
-        ? await db.query(`SELECT d.id::text,d.name,d.code FROM department_admin_assignments a JOIN departments d ON d.id=a.department_id WHERE a.member_id=$1 AND d.archived_at IS NULL ORDER BY d.name`, [membership.memberId])
-        : { rows: [] };
-      const inbox = await db.query(
-        `SELECT a.id::text,a.message,a.target_role AS "targetRole",a.created_at AS "createdAt",
-                d.name AS "departmentName",u.name AS "senderName",n.id::text AS "notificationId",n.read_at AS "readAt"
-           FROM user_notifications n JOIN announcements a ON a.id::text=n.target_id
-           JOIN "user" u ON u.id=a.sender_user_id LEFT JOIN departments d ON d.id=a.department_id
-          WHERE n.recipient_user_id=$1 AND n.kind='ANNOUNCEMENT' ORDER BY a.created_at DESC LIMIT 100`,
-        [request.actor.user.id],
-      );
-      const sent = announcementAudienceFor(membership.role) ? await db.query(
-        `SELECT a.id::text,a.message,a.target_role AS "targetRole",a.created_at AS "createdAt",d.name AS "departmentName",
-                COUNT(n.id)::int AS "recipientCount"
-           FROM announcements a LEFT JOIN departments d ON d.id=a.department_id
-           LEFT JOIN user_notifications n ON n.kind='ANNOUNCEMENT' AND n.target_id=a.id::text
-          WHERE a.sender_user_id=$1 AND a.organization_id=$2 GROUP BY a.id,d.name ORDER BY a.created_at DESC LIMIT 100`,
-        [request.actor.user.id, membership.organizationId],
-      ) : { rows: [] };
-      return response.json({ audienceRole: announcementAudienceFor(membership.role), departments: departments.rows, inbox: inbox.rows, sent: sent.rows });
-    } catch {
-      return error(response, 503, 'Announcements could not be loaded.');
-    }
-  });
-
-  router.post('/announcements', async (request, response) => {
-    const membership = request.actor.memberships.find((item) => ['owner', 'org_admin', 'department_admin'].includes(item.role));
+        `INSERT INTO tenant_audit_events(organization_id, departm…999 tokens truncated…, 'org_admin', 'department_admin'].includes(item.role));
     if (!membership) return error(response, 403, 'Only organization and department administrators may send announcements.');
     const input = validateAnnouncementInput(request.body, membership.role);
     if (input.error) return error(response, input.error.includes('only to') ? 403 : 400, input.error);
