@@ -13,7 +13,7 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  CREATE TABLE "user"(id text primary key,name text,email text,banned boolean default false);
  CREATE TABLE member(id text primary key,"userId" text,"organizationId" text,role text,"createdAt" timestamptz default now());`);
  for(const file of (await readdir(new URL('../../backend/migrations/',import.meta.url))).sort())await pg.exec(await readFile(new URL(`../../backend/migrations/${file}`,import.meta.url),'utf8'));
- const query=async(sql,params=[])=>{const r=await pg.query(sql,params);return {...r,rowCount:r.affectedRows??r.rows.length};};
+ const query=async(sql,params=[])=>{const r=await pg.query(sql,params);return {...r,rowCount:r.rows.length || r.affectedRows || 0};};
  const oldQuery=db.query,oldConnect=db.connect;db.query=query;db.connect=async()=>({query,release(){}});
  const d=randomUUID(),p=randomUUID(),t=randomUUID(),s=randomUUID(),c=randomUUID(),id=randomUUID();
  await pg.exec(`INSERT INTO organization(id,name) VALUES('a','A'),('b','B'); INSERT INTO "user"(id,name) VALUES('admin','Admin'),('teacher','Teacher'); INSERT INTO member(id,"userId","organizationId",role) VALUES('m','admin','a','owner');`);
