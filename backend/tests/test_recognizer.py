@@ -46,6 +46,7 @@ def recognizer():
     instance.session = MagicMock()
     instance.liveness_detector = SimpleNamespace(live_threshold=0.8, spoof_threshold=0.2, model_id="pad")
     instance.temporal_liveness = MagicMock()
+    instance.temporal_liveness.update.side_effect = lambda _key, observations: [item[1] for item in observations]
     return instance
 
 
