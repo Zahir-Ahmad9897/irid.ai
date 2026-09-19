@@ -10,6 +10,7 @@ import {
 import StatusBanner from "../components/StatusBanner.jsx";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
 import { managementApi } from "../management-api.js";
+import { classStartValidation, nextClassDate } from "../schedule-policy.js";
 
 const days = [
   "",
@@ -29,18 +30,8 @@ const attendanceStatuses = [
   "excused",
 ];
 
-function nextDate(day, effectiveFrom, forceFollowingWeek = false) {
-  const date = new Date();
-  const firstValidDate = new Date(`${effectiveFrom}T00:00:00`);
-  if (firstValidDate > date) date.setTime(firstValidDate.getTime());
-  const browserDay = day === 7 ? 0 : day;
-  date.setDate(date.getDate() + ((browserDay - date.getDay() + 7) % 7));
-  if (forceFollowingWeek) date.setDate(date.getDate() + 7);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
 function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
-  const scheduledDate = nextDate(
+  const scheduledDate = nextClassDate(
     entry.dayOfWeek,
     entry.effectiveFrom,
     entry.scheduleNext,
@@ -59,6 +50,12 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
     values.actualStart !== scheduledStart ||
     values.actualEnd !== scheduledEnd;
   const selectedRoom = rooms.find((room) => room.id === values.actualRoomId);
+  const validationMessage = classStartValidation({
+    actualStart: values.actualStart,
+    actualEnd: values.actualEnd,
+    changed,
+    overrideReason: values.overrideReason,
+  });
 
   const submit = () =>
     onStart({
@@ -192,7 +189,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
         <button
           type="button"
           onClick={submit}
-          disabled={pending || (changed && !values.overrideReason.trim())}
+          disabled={pending || Boolean(validationMessage)}
           className="btn-primary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center"
         >
           {pending ? (
@@ -210,6 +207,11 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           Cancel
         </button>
       </div>
+      {validationMessage && (
+        <p role="status" className="text-body-sm text-status-warning">
+          {validationMessage}
+        </p>
+      )}
     </section>
   );
 }
@@ -266,6 +268,7 @@ export default function TeacherSchedulePage() {
   };
   const openReview = async (sessionId, stop = false) => {
     setState({ pending: true, error: "", success: "" });
+    if (stop && webcamSession?.activeSessionId === sessionId) setWebcamSession(null);
     try {
       const result = stop
         ? await managementApi.endClass(sessionId)
@@ -282,7 +285,7 @@ export default function TeacherSchedulePage() {
         pending: false,
         error: "",
         success: stop
-          ? "Class stopped. Review the remaining attendance, then finalize it."
+          ? "Class stopped. The camera is released and attendance is ready for review."
           : "",
       });
       await load();
@@ -437,7 +440,7 @@ export default function TeacherSchedulePage() {
       </div>
       {selected && (
         <StartClassPanel
-          key={selected.id}
+          key={`${selected.id}:${selected.scheduleNext ? "next" : "current"}`}
           entry={selected}
           rooms={data.rooms}
           pending={state.pending}

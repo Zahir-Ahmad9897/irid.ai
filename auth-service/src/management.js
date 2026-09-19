@@ -749,6 +749,10 @@ export function createManagementRouter() {
         CASE WHEN $5::text='' THEN (($1::date+$2::time) AT TIME ZONE $4) ELSE ($5::timestamp AT TIME ZONE $4) END actual_start,
         CASE WHEN $6::text='' THEN (($1::date+$3::time) AT TIME ZONE $4) ELSE ($6::timestamp AT TIME ZONE $4) END actual_end`,[scheduledDate,item.start_time,item.end_time,item.timezone,request.body.actualStart||'',request.body.actualEnd||'']);
       const actualStart=times.rows[0].actual_start; const actualEnd=times.rows[0].actual_end;
+      if (!(actualStart instanceof Date) || !(actualEnd instanceof Date) || actualEnd<=actualStart) {
+        await client.query('ROLLBACK');
+        return error(response,400,'Class end time must be later than the start time.');
+      }
       const changed=String(roomId)!==String(item.room_id)
         || actualStart.getTime()!==times.rows[0].scheduled_start.getTime()
         || actualEnd.getTime()!==times.rows[0].scheduled_end.getTime();
@@ -765,7 +769,12 @@ export function createManagementRouter() {
       await client.query(`INSERT INTO attendance_records (session_id,student_id,status,evidence_status) SELECT $1,ce.student_id,'unresolved','not_seen' FROM course_enrollments ce JOIN course_offerings co ON co.id=ce.offering_id WHERE co.id=(SELECT offering_id FROM timetable_entries WHERE id=$2) AND ce.dropped_at IS NULL`,[sessionId,item.id]);
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'START_CLASS','class_session',$4,$5::jsonb,$6)`,[membership.organizationId,item.department_id,request.actor.user.id,sessionId,JSON.stringify({roomId,actualStart,actualEnd}),request.body.overrideReason?.trim()||null]);
       await client.query('COMMIT'); return response.status(201).json({sessionId,state:'active',roomId,cameraId:room.rows[0].camera_id});
-    } catch(cause){await client.query('ROLLBACK');return error(response,409,'Class could not be started. Check the date, time, room, or existing session.');} finally{client.release();}
+    } catch(cause){
+      await client.query('ROLLBACK');
+      if(cause?.code==='23505')return error(response,409,'This class has already been started. Refresh the page to see its current status.');
+      if(['22007','22008','23514'].includes(cause?.code))return error(response,400,'The class date or time is not valid. Choose an end time later than the start time.');
+      return error(response,409,'We could not start this class. Refresh the page and try again. If the room is in use, choose another room or stop the active class first.');
+    } finally{client.release();}
   });
 
   router.post('/teacher/sessions/:sessionId/end', async (request, response) => {
@@ -773,14 +782,14 @@ export function createManagementRouter() {
     if (!membership || !membership.attendanceEnabled) return error(response, 403, 'Attendance access is not active.');
     const client = await db.connect();
     try { await client.query('BEGIN');
-      const ended = await client.query(`UPDATE class_sessions cs SET state='review',ended_by_user_id=$1
+      const ended = await client.query(`UPDATE class_sessions cs SET state='review',actual_end=NOW(),ended_by_user_id=$1
         FROM teachers t WHERE cs.id=$2 AND cs.organization_id=$3 AND cs.teacher_id=t.id AND t.user_id=$1 AND cs.state='active'
         RETURNING cs.id,cs.department_id`, [request.actor.user.id,request.params.sessionId,membership.organizationId]);
       if(ended.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Only your active class can be ended.');}
       await client.query(`UPDATE attendance_records SET status='present',updated_at=NOW() WHERE session_id=$1 AND evidence_status='live_match' AND status='unresolved'`,[request.params.sessionId]);
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id) VALUES ($1,$2,$3,'END_CLASS','class_session',$4)`,[membership.organizationId,ended.rows[0].department_id,request.actor.user.id,request.params.sessionId]);
       const roster=await client.query(`SELECT ar.student_id AS id,p.name,p.registration_number AS "registrationNumber",ar.status,ar.evidence_status AS "evidenceStatus",ar.first_seen_at AS "firstSeenAt",ar.best_similarity AS "bestSimilarity" FROM attendance_records ar JOIN people p ON p.id=ar.student_id WHERE ar.session_id=$1 ORDER BY p.name`,[request.params.sessionId]);
-      await client.query('COMMIT');return response.json({sessionId:request.params.sessionId,state:'review',students:roster.rows});
+      await client.query('COMMIT');return response.json({sessionId:request.params.sessionId,state:'review',cameraReleased:true,students:roster.rows});
     }catch{await client.query('ROLLBACK');return error(response,409,'Class could not be ended.');}finally{client.release();}
   });
 

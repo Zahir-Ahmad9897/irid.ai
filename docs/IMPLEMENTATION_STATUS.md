@@ -16,6 +16,8 @@ The user authorized remote commits and requested checkpoints approximately every
 - Ordered application migrations and academic lifecycle integration tests.
 - Roster-restricted attendance recognition and liveness-required configured cameras.
 - Teacher webcam/mobile/USB fallback for active classes when no room camera is assigned.
+- Stop-class camera cleanup and release: the browser stream stops immediately, the actual end time is recorded, and the room camera can serve another active class while attendance remains in review.
+- Teacher scheduling validation with nearest-occurrence date calculation and plain-language date, time, reason, duplicate-session and room-conflict messages.
 - Purpose-isolated camera adapters for browser, RTSP, HTTP/MJPEG and vendor SDK sources, with explicit readiness state and immutable SCRFD security vs SCRFD+MiniFASNet attendance profiles.
 - Immutable approved OBE roster/attainment evidence with calculation versioning.
 - Policy-gradebook isolation and completeness checks before submission.

@@ -28,6 +28,7 @@ Additional terminal transition: `scheduled -> cancelled`.
 
 - Start requires `scheduled`, assigned teacher, active `attendance_beta`, and an actual room. A missing room camera opens the teacher-device fallback instead of weakening attendance controls.
 - End requires `active` and moves to `review` after unresolved attendance rows are materialized.
+- End immediately stops the teacher-device stream, records the real end time and releases the active room/camera reservation; attendance review does not retain the camera.
 - Review updates allow `present|absent|late|excused` with actor and reason.
 - Finalize requires `review` and zero unresolved rows.
 - No transition may return a finalized or cancelled session to an earlier state.
@@ -39,6 +40,8 @@ Additional terminal transition: `scheduled -> cancelled`.
 - `FR-ATTEND-TIMETABLE-001`: A weekly entry binds course, semester, teacher, room, ISO weekday, start/end time, and effective dates. Overlapping entries for either the teacher or room are rejected.
 - `FR-ATTEND-SESSION-001`: Start Class resolves the scheduled room and its enabled camera. A different room automatically selects that room's camera.
 - `FR-ATTEND-SESSION-002`: Room/time changes affect only the class session, require a reason, and create a tenant audit event; they never update the weekly timetable.
+- `FR-ATTEND-SESSION-003`: “Schedule next class” selects the nearest future weekly occurrence and resets the form instead of retaining dates from a previous attempt.
+- `FR-ATTEND-SESSION-004`: Invalid times, missing change reasons, duplicate sessions and room conflicts return a plain-language corrective action rather than database or API terminology.
 
 ## Acceptance cases
 

@@ -11,6 +11,7 @@ Source baseline: 7e60697. User authorized implementation and push in this conver
 6. FR-OPS-001: ordered migrations, tests, documentation and deployment guidance.
 7. FR-AGENT-001: governed multi-agent OBE review with frozen inputs, evidence-linked specialist results, tenant authorization, immutable human decisions and audit events.
 8. FR-CAMERA-001: purpose-isolated, adapter-based camera configuration; immediate browser/mobile/USB testing; teacher-device attendance fallback; explicit RTSP/HTTP/SDK worker readiness.
+9. FR-ATT-UX-001: stop and release camera resources immediately, reset next-occurrence scheduling state, validate time order, and show actionable teacher-facing errors.
 
 Every phase requires focused tests. No automatic deployment or claims of regulatory compliance. Preserve existing grading totals until an institution explicitly chooses a new version.
 
