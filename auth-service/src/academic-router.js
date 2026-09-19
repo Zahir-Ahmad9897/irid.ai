@@ -8,6 +8,11 @@ import {
   csv,
 } from "./academic-policy.js";
 import { validateObe, calculateAttainment, scrutinize } from "./obe.js";
+import {
+  decideWorkflow,
+  OBE_WORKFLOW_TYPES,
+  runObeAgents,
+} from "./obe-agents.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const route = (fn) => async (req, res, next) => {
@@ -671,10 +676,8 @@ export function createAcademicRouter() {
     }),
   );
   router.post(
-    "/academics/offerings/:id/obe/:action",
+    "/academics/offerings/:id/obe/:action(approve|reopen)",
     route(async (req, res) => {
-      if (!["approve", "reopen"].includes(req.params.action))
-        throw fail(404, "Unknown operation.");
       res.json(
         await transaction(async (client) => {
           const co = await offering(req, client, "obe", true);
@@ -760,6 +763,131 @@ export function createAcademicRouter() {
           return { state, revision };
         }),
       );
+    }),
+  );
+  router.post(
+    "/academics/offerings/:id/obe/workflows",
+    route(async (req, res) => {
+      if (!OBE_WORKFLOW_TYPES.includes(req.body.workflowType))
+        throw fail(400, "Unsupported OBE agent workflow.");
+      const result = await transaction(async (client) => {
+        const co = await offering(req, client, "obe", true);
+        const file = (
+          await client.query(
+            "SELECT * FROM obe_course_files WHERE offering_id=$1 AND organization_id=$2 FOR UPDATE",
+            [co.id, co.organization_id],
+          )
+        ).rows[0];
+        if (!file) throw fail(409, "Save the OBE course file before analysis.");
+        const students = await roster(co, client);
+        const policy = co.policy_id
+          ? (
+              await client.query(
+                "SELECT id,version,name,source FROM academic_policy_versions WHERE id=$1 AND organization_id=$2",
+                [co.policy_id, co.organization_id],
+              )
+            ).rows[0]
+          : null;
+        const agentResults = parse(
+          (document) =>
+            runObeAgents({
+              document,
+              roster: students,
+              file,
+              policy,
+              workflowType: req.body.workflowType,
+            }),
+          file.document,
+        );
+        const id = randomUUID();
+        const inputSnapshot = {
+          fileId: file.id,
+          revision: file.revision,
+          state: file.state,
+          document: file.document,
+          roster: students.map((student) => ({ id: student.id })),
+          policy: policy
+            ? { id: policy.id, version: policy.version, source: policy.source }
+            : null,
+        };
+        await client.query(
+          `INSERT INTO obe_agent_workflows
+          (id,organization_id,department_id,offering_id,requested_by_user_id,workflow_type,source_revision,input_snapshot,agent_results)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)`,
+          [
+            id,
+            co.organization_id,
+            co.department_id,
+            co.id,
+            req.actor.user.id,
+            req.body.workflowType,
+            file.revision,
+            json(inputSnapshot),
+            json(agentResults),
+          ],
+        );
+        await audit(client, req, co, "RUN_OBE_AGENTS", null, {
+          workflowId: id,
+          workflowType: req.body.workflowType,
+          sourceRevision: file.revision,
+        });
+        return { id, state: "awaiting_review", agentResults };
+      });
+      res.status(201).json(result);
+    }),
+  );
+  router.get(
+    "/academics/offerings/:id/obe/workflows",
+    route(async (req, res) => {
+      const co = await offering(req, db, "obe");
+      const result = await db.query(
+        `SELECT id,workflow_type AS "workflowType",state,source_revision AS "sourceRevision",
+          agent_results AS "agentResults",decision_reason AS "decisionReason",
+          created_at AS "createdAt",reviewed_at AS "reviewedAt"
+         FROM obe_agent_workflows
+         WHERE offering_id=$1 AND organization_id=$2 ORDER BY created_at DESC LIMIT 100`,
+        [co.id, co.organization_id],
+      );
+      res.json({ workflows: result.rows });
+    }),
+  );
+  router.post(
+    "/academics/offerings/:id/obe/workflows/:workflowId/:decision",
+    route(async (req, res) => {
+      if (!["approve", "reject"].includes(req.params.decision))
+        throw fail(404, "Unknown workflow decision.");
+      const result = await transaction(async (client) => {
+        const co = await offering(req, client, "obe", true);
+        if (member(req).role === "teacher")
+          throw fail(403, "An academic administrator reviews agent output.");
+        const workflow = (
+          await client.query(
+            "SELECT * FROM obe_agent_workflows WHERE id=$1 AND offering_id=$2 AND organization_id=$3 FOR UPDATE",
+            [req.params.workflowId, co.id, co.organization_id],
+          )
+        ).rows[0];
+        if (!workflow) throw fail(404, "OBE workflow not found.");
+        const state = parse(
+          () =>
+            decideWorkflow(
+              workflow.state,
+              req.params.decision,
+              req.body.reason,
+            ),
+          null,
+        );
+        await client.query(
+          `UPDATE obe_agent_workflows SET state=$1,reviewed_by_user_id=$2,
+            reviewed_at=NOW(),decision_reason=$3 WHERE id=$4`,
+          [state, req.actor.user.id, req.body.reason.trim(), workflow.id],
+        );
+        await audit(client, req, co, "REVIEW_OBE_AGENT_OUTPUT", null, {
+          workflowId: workflow.id,
+          state,
+        }, req.body.reason.trim());
+        return { id: workflow.id, state };
+      });
+      res.json(result);
     }),
   );
   return router;

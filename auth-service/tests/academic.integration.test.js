@@ -39,6 +39,14 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  await expect(path+'/obe','PUT',{revision:0,document},200);
  await expect(path+'/obe','PUT',{revision:0,document},409);
  await expect(path+'/obe/approve','POST',{revision:1},200);
+ const workflow=await expect(path+'/obe/workflows','POST',{workflowType:'accreditation_review'},201);
+ assert.equal(workflow.state,'awaiting_review');
+ assert.equal(workflow.agentResults.summary.requiresHumanApproval,true);
+ assert.equal(workflow.agentResults.agents.find(x=>x.agent==='accreditation').readiness,'ready_for_human_review');
+ const workflows=await expect(path+'/obe/workflows','GET',null,200);
+ assert.equal(workflows.workflows[0].id,workflow.id);
+ await expect(path+`/obe/workflows/${workflow.id}/approve`,'POST',{reason:'Evidence checked by academic administrator.'},200);
+ await expect(path+`/obe/workflows/${workflow.id}/reject`,'POST',{reason:'Second decision must fail.'},400);
  await expect(path+'/obe','PUT',{revision:2,document},409);
  await expect(path+'/policy','PUT',{policyId:policy.id},409);
  assert.equal((await call(path+'/obe')).data.attainment.clos[0].percentage,100);
