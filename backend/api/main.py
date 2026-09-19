@@ -531,7 +531,7 @@ async def recognize_attendance_base64(
         raise HTTPException(status_code=404, detail="Your active attendance session was not found.")
     return await execute_inference(lambda: run_recognition(
         decode_base64_image(payload.image_base64), payload.threshold, user,
-        "video", payload.stream_id, session["camera_id"], session_id=session_id,
+        "video", payload.stream_id, None, session_id=session_id,
     ))
 
 

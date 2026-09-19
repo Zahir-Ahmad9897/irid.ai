@@ -15,6 +15,8 @@ The user authorized remote commits and requested checkpoints approximately every
 - Manual attendance sessions and session-specific evidence checks.
 - Ordered application migrations and academic lifecycle integration tests.
 - Roster-restricted attendance recognition and liveness-required configured cameras.
+- Teacher webcam/mobile/USB fallback for active classes when no room camera is assigned.
+- Purpose-isolated camera adapters for browser, RTSP, HTTP/MJPEG and vendor SDK sources, with explicit readiness state and immutable SCRFD security vs SCRFD+MiniFASNet attendance profiles.
 - Immutable approved OBE roster/attainment evidence with calculation versioning.
 - Policy-gradebook isolation and completeness checks before submission.
 - Recoverable PostgreSQL/Qdrant biometric deletion operations.
@@ -37,7 +39,7 @@ PGlite does not replace a full PostgreSQL/Better Auth/Docker integration test. N
 
 1. Run the complete Docker stack with real PostgreSQL, Qdrant, model files and cameras.
 2. Perform keyboard, screen-reader, responsive, penetration, load and biometric calibration testing.
-3. Implement an RTSP ingestion worker before advertising managed RTSP processing.
+3. Implement and hardware-test RTSP, HTTP and vendor-SDK ingestion workers before moving those adapters from `configured` to `ready`.
 4. Configure institution-approved privacy/retention and HEC/PEC evidence; obtain legal and academic approval.
 5. Add tested backup/restore, monitoring, incident response and staged deployment procedures.
 

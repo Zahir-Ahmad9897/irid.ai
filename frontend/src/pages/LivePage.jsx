@@ -32,7 +32,7 @@ export default function LivePage() {
   useEffect(() => { managementApi.listCameras().then((data) => {
     // This is the security console. Attendance cameras must use the
     // teacher-owned class-session endpoint instead.
-    const cameras = data.cameras.filter((camera) => camera.enabled && camera.purpose !== 'attendance');
+    const cameras = data.cameras.filter((camera) => camera.enabled && camera.purpose !== 'attendance' && camera.sourceType === 'browser');
     setConfiguredCameras(cameras); setSelectedCameraId((current) => current || cameras[0]?.id || '');
   }).catch((cause) => setCameraLoadError(cause.message || 'Configured cameras could not be loaded.')); }, []);
 
@@ -139,7 +139,7 @@ export default function LivePage() {
         </select>
       </label>
       {cameraLoadError && <p role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm text-status-error">Camera list unavailable: {cameraLoadError}</p>}
-      {!configuredCameras.length && !cameraLoadError && <p role="status" className="mb-md rounded-lg border border-border-subtle p-md text-body-sm text-on-surface-variant">No enabled security camera is available. Configure an entrance, interior, or exit camera in Academic setup. Classroom attendance is started from My classes.</p>}
+      {!configuredCameras.length && !cameraLoadError && <p role="status" className="mb-md rounded-lg border border-border-subtle p-md text-body-sm text-on-surface-variant">No browser-connected security camera is ready. Configure one for webcam, USB, or mobile testing. Managed RTSP, HTTP, and SDK cameras run through their deployment adapter; classroom attendance starts from My classes.</p>}
 
       <div role="status" className="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
         <span className={`h-2 w-2 rounded-full ${status === 'active' ? 'bg-status-success' : 'bg-on-surface-muted'}`} aria-hidden="true" />

@@ -10,6 +10,7 @@ Source baseline: 7e60697. User authorized implementation and push in this conver
 5. FR-OBE-001: optional tenant-scoped OBE workspace, mappings, marks, deterministic attainment, approvals, CQI and exports.
 6. FR-OPS-001: ordered migrations, tests, documentation and deployment guidance.
 7. FR-AGENT-001: governed multi-agent OBE review with frozen inputs, evidence-linked specialist results, tenant authorization, immutable human decisions and audit events.
+8. FR-CAMERA-001: purpose-isolated, adapter-based camera configuration; immediate browser/mobile/USB testing; teacher-device attendance fallback; explicit RTSP/HTTP/SDK worker readiness.
 
 Every phase requires focused tests. No automatic deployment or claims of regulatory compliance. Preserve existing grading totals until an institution explicitly chooses a new version.
 
