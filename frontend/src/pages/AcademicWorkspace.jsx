@@ -865,12 +865,16 @@ function Attendance({ id, run }) {
         {data.rules.basis}. Only finalized records count; pending records
         prevent a final eligibility decision.
       </p>
+      {data.policySource === "system_default" && <StatusBanner type="warning" message="The system default is 5% mandatory attendance. An organization or department administrator can publish and assign an approved policy version." />}
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>
             <tr>
               <th>Student</th>
               <th>Attendance</th>
+              <th>Classes</th>
+              <th>Present</th>
+              <th>Absent</th>
               <th>Pending</th>
               <th>Eligibility</th>
             </tr>
@@ -878,9 +882,12 @@ function Attendance({ id, run }) {
           <tbody>
             {data.students.map((s) => (
               <tr key={s.id}>
-                <td>
+                <td className={s.eligible === false ? "font-semibold text-status-error" : s.eligible === true ? "font-semibold text-status-success" : ""}>
                   {s.registration_number} · {s.name}
                 </td>
+                <td>{s.totalClasses}</td>
+                <td className="text-status-success">{s.totalPresent}</td>
+                <td className="text-status-error">{s.totalAbsent}</td>
                 <td>
                   {s.percentage === null
                     ? "No finalized sessions"
@@ -914,11 +921,11 @@ function Policy({ id, run, refresh }) {
     [name, setName] = useState(""),
     [source, setSource] = useState("");
   const [rules, setRules] = useState({
-    minimumAttendance: "",
+    minimumAttendance: 5,
     basis: "session",
     lateCredit: 1,
     excused: "exclude",
-    editHours: 24,
+    editHours: 48,
     lecture: {},
     lab: {},
   });

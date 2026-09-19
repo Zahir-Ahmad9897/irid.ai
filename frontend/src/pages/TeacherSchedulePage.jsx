@@ -346,12 +346,15 @@ export default function TeacherSchedulePage() {
             reason,
           })),
         );
-      await managementApi.finalizeAttendance(review.sessionId);
+      let submission = null;
+      if (review.state !== "finalized") submission = await managementApi.finalizeAttendance(review.sessionId);
       setReview(null);
       setState({
         pending: false,
         error: "",
-        success: "Attendance finalized and recorded in the audit log.",
+        success: review.state === "finalized"
+          ? "Attendance changes saved within the teacher editing window."
+          : `Attendance submitted. You can edit it until ${new Date(submission.teacherEditableUntil).toLocaleString()}.`,
       });
       await load();
     } catch (error) {
@@ -412,11 +415,11 @@ export default function TeacherSchedulePage() {
               <div className="flex flex-wrap gap-sm">
                 <button
                   type="button"
-                  onClick={() => setWebcamSession(entry)}
+                  onClick={() => setWebcamSession((current) => current?.activeSessionId === entry.activeSessionId ? null : entry)}
                   className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
                 >
                   <Camera className="w-4 h-4" aria-hidden="true" />
-                  Use this device camera
+                  {webcamSession?.activeSessionId === entry.activeSessionId ? "Hide camera" : "Show device camera"}
                 </button>
                 <button
                   type="button"
@@ -428,14 +431,14 @@ export default function TeacherSchedulePage() {
                   Stop class
                 </button>
               </div>
-            ) : entry.sessionState === "review" ? (
+            ) : ["review", "submitted"].includes(entry.sessionState) ? (
               <div className="flex flex-wrap gap-sm">
                 <button
                   type="button"
                   onClick={() => openReview(entry.activeSessionId)}
                   className="btn-primary min-h-[44px] px-lg rounded-md"
                 >
-                  Review attendance
+                  {entry.sessionState === "submitted" ? "Edit submitted attendance" : "Review attendance"}
                 </button>
                 <button
                   type="button"
@@ -560,8 +563,9 @@ export default function TeacherSchedulePage() {
               disabled={state.pending}
               className="btn-primary min-h-[44px] px-lg rounded-md"
             >
-              {state.pending ? "Saving…" : "Save and finalize attendance"}
+              {state.pending ? "Saving…" : review.state === "finalized" ? "Save attendance changes" : "Submit attendance"}
             </button>
+            {review.teacherEditableUntil && <p className="mt-sm text-body-sm text-on-surface-muted">Teacher editing closes: {new Date(review.teacherEditableUntil).toLocaleString()}. After that, an administrator must record the correction and reason.</p>}
           </div>
         </section>
       )}

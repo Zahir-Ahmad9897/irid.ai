@@ -56,13 +56,19 @@ export function attendanceSummary(records, rules) {
   validatePolicy(rules);
   let earned = 0,
     possible = 0,
-    pending = 0;
+    pending = 0,
+    totalClasses = 0,
+    totalPresent = 0,
+    totalAbsent = 0;
   for (const row of records) {
     if (row.state === "cancelled") continue;
     if (row.state !== "finalized" || row.status === "unresolved") {
       pending++;
       continue;
     }
+    totalClasses++;
+    if (row.status === "present") totalPresent++;
+    if (row.status === "absent") totalAbsent++;
     if (row.status === "excused" && rules.excused === "exclude") continue;
     const weight = rules.basis === "hours" ? Number(row.hours) : 1;
     if (!Number.isFinite(weight) || weight <= 0)
@@ -82,6 +88,9 @@ export function attendanceSummary(records, rules) {
     earned,
     possible,
     pending,
+    totalClasses,
+    totalPresent,
+    totalAbsent,
     percentage,
     eligible:
       percentage === null || pending > 0

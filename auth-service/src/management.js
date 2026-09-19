@@ -507,15 +507,15 @@ export function createManagementRouter() {
       const result = await db.query(`SELECT te.id, co.id AS "offeringId", c.code AS "courseCode", c.title AS "courseTitle", s.name AS semester,
           d.name AS department, r.id AS "roomId", r.code AS "roomCode", r.name AS "roomName", te.day_of_week AS "dayOfWeek",
           te.start_time::text AS "startTime", te.end_time::text AS "endTime", te.effective_from AS "effectiveFrom", te.effective_until AS "effectiveUntil",
-          active.id AS "activeSessionId", active.state AS "sessionState", active.actual_end AS "activeEndsAt",
+          active.id AS "activeSessionId", active.state AS "sessionState", active.actual_end AS "activeEndsAt", active.teacher_editable_until AS "teacherEditableUntil",
           active.camera_id AS "activeCameraId", active.room_code AS "activeRoomCode", active.room_name AS "activeRoomName"
         FROM teachers t JOIN course_offerings co ON co.teacher_id=t.id AND co.archived_at IS NULL
         JOIN timetable_entries te ON te.offering_id=co.id AND te.archived_at IS NULL JOIN courses c ON c.id=co.course_id
         JOIN academic_semesters s ON s.id=co.semester_id JOIN departments d ON d.id=co.department_id JOIN rooms r ON r.id=te.room_id
         LEFT JOIN LATERAL (
-          SELECT cs.id,cs.state,cs.actual_end,cs.camera_id,actual_room.code room_code,actual_room.name room_name
+          SELECT cs.id,CASE WHEN cs.state='finalized' THEN 'submitted' ELSE cs.state END state,cs.actual_end,cs.camera_id,cs.teacher_editable_until,actual_room.code room_code,actual_room.name room_name
             FROM class_sessions cs JOIN rooms actual_room ON actual_room.id=cs.actual_room_id
-           WHERE cs.timetable_entry_id=te.id AND cs.state IN ('active','review')
+           WHERE cs.timetable_entry_id=te.id AND (cs.state IN ('active','review') OR (cs.state='finalized' AND cs.teacher_editable_until>NOW()))
            ORDER BY cs.created_at DESC LIMIT 1
         ) active ON TRUE
         WHERE t.user_id=$1 AND t.organization_id=$2 AND t.archived_at IS NULL ORDER BY te.day_of_week,te.start_time,c.code`, [request.actor.user.id,membership.organizationId]);
@@ -593,12 +593,12 @@ export function createManagementRouter() {
         `SELECT cs.department_id, t.user_id as teacher_user_id 
            FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id 
           WHERE cs.id=$1 AND cs.organization_id=$2 AND ($3::uuid[] IS NULL OR cs.department_id=ANY($3)) 
-            AND cs.state='finalized' FOR UPDATE`,
+            AND cs.state='finalized' AND cs.teacher_editable_until<=NOW() FOR UPDATE`,
         [request.params.sessionId, scope.membership.organizationId, scope.departmentIds]
       );
       if (owned.rowCount !== 1) {
         await client.query('ROLLBACK');
-        return error(response, 409, 'Attendance corrections are available only for finalized sessions in your scope.');
+        return error(response, 409, 'The teacher can edit this attendance for 48 hours after submission. Administrative correction becomes available when that window closes.');
       }
       for (const item of records) {
         const updated = await client.query(
@@ -799,8 +799,8 @@ export function createManagementRouter() {
 
   router.get('/teacher/sessions/:sessionId/attendance', async (request, response) => {
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');if(!membership||!membership.attendanceEnabled)return error(response,403,'Attendance access is not active.');
-    try{const session=await db.query(`SELECT cs.state FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);if(session.rowCount!==1)return error(response,404,'Class session not found.');
-      const roster=await db.query(`SELECT ar.student_id AS id,p.name,p.registration_number AS "registrationNumber",ar.status,ar.evidence_status AS "evidenceStatus",ar.first_seen_at AS "firstSeenAt",ar.best_similarity AS "bestSimilarity" FROM attendance_records ar JOIN people p ON p.id=ar.student_id WHERE ar.session_id=$1 ORDER BY p.name`,[request.params.sessionId]);return response.json({sessionId:request.params.sessionId,state:session.rows[0].state,students:roster.rows});
+    try{const session=await db.query(`SELECT cs.state,cs.teacher_editable_until AS "teacherEditableUntil" FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);if(session.rowCount!==1)return error(response,404,'Class session not found.');
+      const roster=await db.query(`SELECT ar.student_id AS id,p.name,p.registration_number AS "registrationNumber",ar.status,ar.evidence_status AS "evidenceStatus",ar.first_seen_at AS "firstSeenAt",ar.best_similarity AS "bestSimilarity" FROM attendance_records ar JOIN people p ON p.id=ar.student_id WHERE ar.session_id=$1 ORDER BY p.name`,[request.params.sessionId]);return response.json({sessionId:request.params.sessionId,state:session.rows[0].state,teacherEditableUntil:session.rows[0].teacherEditableUntil,students:roster.rows});
     }catch{return error(response,503,'Attendance could not be loaded.');}
   });
 
@@ -810,8 +810,8 @@ export function createManagementRouter() {
     const records=Array.isArray(request.body?.records)?request.body.records:[];
     if(!records.length||records.some((x)=>!['present','absent','late','excused'].includes(x.status)))return error(response,400,'Valid attendance records are required.');
     const client=await db.connect();try{await client.query('BEGIN');
-      const owned=await client.query(`SELECT cs.department_id FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3 AND cs.state='review' FOR UPDATE`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);
-      if(owned.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Attendance is not open for review.');}
+      const owned=await client.query(`SELECT cs.department_id,cs.state,cs.teacher_editable_until FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3 AND (cs.state='review' OR (cs.state='finalized' AND cs.teacher_editable_until>NOW())) FOR UPDATE`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);
+      if(owned.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Your 48-hour attendance editing window has closed. Ask a department or organization administrator to make a correction.');}
       for(const item of records){const updated=await client.query(`UPDATE attendance_records SET status=$1,evidence_status=CASE WHEN evidence_status='live_match' THEN evidence_status ELSE 'manual' END,reviewed_by_user_id=$2,review_reason=$3,updated_at=NOW() WHERE session_id=$4 AND student_id=$5`,[item.status,request.actor.user.id,item.reason?.trim()||null,request.params.sessionId,item.studentId]);if(updated.rowCount!==1)throw new Error('Student is outside this session.');}
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values) VALUES ($1,$2,$3,'REVIEW_ATTENDANCE','class_session',$4,$5::jsonb)`,[membership.organizationId,owned.rows[0].department_id,request.actor.user.id,request.params.sessionId,JSON.stringify({records:records.map(({studentId,status})=>({studentId,status}))})]);
       await client.query('COMMIT');return response.json({updated:records.length});
@@ -825,9 +825,9 @@ export function createManagementRouter() {
       if(!locked.rowCount){await client.query('ROLLBACK');return error(response,409,'Attendance is not open for finalization.');}
       const unresolved=await client.query(`SELECT COUNT(*)::int count FROM attendance_records ar JOIN class_sessions cs ON cs.id=ar.session_id JOIN teachers t ON t.id=cs.teacher_id WHERE cs.id=$1 AND cs.organization_id=$2 AND t.user_id=$3 AND cs.state='review' AND ar.status='unresolved'`,[request.params.sessionId,membership.organizationId,request.actor.user.id]);
       if(unresolved.rows[0]?.count!==0){await client.query('ROLLBACK');return error(response,409,'Resolve every student before finalizing attendance.');}
-      const done=await client.query(`UPDATE class_sessions cs SET state='finalized',finalized_by_user_id=$1,finalized_at=NOW() FROM teachers t WHERE cs.id=$2 AND cs.organization_id=$3 AND cs.teacher_id=t.id AND t.user_id=$1 AND cs.state='review' RETURNING cs.department_id`,[request.actor.user.id,request.params.sessionId,membership.organizationId]);
+      const done=await client.query(`UPDATE class_sessions cs SET state='finalized',finalized_by_user_id=$1,finalized_at=NOW(),submitted_at=NOW(),teacher_editable_until=NOW()+INTERVAL '48 hours' FROM teachers t WHERE cs.id=$2 AND cs.organization_id=$3 AND cs.teacher_id=t.id AND t.user_id=$1 AND cs.state='review' RETURNING cs.department_id,cs.teacher_editable_until`,[request.actor.user.id,request.params.sessionId,membership.organizationId]);
       if(done.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Attendance is not ready to finalize.');}
-      await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id) VALUES ($1,$2,$3,'FINALIZE_ATTENDANCE','class_session',$4)`,[membership.organizationId,done.rows[0].department_id,request.actor.user.id,request.params.sessionId]);await client.query('COMMIT');return response.json({sessionId:request.params.sessionId,state:'finalized'});
+      await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id) VALUES ($1,$2,$3,'FINALIZE_ATTENDANCE','class_session',$4)`,[membership.organizationId,done.rows[0].department_id,request.actor.user.id,request.params.sessionId]);await client.query('COMMIT');return response.json({sessionId:request.params.sessionId,state:'finalized',teacherEditableUntil:done.rows[0].teacher_editable_until});
     }catch{await client.query('ROLLBACK');return error(response,409,'Attendance could not be finalized.');}finally{client.release();}
   });
 

@@ -29,6 +29,15 @@ const route = (fn) => async (req, res, next) => {
 };
 const json = (value) => JSON.stringify(value);
 const OBE_CALCULATION_VERSION = "obe-attainment-v1";
+const DEFAULT_ATTENDANCE_RULES = Object.freeze({
+  minimumAttendance: 5,
+  basis: "session",
+  lateCredit: 1,
+  excused: "exclude",
+  editHours: 48,
+  lecture: legacyMaximums("lecture"),
+  lab: legacyMaximums("lab"),
+});
 function member(req, module) {
   const m = req.actor.memberships[0];
   if (req.actor.user.role === "super_admin" || !m)
@@ -144,8 +153,11 @@ export function createAcademicRouter() {
       res.json({
         policies: (
           await db.query(
-            "SELECT * FROM academic_policy_versions WHERE organization_id=$1 ORDER BY created_at DESC",
-            [m.organizationId],
+            `SELECT * FROM academic_policy_versions WHERE organization_id=$1
+              AND ($2 IN ('owner','org_admin') OR department_id IS NULL OR department_id IN
+                (SELECT department_id FROM department_admin_assignments WHERE member_id=$3))
+              ORDER BY created_at DESC`,
+            [m.organizationId,m.role,m.memberId],
           )
         ).rows,
       });
@@ -155,11 +167,18 @@ export function createAcademicRouter() {
     "/academics/policies",
     route(async (req, res) => {
       const m = member(req);
-      if (!["owner", "org_admin"].includes(m.role))
-        throw fail(403, "Institution administrators publish policy versions.");
+      if (!["owner", "org_admin", "department_admin"].includes(m.role))
+        throw fail(403, "An organization or department administrator publishes policy versions.");
       if (!m.attendanceEnabled && !m.assessmentsEnabled && !m.obeEnabled)
         throw fail(403, "An academic module is required.");
       const rules = parse(validatePolicy, req.body.rules);
+      let policyDepartmentId = null;
+      if (m.role === "department_admin") {
+        const assigned = await db.query("SELECT department_id FROM department_admin_assignments WHERE member_id=$1 ORDER BY department_id", [m.memberId]);
+        policyDepartmentId = req.body.departmentId || (assigned.rowCount === 1 ? assigned.rows[0].department_id : null);
+        if (!policyDepartmentId || !assigned.rows.some((row) => String(row.department_id) === String(policyDepartmentId)))
+          throw fail(403, "Select one of your assigned departments for this policy.");
+      }
       if (
         typeof req.body.name !== "string" ||
         !req.body.name.trim() ||
@@ -180,10 +199,11 @@ export function createAcademicRouter() {
         );
         const id = randomUUID();
         await client.query(
-          "INSERT INTO academic_policy_versions(id,organization_id,name,version,rules,source,created_by) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7)",
+          "INSERT INTO academic_policy_versions(id,organization_id,department_id,name,version,rules,source,created_by) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)",
           [
             id,
             m.organizationId,
+            policyDepartmentId,
             req.body.name.trim(),
             next.rows[0].version,
             json(rules),
@@ -194,7 +214,7 @@ export function createAcademicRouter() {
         await audit(
           client,
           req,
-          { organization_id: m.organizationId, id },
+          { organization_id: m.organizationId, department_id: policyDepartmentId, id },
           "PUBLISH_POLICY",
           null,
           {
@@ -217,8 +237,8 @@ export function createAcademicRouter() {
         if (member(req).role === "teacher")
           throw fail(403, "An administrator must assign academic policy.");
         const policy = await client.query(
-          "SELECT id FROM academic_policy_versions WHERE id=$1 AND organization_id=$2",
-          [req.body.policyId, co.organization_id],
+          "SELECT id FROM academic_policy_versions WHERE id=$1 AND organization_id=$2 AND (department_id IS NULL OR department_id=$3)",
+          [req.body.policyId, co.organization_id, co.department_id],
         );
         if (!policy.rowCount) throw fail(404, "Policy not found.");
         const used = await client.query(
@@ -320,11 +340,7 @@ export function createAcademicRouter() {
     "/academics/offerings/:id/attendance",
     route(async (req, res) => {
       const co = await offering(req, db, "attendance");
-      if (!co.rules)
-        throw fail(
-          409,
-          "This legacy offering has no approved policy. Its records remain available in session review; do not infer exam eligibility.",
-        );
+      const attendanceRules = co.rules || DEFAULT_ATTENDANCE_RULES;
       const records = (
         await db.query(
           `SELECT ar.student_id,ar.status,cs.state,EXTRACT(EPOCH FROM (cs.actual_end-cs.actual_start))/3600 hours
@@ -337,7 +353,7 @@ export function createAcademicRouter() {
         ...s,
         ...attendanceSummary(
           records.filter((r) => r.student_id === s.id),
-          co.rules,
+          attendanceRules,
         ),
       }));
       if (req.query.format === "csv")
@@ -364,7 +380,7 @@ export function createAcademicRouter() {
               ]),
             ]),
           );
-      res.json({ policyId: co.policy_id, rules: co.rules, students });
+      res.json({ policyId: co.policy_id, policySource: co.rules ? "approved" : "system_default", rules: attendanceRules, students });
     }),
   );
   router.get(
