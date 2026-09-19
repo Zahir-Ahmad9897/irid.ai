@@ -20,10 +20,11 @@ The user authorized remote commits and requested checkpoints approximately every
 - Recoverable PostgreSQL/Qdrant biometric deletion operations.
 - Subscription tiers, effective dates, audited limits, and identity/camera quota enforcement.
 - HTTP security headers, authentication/management rate limits, decoded-pixel limits and expanded CI.
+- Governed OBE specialist workflows for evidence, QA, continuous improvement and accreditation readiness, with frozen inputs and mandatory human review.
 
 ## Verification at this checkpoint
 
-- Auth service: 25 tests passed, including a PGlite PostgreSQL-compatible migration and academic lifecycle integration test.
+- Auth service: 32 tests passed, including governed agent state-machine tests and a PGlite PostgreSQL-compatible end-to-end workflow test.
 - Backend: 84 tests passed locally; GitHub verification is required for the latest commit.
 - The integration database adapter now derives SELECT row counts from returned rows. PGlite affectedRows does not represent SELECT result counts; the prior adapter caused a false missing-offering result.
 - Frontend production build passed.
@@ -40,4 +41,4 @@ PGlite does not replace a full PostgreSQL/Better Auth/Docker integration test. N
 4. Configure institution-approved privacy/retention and HEC/PEC evidence; obtain legal and academic approval.
 5. Add tested backup/restore, monitoring, incident response and staged deployment procedures.
 
-AI-generated academic content is not implemented by the deterministic OBE calculations. Institution policy approval, HEC/PEC applicability and biometric model licensing require separate evidence before a pilot.
+Unrestricted AI-generated academic content is not enabled. The implemented agent workflow is deterministic, evidence-linked and human-reviewed. Institution policy approval, HEC/PEC applicability and biometric model licensing require separate evidence before a pilot.

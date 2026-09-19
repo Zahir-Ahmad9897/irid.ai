@@ -9,9 +9,15 @@ Source baseline: 7e60697. User authorized implementation and push in this conver
 4. FR-POL-001: immutable policy versions for course offerings, validated attendance/assessment parameters.
 5. FR-OBE-001: optional tenant-scoped OBE workspace, mappings, marks, deterministic attainment, approvals, CQI and exports.
 6. FR-OPS-001: ordered migrations, tests, documentation and deployment guidance.
+7. FR-AGENT-001: governed multi-agent OBE review with frozen inputs, evidence-linked specialist results, tenant authorization, immutable human decisions and audit events.
 
 Every phase requires focused tests. No automatic deployment or claims of regulatory compliance. Preserve existing grading totals until an institution explicitly chooses a new version.
 
 ## Checkpoint outcome
 
 The working branch now implements the core code-level controls in this plan. OBE remains optional and independently entitled. Production release is still gated on real infrastructure, camera/PAD calibration, privacy and academic-policy approval, accessibility/penetration/load testing, backup restoration, and a controlled pilot. Those activities require deployment credentials, hardware, institutional decisions or external evidence and cannot truthfully be completed from repository code alone.
+
+The first multi-agent phase is deterministic and governed. It autonomously
+coordinates evidence, QA, continuous-improvement and accreditation-readiness
+specialists, but it cannot mutate academic records or approve its own output.
+Model-backed LangGraph reasoning remains a later, separately gated phase.

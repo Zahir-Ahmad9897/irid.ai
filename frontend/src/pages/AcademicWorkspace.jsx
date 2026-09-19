@@ -112,10 +112,16 @@ function Obe({ id, administrative, run }) {
   const [data, setData] = useState(null),
     [doc, setDoc] = useState(blankObe),
     [dirty, setDirty] = useState(false),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [reviewReason, setReviewReason] = useState(""),
+    [workflows, setWorkflows] = useState([]);
   const load = async () => {
-    const d = await api.get(id, "obe");
+    const [d, workflowData] = await Promise.all([
+      api.get(id, "obe"),
+      api.obeWorkflows(id),
+    ]);
     setData(d);
+    setWorkflows(workflowData.workflows);
     setDoc(d.file?.document || blankObe());
     setDirty(false);
   };
@@ -608,11 +614,103 @@ function Obe({ id, administrative, run }) {
             CLOs: {data.scrutiny.unmappedClos.join(", ") || "none"}.
           </p>
           <p className="text-body-sm text-on-surface-muted">
-            Structural checks do not replace academic scrutiny. AI assistance is
-            not enabled in this workflow.
+            Structural checks and agent recommendations do not replace academic
+            scrutiny or constitute HEC/PEC certification.
           </p>
         </section>
       )}
+      <section className="space-y-sm" aria-labelledby="obe-agent-heading">
+        <h3 id="obe-agent-heading" className="text-headline-sm">
+          Governed OBE agent workflows
+        </h3>
+        <p className="text-body-sm text-on-surface-muted">
+          Evidence, quality-assurance, improvement and accreditation agents
+          analyze only the saved revision. An authorized person must review every
+          result.
+        </p>
+        <div className="flex flex-wrap gap-sm">
+          <button
+            className={buttonClass}
+            disabled={!data.file || dirty}
+            onClick={() =>
+              run(async () => {
+                await api.runObeWorkflow(id, "course_review");
+                await load();
+              })
+            }
+          >
+            Run course review agents
+          </button>
+          <button
+            className={buttonClass}
+            disabled={!data.file || dirty}
+            onClick={() =>
+              run(async () => {
+                await api.runObeWorkflow(id, "accreditation_review");
+                await load();
+              })
+            }
+          >
+            Run accreditation readiness agents
+          </button>
+        </div>
+        {administrative && workflows.some((w) => w.state === "awaiting_review") && (
+          <Field
+            label="Human review reason"
+            value={reviewReason}
+            onChange={(e) => setReviewReason(e.target.value)}
+          />
+        )}
+        {!workflows.length && <p>No agent workflow has been run.</p>}
+        {workflows.map((workflow) => {
+          const qa = workflow.agentResults.agents.find(
+            (agent) => agent.agent === "quality_assurance",
+          );
+          const improvement = workflow.agentResults.agents.find(
+            (agent) => agent.agent === "continuous_improvement",
+          );
+          return (
+            <article key={workflow.id} className="surface-card rounded-md p-md space-y-xs">
+              <h4 className="font-semibold">
+                {workflow.workflowType.replaceAll("_", " ")} · {workflow.state}
+              </h4>
+              <p>
+                Source revision {workflow.sourceRevision} · QA {qa.passed ? "passed" : "needs attention"}
+              </p>
+              {qa.findings.map((finding) => <p key={finding}>{finding}</p>)}
+              {improvement.recommendations.map((item) => (
+                <p key={item.code}>{item.message}</p>
+              ))}
+              {workflow.decisionReason && <p>Review: {workflow.decisionReason}</p>}
+              {administrative && workflow.state === "awaiting_review" && (
+                <div className="flex flex-wrap gap-sm">
+                  {["approve", "reject"].map((decision) => (
+                    <button
+                      key={decision}
+                      className={buttonClass}
+                      disabled={!reviewReason.trim()}
+                      onClick={() =>
+                        run(async () => {
+                          await api.reviewObeWorkflow(
+                            id,
+                            workflow.id,
+                            decision,
+                            reviewReason,
+                          );
+                          setReviewReason("");
+                          await load();
+                        })
+                      }
+                    >
+                      {decision === "approve" ? "Accept review" : "Reject review"}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </section>
     </div>
   );
 }

@@ -24,6 +24,18 @@ export const academicApi = {
   save: (id, module, body) => request(course(id, module), "PUT", body),
   transition: (id, action, body) =>
     request(course(id, `obe/${action}`), "POST", body),
+  obeWorkflows: (id) => request(course(id, "obe/workflows")),
+  runObeWorkflow: (id, workflowType) =>
+    request(course(id, "obe/workflows"), "POST", { workflowType }),
+  reviewObeWorkflow: (id, workflowId, decision, reason) =>
+    request(
+      course(
+        id,
+        `obe/workflows/${encodeURIComponent(workflowId)}/${decision}`,
+      ),
+      "POST",
+      { reason },
+    ),
   submit: (id) => request(course(id, "assessments/submit"), "POST", {}),
   switchOrganization: (organizationId) =>
     request("/active-organization", "PUT", { organizationId }),
