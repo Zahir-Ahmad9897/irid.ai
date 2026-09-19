@@ -18,6 +18,9 @@ The user authorized remote commits and requested checkpoints approximately every
 - Teacher webcam/mobile/USB fallback for active classes when no room camera is assigned.
 - Stop-class camera cleanup and release: the browser stream stops immediately, the actual end time is recorded, and the room camera can serve another active class while attendance remains in review.
 - Teacher scheduling validation with nearest-occurrence date calculation and plain-language date, time, reason, duplicate-session and room-conflict messages.
+- Explicit room confirmation and separate room-camera vs teacher-device test capture before class start.
+- Immediate browser-camera display with teacher hide/show control, stop-to-editable attendance review, and a non-renewable 48-hour post-submission teacher editing window followed by scoped administrator correction.
+- Attendance reporting with a 5% system default, versioned organization/department policy override, red/green threshold state, percentage and finalized/present/absent/pending totals.
 - Purpose-isolated camera adapters for browser, RTSP, HTTP/MJPEG and vendor SDK sources, with explicit readiness state and immutable SCRFD security vs SCRFD+MiniFASNet attendance profiles.
 - Immutable approved OBE roster/attainment evidence with calculation versioning.
 - Policy-gradebook isolation and completeness checks before submission.
@@ -46,3 +49,5 @@ PGlite does not replace a full PostgreSQL/Better Auth/Docker integration test. N
 5. Add tested backup/restore, monitoring, incident response and staged deployment procedures.
 
 Unrestricted AI-generated academic content is not enabled. The implemented agent workflow is deterministic, evidence-linked and human-reviewed. Institution policy approval, HEC/PEC applicability and biometric model licensing require separate evidence before a pilot.
+
+The current OBE specialist workflow is agent-shaped but is not powered by LangGraph or an LLM. It is an explicit deterministic JavaScript state machine. This is deliberate: it makes frozen evidence, tenant scope, independent human approval and repeatable accreditation checks testable. A future LangGraph service must preserve this contract and add retrieval authorization, prompt-injection tests, cost/time limits, provider data-retention controls and institution approval before activation.

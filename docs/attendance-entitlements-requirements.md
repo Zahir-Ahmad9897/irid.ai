@@ -42,6 +42,8 @@ Additional terminal transition: `scheduled -> cancelled`.
 - `FR-ATTEND-SESSION-002`: Room/time changes affect only the class session, require a reason, and create a tenant audit event; they never update the weekly timetable.
 - `FR-ATTEND-SESSION-003`: “Schedule next class” selects the nearest future weekly occurrence and resets the form instead of retaining dates from a previous attempt.
 - `FR-ATTEND-SESSION-004`: Invalid times, missing change reasons, duplicate sessions and room conflicts return a plain-language corrective action rather than database or API terminology.
+- `FR-ATTEND-SESSION-005`: A teacher confirms the physical room, then explicitly chooses its assigned attendance camera or a teacher-device webcam test source. Browser capture opens immediately and may be hidden/reopened without ending class.
+- `FR-ATTEND-SESSION-006`: Stop Class releases camera capture and opens the roster for verification. Submission starts one fixed 48-hour teacher editing window; after it closes, only an in-scope administrator may correct attendance with reason, audit and notifications.
 
 ## Acceptance cases
 
@@ -63,3 +65,9 @@ Additional terminal transition: `scheduled -> cancelled`.
 - `FR-CAMERA-005`: A classroom without an enabled attendance camera may use only its teacher-owned active-session browser fallback; it still fails closed without PAD or a roster match.
 - `FR-CAMERA-006`: Browser sources are immediately testable with webcams, mobile cameras and USB capture devices. Managed RTSP/HTTP/SDK sources remain `configured` until a deployment adapter reports them ready.
 - `FR-CAMERA-007`: Security purposes use `scrfd_security`; attendance uses `scrfd_minifasnet`. A client cannot select or downgrade these profiles.
+
+## Attendance reporting policy
+
+- `FR-ATT-POLICY-001`: Until an approved version is assigned, reports use the explicit system default of 5% minimum attendance and identify it as a default.
+- `FR-ATT-POLICY-002`: Organization administrators publish organization policies. Department administrators publish only policies scoped to their assigned department. Policies are immutable versions and cannot be assigned across departments.
+- `FR-ATT-REPORT-001`: Each student row shows attendance percentage, finalized classes, present, absent and pending totals. Below-threshold results are red; threshold-meeting results are green; pending evidence remains undecided.
