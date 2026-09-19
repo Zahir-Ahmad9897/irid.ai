@@ -742,8 +742,11 @@ export function createManagementRouter() {
           AND EXTRACT(ISODOW FROM $4::date)=te.day_of_week FOR UPDATE OF te,co`, [request.body.timetableEntryId,membership.organizationId,request.actor.user.id,request.body.scheduledDate]);
       if (row.rowCount!==1) { await client.query('ROLLBACK'); return error(response,404,'Assigned timetable entry not found.'); }
       const item=row.rows[0]; const roomId=request.body.actualRoomId||item.room_id;
-      const room=await client.query(`SELECT r.id,c.id camera_id FROM rooms r LEFT JOIN cameras c ON c.room_id=r.id AND c.purpose='attendance' AND c.enabled AND c.archived_at IS NULL WHERE r.id=$1 AND r.organization_id=$2 AND r.archived_at IS NULL`,[roomId,membership.organizationId]);
+      const room=await client.query(`SELECT r.id,c.id camera_id,c.source_type camera_source_type,c.name camera_name FROM rooms r LEFT JOIN cameras c ON c.room_id=r.id AND c.purpose='attendance' AND c.enabled AND c.archived_at IS NULL WHERE r.id=$1 AND r.organization_id=$2 AND r.archived_at IS NULL`,[roomId,membership.organizationId]);
       if(room.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Selected room is unavailable.');}
+      const captureMode=request.body.captureMode||'room_camera';
+      if(!['room_camera','teacher_device'].includes(captureMode)){await client.query('ROLLBACK');return error(response,400,'Choose the room camera or this device camera.');}
+      if(captureMode==='room_camera'&&!room.rows[0].camera_id){await client.query('ROLLBACK');return error(response,409,'This room has no attendance camera. Choose another room or use this device camera.');}
       const scheduledDate=request.body.scheduledDate;
       const times=await client.query(`SELECT (($1::date+$2::time) AT TIME ZONE $4) scheduled_start,(($1::date+$3::time) AT TIME ZONE $4) scheduled_end,
         CASE WHEN $5::text='' THEN (($1::date+$2::time) AT TIME ZONE $4) ELSE ($5::timestamp AT TIME ZONE $4) END actual_start,
@@ -764,11 +767,12 @@ export function createManagementRouter() {
          LIMIT 1`,[roomId,membership.organizationId]);
       if(occupied.rowCount){await client.query('ROLLBACK');return error(response,409,`The ${occupied.rows[0].room_code} camera is already assigned to an active class until ${occupied.rows[0].actual_end.toISOString()}.`);}
       const sessionId=randomUUID();
-      await client.query(`INSERT INTO class_sessions (id,organization_id,department_id,timetable_entry_id,teacher_id,scheduled_room_id,actual_room_id,camera_id,scheduled_start,scheduled_end,actual_start,actual_end,state,override_reason,started_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14)`,[sessionId,membership.organizationId,item.department_id,item.id,item.teacher_id,item.room_id,roomId,room.rows[0].camera_id,times.rows[0].scheduled_start,times.rows[0].scheduled_end,actualStart,actualEnd,request.body.overrideReason?.trim()||null,request.actor.user.id]);
+      const assignedCameraId=captureMode==='room_camera'?room.rows[0].camera_id:null;
+      await client.query(`INSERT INTO class_sessions (id,organization_id,department_id,timetable_entry_id,teacher_id,scheduled_room_id,actual_room_id,camera_id,scheduled_start,scheduled_end,actual_start,actual_end,state,override_reason,started_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14)`,[sessionId,membership.organizationId,item.department_id,item.id,item.teacher_id,item.room_id,roomId,assignedCameraId,times.rows[0].scheduled_start,times.rows[0].scheduled_end,actualStart,actualEnd,request.body.overrideReason?.trim()||null,request.actor.user.id]);
       await client.query('UPDATE class_sessions SET policy_id=$1 WHERE id=$2',[item.policy_id,sessionId]);
       await client.query(`INSERT INTO attendance_records (session_id,student_id,status,evidence_status) SELECT $1,ce.student_id,'unresolved','not_seen' FROM course_enrollments ce JOIN course_offerings co ON co.id=ce.offering_id WHERE co.id=(SELECT offering_id FROM timetable_entries WHERE id=$2) AND ce.dropped_at IS NULL`,[sessionId,item.id]);
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'START_CLASS','class_session',$4,$5::jsonb,$6)`,[membership.organizationId,item.department_id,request.actor.user.id,sessionId,JSON.stringify({roomId,actualStart,actualEnd}),request.body.overrideReason?.trim()||null]);
-      await client.query('COMMIT'); return response.status(201).json({sessionId,state:'active',roomId,cameraId:room.rows[0].camera_id});
+      await client.query('COMMIT'); return response.status(201).json({sessionId,state:'active',roomId,captureMode,cameraId:assignedCameraId,cameraSourceType:captureMode==='room_camera'?room.rows[0].camera_source_type:'browser',cameraName:captureMode==='room_camera'?room.rows[0].camera_name:'This device camera'});
     } catch(cause){
       await client.query('ROLLBACK');
       if(cause?.code==='23505')return error(response,409,'This class has already been started. Refresh the page to see its current status.');

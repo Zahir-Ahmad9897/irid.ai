@@ -39,6 +39,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
   const scheduledStart = `${scheduledDate}T${entry.startTime.slice(0, 5)}`;
   const scheduledEnd = `${scheduledDate}T${entry.endTime.slice(0, 5)}`;
   const [customize, setCustomize] = useState(false);
+  const [roomConfirmed, setRoomConfirmed] = useState(false);
   const [values, setValues] = useState({
     actualRoomId: entry.roomId,
     actualStart: scheduledStart,
@@ -57,7 +58,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
     overrideReason: values.overrideReason,
   });
 
-  const submit = () =>
+  const submit = (captureMode) =>
     onStart({
       timetableEntryId: entry.id,
       scheduledDate,
@@ -65,6 +66,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
       actualStart: customize ? values.actualStart : "",
       actualEnd: customize ? values.actualEnd : "",
       overrideReason: customize && changed ? values.overrideReason.trim() : "",
+      captureMode,
     });
 
   return (
@@ -103,13 +105,33 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           </dd>
         </div>
       </dl>
+      <label className="text-label-md space-y-xs">
+        <span>Confirm the room before starting</span>
+        <select
+          className="input-flat min-h-[44px] px-md rounded-md w-full"
+          value={roomConfirmed ? values.actualRoomId : ""}
+          onChange={(event) => {
+            setRoomConfirmed(Boolean(event.target.value));
+            if (event.target.value) {
+              setValues((old) => ({ ...old, actualRoomId: event.target.value }));
+              if (event.target.value !== entry.roomId) setCustomize(true);
+            }
+          }}
+        >
+          <option value="">Select and confirm room…</option>
+          {rooms.map((room) => <option key={room.id} value={room.id}>{room.code} — {room.name}{room.cameraId ? " — attendance camera ready" : " — no room camera"}</option>)}
+        </select>
+      </label>
       <button
         type="button"
         aria-expanded={customize}
-        onClick={() => setCustomize((current) => !current)}
+        onClick={() => setCustomize((current) => {
+          if (current) setValues((old) => ({ ...old, actualRoomId: entry.roomId, actualStart: scheduledStart, actualEnd: scheduledEnd, overrideReason: "" }));
+          return !current;
+        })}
         className="btn-secondary min-h-[44px] px-md rounded-md"
       >
-        {customize ? "Use timetable defaults" : "Change room or time"}
+        {customize ? "Use timetable defaults" : "Change time"}
       </button>
       {customize && (
         <div className="grid gap-md sm:grid-cols-2">
@@ -188,8 +210,8 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
       <div className="flex flex-wrap gap-sm">
         <button
           type="button"
-          onClick={submit}
-          disabled={pending || Boolean(validationMessage)}
+          onClick={() => submit("room_camera")}
+          disabled={pending || Boolean(validationMessage) || !roomConfirmed || !selectedRoom?.cameraId}
           className="btn-primary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center"
         >
           {pending ? (
@@ -197,7 +219,16 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           ) : (
             <Play className="w-4 h-4" aria-hidden="true" />
           )}
-          Start class
+          Start with room camera
+        </button>
+        <button
+          type="button"
+          onClick={() => submit("teacher_device")}
+          disabled={pending || Boolean(validationMessage) || !roomConfirmed}
+          className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center"
+        >
+          <Camera className="w-4 h-4" aria-hidden="true" />
+          Use webcam for testing
         </button>
         <button
           type="button"
@@ -212,6 +243,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           {validationMessage}
         </p>
       )}
+      {!roomConfirmed && <p role="status" className="text-body-sm text-status-warning">Select the room to verify where this class is taking place.</p>}
     </section>
   );
 }
@@ -248,7 +280,7 @@ export default function TeacherSchedulePage() {
       const result = await managementApi.startClass(input);
       const startedEntry = selected;
       setSelected(null);
-      if (!result.cameraId) {
+      if (result.captureMode === "teacher_device" || result.cameraSourceType === "browser") {
         setWebcamSession({
           activeSessionId: result.sessionId,
           courseTitle: startedEntry?.courseTitle || "Current class",
@@ -257,8 +289,8 @@ export default function TeacherSchedulePage() {
       setState({
         pending: false,
         error: "",
-        success: result.cameraId
-          ? "Class started with its assigned attendance camera."
+        success: result.captureMode === "room_camera"
+          ? `${result.cameraName || "The room camera"} is assigned to this class.`
           : "Class started. Allow camera access to use this device for live attendance.",
       });
       await load();
