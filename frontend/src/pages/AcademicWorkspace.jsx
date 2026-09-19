@@ -680,6 +680,7 @@ function Obe({ id, administrative, run }) {
               <p>
                 Source revision {workflow.sourceRevision} · QA {qa.passed ? "passed" : "needs attention"}
               </p>
+              {workflow.agentResults.orchestrator === "langgraph" && <p className="text-body-sm text-on-surface-muted">LangGraph · xAI {workflow.agentResults.model}</p>}
               {qa.findings.map((finding) => <p key={finding}>{finding}</p>)}
               {improvement.recommendations.map((item) => (
                 <p key={item.code}>{item.message}</p>
