@@ -12,11 +12,15 @@ policy or approved evidence.
 
 `saved OBE revision -> evidence agent -> QA agent -> improvement agent -> accreditation-readiness agent -> human review`
 
-The first implementation uses an explicit JavaScript state machine rather than
-an unrestricted LLM swarm. This makes the authorization, evidence and approval
-contract testable. A future LangGraph/FastAPI service may implement model-backed
-reasoning behind the same contract, but its tools must remain narrow and the
-PostgreSQL records must remain authoritative.
+The active implementation uses a private FastAPI + LangGraph service with four
+sequential Grok specialists. Better Auth remains responsible for tenant access,
+frozen snapshots, PostgreSQL persistence and audit. The agent service has no
+public host port and accepts requests only with the shared internal secret.
+
+The earlier deterministic JavaScript implementation remains only as an explicit
+test fixture. Production does not silently fall back to it: a missing key,
+timeout or invalid model response returns a supportive unavailable message and
+saves no workflow result.
 
 ## Specialist contracts
 
@@ -42,11 +46,18 @@ organization administrator or in-scope department administrator can make the
 human decision. The UI exposes both course review and accreditation-readiness
 workflows.
 
-## Future model-backed phase
+## Model configuration
 
-Use LangGraph for stateful orchestration, Pydantic schemas for structured
-outputs, a provider-neutral model adapter, Qdrant retrieval for approved policy
-documents, and OpenTelemetry traces. Before enabling it, add prompt-injection
-tests, retrieval authorization, model/data-retention configuration, cost and
-timeout budgets, and institution approval for external model processing.
+Copy `.env.example` to `.env` and set `XAI_API_KEY`. The default provider URL is
+`https://api.x.ai/v1` and the model is configurable with `XAI_MODEL`. Never put
+the key in source code, browser configuration, logs or committed files.
 
+The graph deliberately has no write tools. Each specialist receives the frozen
+course-file snapshot, bounded roster identifiers and policy reference; it can
+only return findings and recommendations marked for human approval. The auth
+service re-locks the source revision after inference and rejects stale output.
+
+Remaining production gates include institution approval for external model
+processing, prompt-injection evaluation, provider retention review, cost
+budgets, OpenTelemetry traces and authorized retrieval of approved HEC/PEC
+documents. Qdrant retrieval is not yet exposed to the graph.
