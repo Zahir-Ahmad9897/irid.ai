@@ -97,11 +97,13 @@ def insert_biometric_identity(
         person_id = None
         if department_id and (registration_number or person_type == "faculty"):
             existing = conn.execute(
-                "SELECT id, department_id FROM people WHERE organization_id=%s AND registration_number=%s AND archived_at IS NULL FOR UPDATE",
+                "SELECT id, department_id, person_type FROM people WHERE organization_id=%s AND registration_number=%s AND archived_at IS NULL FOR UPDATE",
                 (organization_id, registration_number),
             ).fetchone() if registration_number else None
             if existing and str(existing["department_id"]) != str(department_id):
                 raise ValueError("Registration number already belongs to another department.")
+            if existing and existing["person_type"] != person_type:
+                raise ValueError("Registration number already belongs to a different person type.")
             if existing:
                 person_id = existing["id"]
                 conn.execute(

@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { candidateKey, identityFromFilename, semestersForDepartment, validBulkCandidate, validBulkIdentity } from '../src/lib/bulkEnrollment.js';
+import { candidateKey, duplicateRegistrationNumbers, identityFromFilename, semestersForDepartment, validBulkCandidate, validBulkIdentity } from '../src/lib/bulkEnrollment.js';
 
 test('bulk filename contract extracts stable student metadata',()=>{
  assert.deepEqual(identityFromFilename('23MDCLE107__muhammad_nooran.jpg'),{registrationNumber:'23MDCLE107',name:'Muhammad Nooran'});
  assert.deepEqual(identityFromFilename('  cs-42__safi-ullah.png'),{registrationNumber:'CS-42',name:'Safi Ullah'});
+});
+
+test('different photos cannot silently merge into one batch identity',()=>{
+ const duplicates=duplicateRegistrationNumbers([
+  {registrationNumber:'reg-01',status:'pending'},
+  {registrationNumber:'REG-01',status:'error'},
+  {registrationNumber:'REG-02',status:'pending'},
+  {registrationNumber:'REG-02',status:'done'},
+ ]);
+ assert.deepEqual([...duplicates],['REG-01']);
 });
 
 test('bulk candidates require type-specific academic metadata',()=>{

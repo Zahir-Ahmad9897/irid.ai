@@ -27,3 +27,13 @@ export function candidateKey(file) {
 export function semestersForDepartment(semesters, departmentId) {
   return (semesters || []).filter((semester) => semester.departmentId === departmentId);
 }
+
+export function duplicateRegistrationNumbers(items) {
+  const counts = new Map();
+  for (const item of items || []) {
+    if (item.status === 'done') continue;
+    const value = String(item.registrationNumber || '').trim().toUpperCase();
+    if (value) counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count > 1).map(([value]) => value));
+}
