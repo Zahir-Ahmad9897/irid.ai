@@ -297,20 +297,24 @@ def run_recognition(
     attendance_updated = 0
     roster_person_ids = None
     if mode == "video":
-        if not camera_id:
+        if not camera_id and not session_id:
             raise HTTPException(status_code=400, detail="Live security recognition requires a configured camera.")
-        with get_db() as conn:
-            camera = conn.execute(
-                """SELECT name,department_id,purpose FROM cameras WHERE id=%s AND organization_id=%s
-                   AND purpose IN ('entrance','interior','exit','attendance') AND enabled AND archived_at IS NULL""",
-                (camera_id, user.get("organization_id")),
-            ).fetchone()
-        if not camera:
-            raise HTTPException(status_code=403, detail="Camera is not enabled or is outside your organization scope.")
-        if user.get("organization_role") == "department_admin" and str(camera["department_id"]) not in user.get("department_ids", []):
-            raise HTTPException(status_code=403, detail="Camera is outside your department scope.")
-        camera_name = camera["name"]
-        camera_purpose = camera["purpose"]
+        if camera_id:
+            with get_db() as conn:
+                camera = conn.execute(
+                    """SELECT name,department_id,purpose FROM cameras WHERE id=%s AND organization_id=%s
+                       AND purpose IN ('entrance','interior','exit','attendance') AND enabled AND archived_at IS NULL""",
+                    (camera_id, user.get("organization_id")),
+                ).fetchone()
+            if not camera:
+                raise HTTPException(status_code=403, detail="Camera is not enabled or is outside your organization scope.")
+            if user.get("organization_role") == "department_admin" and str(camera["department_id"]) not in user.get("department_ids", []):
+                raise HTTPException(status_code=403, detail="Camera is outside your department scope.")
+            camera_name = camera["name"]
+            camera_purpose = camera["purpose"]
+        else:
+            camera_name = "Teacher device camera"
+            camera_purpose = "attendance"
         if camera_purpose == "attendance":
             if not session_id:
                 raise HTTPException(status_code=403, detail="Use the assigned class attendance endpoint.")
@@ -523,7 +527,7 @@ async def recognize_attendance_base64(
                 WHERE cs.id=%s AND cs.organization_id=%s AND t.user_id=%s AND cs.state='active'""",
             (session_id, user.get("organization_id"), user.get("sub")),
         ).fetchone()
-    if not session or not session["camera_id"]:
+    if not session:
         raise HTTPException(status_code=404, detail="Your active attendance session was not found.")
     return await execute_inference(lambda: run_recognition(
         decode_base64_image(payload.image_base64), payload.threshold, user,

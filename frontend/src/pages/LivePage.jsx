@@ -28,10 +28,11 @@ export default function LivePage() {
   const [videoDims, setVideoDims] = useState({ w: 0, h: 0 });
   const [configuredCameras, setConfiguredCameras] = useState([]);
   const [selectedCameraId, setSelectedCameraId] = useState('');
-  const [cameraResult, setCameraResult] = useState({ purpose: null, attendanceSessionId: null });
 
   useEffect(() => { managementApi.listCameras().then((data) => {
-    const cameras = data.cameras.filter((camera) => camera.enabled);
+    // This is the security console. Attendance cameras must use the
+    // teacher-owned class-session endpoint instead.
+    const cameras = data.cameras.filter((camera) => camera.enabled && camera.purpose !== 'attendance');
     setConfiguredCameras(cameras); setSelectedCameraId((current) => current || cameras[0]?.id || '');
   }).catch((cause) => setCameraLoadError(cause.message || 'Configured cameras could not be loaded.')); }, []);
 
@@ -78,7 +79,6 @@ export default function LivePage() {
           if (!cancelled) {
             setVideoDims(coordinateSpace);
             setRawFaces(data.predictions);
-            setCameraResult({ purpose: data.camera_purpose, attendanceSessionId: data.attendance_session_id });
             setScanError(null);
           }
         } catch (cause) {
@@ -110,10 +110,7 @@ export default function LivePage() {
   const matchCount = faces.filter((f) => f.matched).length;
 
   useEffect(() => {
-    if (status !== 'active') {
-      setRawFaces([]);
-      setCameraResult({ purpose: null, attendanceSessionId: null });
-    }
+    if (status !== 'active') setRawFaces([]);
   }, [status]);
 
   return (
@@ -142,9 +139,7 @@ export default function LivePage() {
         </select>
       </label>
       {cameraLoadError && <p role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm text-status-error">Camera list unavailable: {cameraLoadError}</p>}
-      {!configuredCameras.length && !cameraLoadError && <p role="status" className="mb-md rounded-lg border border-border-subtle p-md text-body-sm text-on-surface-variant">No enabled camera is available. An administrator can add one in Academic setup.</p>}
-      {cameraResult.purpose === 'attendance' && !cameraResult.attendanceSessionId && <p role="status" className="mb-md text-body-sm text-status-warning">Faces are being recognized, but attendance will not change until the teacher starts the class assigned to this camera.</p>}
-      {cameraResult.purpose === 'attendance' && cameraResult.attendanceSessionId && <p role="status" className="mb-md text-body-sm text-status-success">Attendance mode is active. Accepted live matches on the current class roster are marked present.</p>}
+      {!configuredCameras.length && !cameraLoadError && <p role="status" className="mb-md rounded-lg border border-border-subtle p-md text-body-sm text-on-surface-variant">No enabled security camera is available. Configure an entrance, interior, or exit camera in Academic setup. Classroom attendance is started from My classes.</p>}
 
       <div role="status" className="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
         <span className={`h-2 w-2 rounded-full ${status === 'active' ? 'bg-status-success' : 'bg-on-surface-muted'}`} aria-hidden="true" />
