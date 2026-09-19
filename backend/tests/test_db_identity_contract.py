@@ -1,5 +1,8 @@
 import unittest
+import os
 from unittest.mock import patch
+
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost:5432/iridai_test")
 
 from src.db import insert_biometric_identity
 

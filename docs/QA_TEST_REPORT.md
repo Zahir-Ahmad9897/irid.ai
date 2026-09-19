@@ -3,6 +3,9 @@
 The latest HEC/PEC-informed fail-first tests and remaining accreditation gaps are
 recorded in `docs/OBE_REGULATORY_QA.md`.
 
+The reviewed student/faculty photo-card workflow, metadata invariants and
+remaining boundaries are recorded in `docs/BULK_ENROLLMENT_CONTRACT.md`.
+
 Branch: `codex/modular-obe-improvements`
 
 ## Defects reproduced and resolved
