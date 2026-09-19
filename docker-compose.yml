@@ -36,14 +36,36 @@ services:
       CAMERA_CREDENTIAL_KEY: ${CAMERA_CREDENTIAL_KEY:-}
       RUN_MIGRATIONS: "true"
       APP_MIGRATIONS_DIR: /app/migrations
+      OBE_AGENT_SERVICE_URL: http://obe-agent-service:8010
+      OBE_AGENT_SHARED_SECRET: ${OBE_AGENT_SHARED_SECRET:-development-agent-secret-change-before-production}
+      OBE_AGENT_TIMEOUT_MS: ${OBE_AGENT_TIMEOUT_MS:-60000}
     volumes:
       - ./backend/migrations:/app/migrations:ro
     depends_on:
       postgres:
         condition: service_healthy
+      obe-agent-service:
+        condition: service_healthy
 
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3005/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  obe-agent-service:
+    build:
+      context: ./obe-agent-service
+    environment:
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      XAI_BASE_URL: ${XAI_BASE_URL:-https://api.x.ai/v1}
+      XAI_MODEL: ${XAI_MODEL:-grok-4.6}
+      XAI_TIMEOUT_SECONDS: ${XAI_TIMEOUT_SECONDS:-45}
+      OBE_AGENT_MAX_OUTPUT_TOKENS: ${OBE_AGENT_MAX_OUTPUT_TOKENS:-900}
+      OBE_AGENT_MAX_INPUT_CHARS: ${OBE_AGENT_MAX_INPUT_CHARS:-60000}
+      OBE_AGENT_SHARED_SECRET: ${OBE_AGENT_SHARED_SECRET:-development-agent-secret-change-before-production}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8010/health', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 20
