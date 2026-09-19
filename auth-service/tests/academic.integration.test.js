@@ -8,6 +8,7 @@ import { db } from '../src/db.js';
 import { createAcademicRouter } from '../src/academic-router.js';
 
 test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=>{
+ process.env.OBE_AGENT_MODE='deterministic_test';
  const pg=new PGlite();
  await pg.exec(`CREATE TABLE organization(id text primary key,name text,slug text,"createdAt" timestamptz default now());
  CREATE TABLE "user"(id text primary key,name text,email text,banned boolean default false);
@@ -79,5 +80,5 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  actor.memberships[0].organizationId='a';actor.memberships[0].role='department_admin';await expect(path+'/obe','GET',null,404);
  actor.user.role='super_admin';await expect(path+'/obe','GET',null,403);
  assert.ok(Number((await query('SELECT count(*) count FROM tenant_audit_events')).rows[0].count)>=7);
- }finally{await new Promise(r=>server.close(r));db.query=oldQuery;db.connect=oldConnect;await pg.close();}
+ }finally{delete process.env.OBE_AGENT_MODE;await new Promise(r=>server.close(r));db.query=oldQuery;db.connect=oldConnect;await pg.close();}
 });
