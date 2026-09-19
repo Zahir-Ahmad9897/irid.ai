@@ -1,10 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { identityFromFilename, validBulkIdentity } from '../src/lib/bulkEnrollment.js';
+import { candidateKey, identityFromFilename, semestersForDepartment, validBulkCandidate, validBulkIdentity } from '../src/lib/bulkEnrollment.js';
 
 test('bulk filename contract extracts stable student metadata',()=>{
  assert.deepEqual(identityFromFilename('23MDCLE107__muhammad_nooran.jpg'),{registrationNumber:'23MDCLE107',name:'Muhammad Nooran'});
  assert.deepEqual(identityFromFilename('  cs-42__safi-ullah.png'),{registrationNumber:'CS-42',name:'Safi Ullah'});
+});
+
+test('bulk candidates require type-specific academic metadata',()=>{
+ const base={registrationNumber:'REG-01',name:'Student',departmentId:'d1',personType:'student'};
+ assert.equal(validBulkCandidate({...base,semesterId:''}),false);
+ assert.equal(validBulkCandidate({...base,semesterId:'s1'}),true);
+ assert.equal(validBulkCandidate({...base,personType:'faculty',semesterId:''}),true);
+ assert.equal(validBulkCandidate({...base,personType:'visitor',semesterId:'s1'}),false);
+});
+
+test('semester choices cannot cross departments and duplicate files have stable keys',()=>{
+ const semesters=[{id:'s1',departmentId:'d1'},{id:'s2',departmentId:'d2'}];
+ assert.deepEqual(semestersForDepartment(semesters,'d1'),[semesters[0]]);
+ const file={name:'student.jpg',size:42,lastModified:100};
+ assert.equal(candidateKey(file),candidateKey({...file}));
+ assert.notEqual(candidateKey(file),candidateKey({...file,size:43}));
 });
 
 test('bulk identity rejects filename-only names and unsafe identifiers',()=>{

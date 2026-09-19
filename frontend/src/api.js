@@ -167,7 +167,13 @@ export function enrollIdentityWithProgress(file, name, onProgress, options = {})
     formData.append('name', name);
     formData.append('registration_number', options.registrationNumber);
     if (options.departmentId) formData.append('department_id', options.departmentId);
-    formData.append('person_type', 'student');
+    formData.append('person_type', options.personType || 'student');
+    if (options.personType !== 'faculty' && options.semesterId) {
+      formData.append('semester_id', options.semesterId);
+    }
+    if (options.personType !== 'faculty' && options.batchNumber) {
+      formData.append('batch_number', options.batchNumber);
+    }
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_URL}/enroll`);
