@@ -27,8 +27,20 @@ test("specialists use deterministic evidence and flag weak attainment", () => {
   assert.equal(result.agents[0].facts.sourceRevision, 2);
   assert.equal(result.agents[1].passed, true);
   assert.equal(result.agents[2].recommendations[0].code, "IMPROVE_C1");
-  assert.equal(result.agents[3].readiness, "ready_for_human_review");
+  assert.equal(result.agents[3].readiness, "evidence_gap");
   assert.equal(result.summary.requiresHumanApproval, true);
+});
+
+test("accreditation readiness requires every measured outcome to meet its target", () => {
+  const result = runObeAgents(input);
+  const accreditation = result.agents.find(
+    (agent) => agent.agent === "accreditation",
+  );
+  assert.equal(accreditation.readiness, "evidence_gap");
+  assert.ok(
+    accreditation.gaps.some((gap) => gap.includes("C1")),
+    "the failed CLO must be named as an evidence gap",
+  );
 });
 
 test("accreditation agent never certifies incomplete or draft evidence", () => {
@@ -40,6 +52,22 @@ test("accreditation agent never certifies incomplete or draft evidence", () => {
   assert.equal(result.agents[1].passed, false);
   assert.equal(result.agents[3].readiness, "evidence_gap");
   assert.match(result.agents[3].note, /not HEC or PEC certification/);
+});
+
+test("accreditation readiness fails without a versioned institutional policy", () => {
+  const result = runObeAgents({
+    ...input,
+    policy: null,
+    document: {
+      ...document,
+      marks: [{ studentId: "s1", question: "Q1", score: 8 }],
+    },
+  });
+  const accreditation = result.agents.find(
+    (agent) => agent.agent === "accreditation",
+  );
+  assert.equal(accreditation.readiness, "evidence_gap");
+  assert.ok(accreditation.gaps.some((gap) => gap.includes("policy")));
 });
 
 test("workflow decisions require one human decision and a reason", () => {

@@ -82,16 +82,30 @@ export function runObeAgents({ document, roster, file, policy, workflowType }) {
     evidenceIds,
   };
 
+  const accreditationGaps = [
+    ...findings,
+    ...(policy?.id
+      ? []
+      : ["No versioned institutional academic policy is assigned."]),
+    ...attainment.clos
+      .filter((outcome) => outcome.attained === false)
+      .map((outcome) => `${outcome.code} is below the approved CLO target.`),
+    ...attainment.plos
+      .filter((outcome) => outcome.attained === false)
+      .map((outcome) => `${outcome.code} is below the approved PLO target.`),
+    ...(file.state === "approved" ? [] : ["The source course file is not approved."]),
+  ];
   const accreditationAgent = {
     agent: "accreditation",
     status: workflowType === "accreditation_review" ? "completed" : "not_requested",
     evidenceIds,
     readiness:
       workflowType === "accreditation_review"
-        ? qaAgent.passed && file.state === "approved"
+        ? accreditationGaps.length === 0
           ? "ready_for_human_review"
           : "evidence_gap"
         : null,
+    gaps: workflowType === "accreditation_review" ? accreditationGaps : [],
     note:
       workflowType === "accreditation_review"
         ? "This is an evidence-readiness check, not HEC or PEC certification."
@@ -120,4 +134,3 @@ export function decideWorkflow(currentState, decision, reason) {
     throw new Error("A bounded review reason is required.");
   return decision === "approve" ? "approved" : "rejected";
 }
-

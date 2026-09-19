@@ -16,7 +16,7 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  const query=async(sql,params=[])=>{const r=await pg.query(sql,params);return {...r,rowCount:r.rows.length || r.affectedRows || 0};};
  const oldQuery=db.query,oldConnect=db.connect;db.query=query;db.connect=async()=>({query,release(){}});
  const d=randomUUID(),p=randomUUID(),t=randomUUID(),s=randomUUID(),c=randomUUID(),id=randomUUID();
- await pg.exec(`INSERT INTO organization(id,name) VALUES('a','A'),('b','B'); INSERT INTO "user"(id,name) VALUES('admin','Admin'),('teacher','Teacher'); INSERT INTO member(id,"userId","organizationId",role) VALUES('m','admin','a','owner');`);
+ await pg.exec(`INSERT INTO organization(id,name) VALUES('a','A'),('b','B'); INSERT INTO "user"(id,name) VALUES('admin','Admin'),('reviewer','Independent Reviewer'),('teacher','Teacher'); INSERT INTO member(id,"userId","organizationId",role) VALUES('m','admin','a','owner');`);
  await query("INSERT INTO departments(id,organization_id,code,name) VALUES($1,'a','D','Department')",[d]);
  await query("INSERT INTO people(id,organization_id,department_id,person_type,name) VALUES($1,'a',$2,'faculty','Teacher')",[p,d]);
  await query("INSERT INTO teachers(id,organization_id,department_id,person_id,user_id) VALUES($1,'a',$2,$3,'teacher')",[t,d,p]);
@@ -45,8 +45,12 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  assert.equal(workflow.agentResults.agents.find(x=>x.agent==='accreditation').readiness,'ready_for_human_review');
  const workflows=await expect(path+'/obe/workflows','GET',null,200);
  assert.equal(workflows.workflows[0].id,workflow.id);
+ await expect(path+`/obe/workflows/${workflow.id}/approve`,'POST',{reason:'Self-review must fail.'},409);
+ actor.user.id='reviewer';
  await expect(path+`/obe/workflows/${workflow.id}/approve`,'POST',{reason:'Evidence checked by academic administrator.'},200);
  await expect(path+`/obe/workflows/${workflow.id}/reject`,'POST',{reason:'Second decision must fail.'},400);
+ actor.user.id='admin';
+ const staleWorkflow=await expect(path+'/obe/workflows','POST',{workflowType:'course_review'},201);
  await expect(path+'/obe','PUT',{revision:2,document},409);
  await expect(path+'/policy','PUT',{policyId:policy.id},409);
  assert.equal((await call(path+'/obe')).data.attainment.clos[0].percentage,100);
@@ -56,6 +60,9 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  assert.equal(frozen.students[0].id,student);
  await query('UPDATE course_enrollments SET dropped_at=NULL WHERE offering_id=$1 AND student_id=$2',[id,student]);
  await expect(path+'/obe/reopen','POST',{revision:2,reason:'Correction'},200);
+ actor.user.id='reviewer';
+ await expect(path+`/obe/workflows/${staleWorkflow.id}/approve`,'POST',{reason:'Stale source must fail.'},409);
+ actor.user.id='admin';
  await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:15},200);
  await expect(path+'/assessments','PUT',{studentId:student,componentCode:'quiz',score:21},400);
  await expect(path+'/assessments/submit','POST',{},409);

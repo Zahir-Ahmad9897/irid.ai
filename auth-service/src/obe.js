@@ -76,20 +76,24 @@ export function validateObe(doc) {
     keys.add(key);
   }
   if (
+    new Set(doc.weeklyPlan.map((x) => x.week)).size !== doc.weeklyPlan.length ||
     doc.weeklyPlan.some(
       (x) =>
         !Number.isInteger(x.week) ||
         x.week < 1 ||
         x.week > 100 ||
-        !text(x.topic, 2000),
+        !text(x.topic, 2000) ||
+        !x.topic.trim(),
     )
   )
-    throw new Error("Weekly plans need a week number and topic.");
+    throw new Error("Weekly plans need unique week numbers and non-empty topics.");
   if (
     doc.cqi.some(
       (x) =>
         !text(x.action, 4000) ||
+        !x.action.trim() ||
         !text(x.owner, 200) ||
+        !x.owner.trim() ||
         !["open", "in_progress", "closed"].includes(x.status),
     )
   )

@@ -669,6 +669,9 @@ function Obe({ id, administrative, run }) {
           const improvement = workflow.agentResults.agents.find(
             (agent) => agent.agent === "continuous_improvement",
           );
+          const accreditation = workflow.agentResults.agents.find(
+            (agent) => agent.agent === "accreditation",
+          );
           return (
             <article key={workflow.id} className="surface-card rounded-md p-md space-y-xs">
               <h4 className="font-semibold">
@@ -680,6 +683,9 @@ function Obe({ id, administrative, run }) {
               {qa.findings.map((finding) => <p key={finding}>{finding}</p>)}
               {improvement.recommendations.map((item) => (
                 <p key={item.code}>{item.message}</p>
+              ))}
+              {accreditation.gaps?.map((gap) => (
+                <p key={gap}>Accreditation evidence gap: {gap}</p>
               ))}
               {workflow.decisionReason && <p>Review: {workflow.decisionReason}</p>}
               {administrative && workflow.state === "awaiting_review" && (

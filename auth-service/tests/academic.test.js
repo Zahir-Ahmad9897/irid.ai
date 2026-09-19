@@ -11,6 +11,14 @@ test('marks cannot reference an outside student',()=>assert.throws(()=>calculate
 test('duplicate marks and out-of-range scores rejected',()=>{assert.throws(()=>validateObe({...doc,marks:[...doc.marks,doc.marks[0]]}));assert.throws(()=>validateObe({...doc,marks:[{...doc.marks[0],score:11}]}));});
 test('invalid mappings and thresholds rejected',()=>{assert.throws(()=>validateObe({...doc,studentTarget:''}));assert.throws(()=>validateObe({...doc,clos:[{...doc.clos[0],plos:['other']}]}));});
 test('paper scrutiny identifies unassessed outcomes',()=>assert.deepEqual(scrutinize({...doc,clos:[...doc.clos,{code:'C2',description:'Other',plos:[]}]}).unassessedClos,['C2']));
+test('weekly distribution rejects duplicate weeks and blank topics',()=>{
+ assert.throws(()=>validateObe({...doc,weeklyPlan:[{week:1,topic:'Introduction'},{week:1,topic:'Revision'}]}),/Weekly/);
+ assert.throws(()=>validateObe({...doc,weeklyPlan:[{week:1,topic:'   '}]}),/Weekly/);
+});
+test('CQI evidence requires a non-empty action and accountable owner',()=>{
+ assert.throws(()=>validateObe({...doc,cqi:[{action:'',owner:'Coordinator',status:'open'}]}),/CQI/);
+ assert.throws(()=>validateObe({...doc,cqi:[{action:'Remedial tutorial',owner:'  ',status:'open'}]}),/CQI/);
+});
 test('attendance boundary and pending evidence',()=>{const rows=['present','present','present','absent'].map(status=>({state:'finalized',status}));assert.equal(attendanceSummary(rows,rules).eligible,true);assert.equal(attendanceSummary([...rows,{state:'review',status:'present'}],rules).eligible,null);});
 test('cancelled and excused sessions do not silently count absent',()=>{const r=attendanceSummary([{state:'cancelled',status:'absent'},{state:'finalized',status:'excused'},{state:'finalized',status:'late'}],rules);assert.equal(r.percentage,50);assert.equal(r.possible,1);});
 test('hours basis and no records',()=>{assert.equal(attendanceSummary([],rules).eligible,null);assert.equal(attendanceSummary([{state:'finalized',status:'present',hours:3},{state:'finalized',status:'absent',hours:1}],{...rules,basis:'hours'}).percentage,75);});

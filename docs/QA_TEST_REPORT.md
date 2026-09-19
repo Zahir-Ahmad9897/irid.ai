@@ -1,5 +1,8 @@
 # QA test report
 
+The latest HEC/PEC-informed fail-first tests and remaining accreditation gaps are
+recorded in `docs/OBE_REGULATORY_QA.md`.
+
 Branch: `codex/modular-obe-improvements`
 
 ## Defects reproduced and resolved

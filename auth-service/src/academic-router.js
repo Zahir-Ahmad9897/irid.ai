@@ -867,6 +867,23 @@ export function createAcademicRouter() {
           )
         ).rows[0];
         if (!workflow) throw fail(404, "OBE workflow not found.");
+        if (workflow.requested_by_user_id === req.actor.user.id)
+          throw fail(409, "A different authorized person must review this workflow.");
+        const currentFile = (
+          await client.query(
+            "SELECT revision,state FROM obe_course_files WHERE offering_id=$1 AND organization_id=$2",
+            [co.id, co.organization_id],
+          )
+        ).rows[0];
+        if (
+          !currentFile ||
+          currentFile.revision !== workflow.source_revision ||
+          currentFile.state !== workflow.input_snapshot.state
+        )
+          throw fail(
+            409,
+            "The source OBE revision changed. Run a new workflow before review.",
+          );
         const state = parse(
           () =>
             decideWorkflow(
