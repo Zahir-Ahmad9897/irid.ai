@@ -11,8 +11,8 @@ import { validateObe, calculateAttainment, scrutinize } from "./obe.js";
 import {
   decideWorkflow,
   OBE_WORKFLOW_TYPES,
-  runObeAgents,
 } from "./obe-agents.js";
+import { runLangGraphObeAgents } from "./obe-agent-client.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const route = (fn) => async (req, res, next) => {
@@ -786,55 +786,55 @@ export function createAcademicRouter() {
     route(async (req, res) => {
       if (!OBE_WORKFLOW_TYPES.includes(req.body.workflowType))
         throw fail(400, "Unsupported OBE agent workflow.");
-      const result = await transaction(async (client) => {
-        const co = await offering(req, client, "obe", true);
-        const file = (
-          await client.query(
-            "SELECT * FROM obe_course_files WHERE offering_id=$1 AND organization_id=$2 FOR UPDATE",
-            [co.id, co.organization_id],
-          )
-        ).rows[0];
-        if (!file) throw fail(409, "Save the OBE course file before analysis.");
-        const students = await roster(co, client);
-        const policy = co.policy_id
-          ? (
-              await client.query(
-                "SELECT id,version,name,source FROM academic_policy_versions WHERE id=$1 AND organization_id=$2",
-                [co.policy_id, co.organization_id],
-              )
-            ).rows[0]
-          : null;
-        const agentResults = parse(
-          (document) =>
-            runObeAgents({
-              document,
-              roster: students,
-              file,
-              policy,
-              workflowType: req.body.workflowType,
-            }),
-          file.document,
-        );
-        const id = randomUUID();
-        const inputSnapshot = {
-          fileId: file.id,
-          revision: file.revision,
-          state: file.state,
+      const co = await offering(req, db, "obe");
+      const file = (await db.query(
+        "SELECT * FROM obe_course_files WHERE offering_id=$1 AND organization_id=$2",
+        [co.id, co.organization_id],
+      )).rows[0];
+      if (!file) throw fail(409, "Save the OBE course file before analysis.");
+      const students = await roster(co);
+      const policy = co.policy_id ? (await db.query(
+        "SELECT id,version,name,source FROM academic_policy_versions WHERE id=$1 AND organization_id=$2",
+        [co.policy_id, co.organization_id],
+      )).rows[0] : null;
+      const inputSnapshot = {
+        fileId: file.id,
+        revision: file.revision,
+        state: file.state,
+        document: file.document,
+        roster: students.map((student) => ({ id: student.id })),
+        policy: policy ? { id: policy.id, version: policy.version, source: policy.source } : null,
+      };
+      let agentResults;
+      try {
+        agentResults = await runLangGraphObeAgents({
           document: file.document,
-          roster: students.map((student) => ({ id: student.id })),
-          policy: policy
-            ? { id: policy.id, version: policy.version, source: policy.source }
-            : null,
-        };
+          roster: inputSnapshot.roster,
+          file: { id: file.id, revision: file.revision, state: file.state },
+          policy,
+          workflowType: req.body.workflowType,
+        });
+      } catch (error) {
+        throw fail(503, error.message || "The OBE agent review is temporarily unavailable.");
+      }
+      const result = await transaction(async (client) => {
+        const lockedCo = await offering(req, client, "obe", true);
+        const currentFile = (await client.query(
+          "SELECT revision,state FROM obe_course_files WHERE id=$1 AND offering_id=$2 FOR UPDATE",
+          [file.id, lockedCo.id],
+        )).rows[0];
+        if (!currentFile || currentFile.revision !== file.revision || currentFile.state !== file.state)
+          throw fail(409, "The OBE source changed during analysis. Run the workflow again.");
+        const id = randomUUID();
         await client.query(
           `INSERT INTO obe_agent_workflows
           (id,organization_id,department_id,offering_id,requested_by_user_id,workflow_type,source_revision,input_snapshot,agent_results)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)`,
           [
             id,
-            co.organization_id,
-            co.department_id,
-            co.id,
+            lockedCo.organization_id,
+            lockedCo.department_id,
+            lockedCo.id,
             req.actor.user.id,
             req.body.workflowType,
             file.revision,
@@ -842,7 +842,7 @@ export function createAcademicRouter() {
             json(agentResults),
           ],
         );
-        await audit(client, req, co, "RUN_OBE_AGENTS", null, {
+        await audit(client, req, lockedCo, "RUN_OBE_AGENTS", null, {
           workflowId: id,
           workflowType: req.body.workflowType,
           sourceRevision: file.revision,
