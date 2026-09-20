@@ -712,32 +712,6 @@ async def get_audit_log(user: dict = Depends(require_security_user)):
         return rows
 
 
-@app.get("/logs", status_code=status.HTTP_200_OK, summary="Get system recognition logs")
-def get_logs(status: str = None, search: str = None, user: dict = Depends(require_security_user)):
-    """Returns system logs with optional filtering by status (known/unknown) and search string."""
-    require_role(user, "owner", "org_admin", "log_viewer")
-    with get_db() as conn:
-        query = "SELECT * FROM system_logs WHERE organization_id = %s"
-        params = [user["organization_id"]]
-        if user.get("organization_role") == "department_admin":
-            department_ids = user.get("department_ids") or []
-            if not department_ids:
-                raise HTTPException(status_code=403, detail="Department assignment required.")
-            query += " AND department_id = ANY(%s::uuid[])"
-            params.append(department_ids)
-        
-        if status and status != "all":
-            query += " AND status = %s"
-            params.append(status)
-            
-        if search:
-            query += " AND name ILIKE %s"
-            params.append(f"%{search}%")
-            
-        query += " ORDER BY timestamp DESC LIMIT 500"
-        return conn.execute(query, params).fetchall()
-
-
 @app.get("/reports/recognition", summary="Count recognition events in the authorized scope")
 def recognition_report(date: str | None = None, user: dict = Depends(require_security_user)):
     """Aggregate all matching log rows in PostgreSQL rather than the first 500."""
@@ -764,3 +738,54 @@ def recognition_report(date: str | None = None, user: dict = Depends(require_sec
     with get_db() as conn:
         counts = conn.execute(query, params).fetchone()
     return {"date": date, "total": counts["total"], "known": counts["known"], "unknown": counts["unknown"]}
+
+
+@app.get("/logs", status_code=status.HTTP_200_OK, summary="Get paginated system recognition logs")
+async def get_logs(
+    status: str | None = None,
+    search: str | None = None,
+    page: int = 1,
+    page_size: int = 50,
+    paginated: bool = False,
+    user: dict = Depends(require_security_user),
+):
+    """Return tenant-scoped recognition logs with bounded server pagination."""
+    require_role(user, "owner", "org_admin", "department_admin", "log_viewer")
+    if page < 1 or page_size < 1 or page_size > 200:
+        raise HTTPException(status_code=400, detail="Page must be positive and page size must be between 1 and 200.")
+    if status not in {None, "", "all", "known", "unknown"}:
+        raise HTTPException(status_code=400, detail="Invalid recognition status filter.")
+
+    where = ["organization_id = %s"]
+    params: list[object] = [user["organization_id"]]
+    if user.get("organization_role") == "department_admin":
+        department_ids = user.get("department_ids") or []
+        if not department_ids:
+            raise HTTPException(status_code=403, detail="Department assignment required.")
+        where.append("department_id = ANY(%s::uuid[])")
+        params.append(department_ids)
+    if status and status != "all":
+        where.append("status = %s")
+        params.append(status)
+    if search:
+        where.append("name ILIKE %s")
+        params.append(f"%{search.strip()[:100]}%")
+
+    clause = " AND ".join(where)
+    with get_db() as conn:
+        total = conn.execute(f"SELECT COUNT(*)::int AS count FROM system_logs WHERE {clause}", params).fetchone()["count"]
+        rows = conn.execute(
+            f"""SELECT * FROM system_logs WHERE {clause}
+                ORDER BY timestamp DESC LIMIT %s OFFSET %s""",
+            [*params, page_size, (page - 1) * page_size],
+        ).fetchall()
+    if not paginated:
+        return rows
+    return {
+        "items": rows,
+        "page": page,
+        "pageSize": page_size,
+        "total": total,
+        "totalPages": max(1, (total + page_size - 1) // page_size),
+        "filters": {"status": status or "all", "search": search or ""},
+    }
