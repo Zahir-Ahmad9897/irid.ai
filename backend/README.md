@@ -1,8 +1,8 @@
 # irid.ai — Backend
 
 FastAPI service exposing face enrollment and recognition over ONNX Runtime
-(ArcFace embeddings + InsightFace SCRFD detection), with a FAISS-backed
-gallery for fast 1:N identity search.
+(ArcFace embeddings + InsightFace SCRFD detection). PostgreSQL stores
+operational metadata and Qdrant provides tenant-scoped 1:N vector search.
 
 ## Setup
 
@@ -19,8 +19,7 @@ cache if it isn't already present under `models/`.
 ## Docker
 
 ```bash
-docker build -t face-recognition-backend .
-docker run -p 8000:8000 -v $(pwd)/data:/app/data face-recognition-backend
+docker compose up -d --build
 ```
 
 ## Endpoints
@@ -43,10 +42,11 @@ served at `/docs` (Swagger) and `/redoc` once the server is running.
 ```
 backend/
 ├── api/          FastAPI app, routes, request/response schemas
-├── src/          Detection, alignment, embedding, and gallery logic
+├── src/          Detection, alignment, embedding, database, and vector-store logic
 ├── scripts/      CLI tools: batch enrollment, inference benchmarking
 ├── tests/        Unit tests (mocked ONNX/InsightFace)
-├── data/         Persisted FAISS index + name mapping (gitignored in prod)
+├── migrations/   Canonical PostgreSQL schema migrations
+├── data/         Ignored local legacy/runtime artifacts; not production storage
 └── models/       ONNX model weights (downloaded on first run)
 ```
 

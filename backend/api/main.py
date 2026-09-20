@@ -37,7 +37,7 @@ from src.recognizer import FaceRecognizer
 from api.security import require_admin, require_module, require_role, require_user
 from src.db import close_db, compensate_failed_vector_enrollment, init_db, insert_log, insert_audit, insert_biometric_identity, get_db
 from src.config import ARCFACE_MODEL_VERSION
-from src.camera_pipeline import requires_liveness
+from src.camera_pipeline import allows_browser_capture, requires_liveness
 from src.vector_store import VectorIdentity, VectorStoreError, VectorValidationError
 from src.capacity import CapacityBusy, InferenceCapacity, validate_stream_affinity
 
@@ -302,12 +302,14 @@ def run_recognition(
         if camera_id:
             with get_db() as conn:
                 camera = conn.execute(
-                    """SELECT name,department_id,purpose FROM cameras WHERE id=%s AND organization_id=%s
+                    """SELECT name,department_id,purpose,source_type FROM cameras WHERE id=%s AND organization_id=%s
                        AND purpose IN ('entrance','interior','exit','attendance') AND enabled AND archived_at IS NULL""",
                     (camera_id, user.get("organization_id")),
                 ).fetchone()
             if not camera:
                 raise HTTPException(status_code=403, detail="Camera is not enabled or is outside your organization scope.")
+            if session_id is None and not allows_browser_capture(camera["purpose"], camera["source_type"]):
+                raise HTTPException(status_code=403, detail="This camera must be processed by its configured deployment adapter.")
             if user.get("organization_role") == "department_admin" and str(camera["department_id"]) not in user.get("department_ids", []):
                 raise HTTPException(status_code=403, detail="Camera is outside your department scope.")
             camera_name = camera["name"]

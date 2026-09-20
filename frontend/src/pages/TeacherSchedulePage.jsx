@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import StatusBanner from "../components/StatusBanner.jsx";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
+import ClassAttendanceHistory from "../components/ClassAttendanceHistory.jsx";
 import { managementApi } from "../management-api.js";
 import { classStartValidation, nextClassDate } from "../schedule-policy.js";
 
@@ -34,7 +35,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
   const scheduledDate = nextClassDate(
     entry.dayOfWeek,
     entry.effectiveFrom,
-    entry.scheduleNext,
+    true,
   );
   const scheduledStart = `${scheduledDate}T${entry.startTime.slice(0, 5)}`;
   const scheduledEnd = `${scheduledDate}T${entry.endTime.slice(0, 5)}`;
@@ -77,12 +78,10 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
       <div>
         <p className="text-label-md text-primary">{entry.courseCode}</p>
         <h2 id="start-class-title" className="text-headline-md">
-          {entry.scheduleNext ? "Schedule next" : "Start"} {entry.courseTitle}
+          Schedule {entry.courseTitle}
         </h2>
         <p className="text-body-sm text-on-surface-muted mt-xs">
-          {entry.scheduleNext
-            ? "The next weekly occurrence is selected. Confirm its room and time when you are ready to start it."
-            : "The timetable values are ready. You only need to press Start class."}
+          The next timetable occurrence is selected. You may choose any valid date and time in the course period.
         </p>
       </div>
       <dl className="grid gap-sm rounded-lg border border-border-subtle bg-surface-base p-md sm:grid-cols-3">
@@ -131,7 +130,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
         })}
         className="btn-secondary min-h-[44px] px-md rounded-md"
       >
-        {customize ? "Use timetable defaults" : "Change time"}
+        {customize ? "Use timetable defaults" : "Choose another date or time"}
       </button>
       {customize && (
         <div className="grid gap-md sm:grid-cols-2">
@@ -201,8 +200,8 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
             <p className="text-body-sm text-on-surface-muted sm:col-span-2 inline-flex items-center gap-xs">
               <Camera className="w-4 h-4" aria-hidden="true" />
               {selectedRoom.cameraId
-                ? `The ${selectedRoom.code} camera is reserved for this class.`
-                : "This class will use manual attendance."}
+                ? `The ${selectedRoom.code} camera is available. You may still choose your webcam.`
+                : "No room camera is configured. Use your webcam or review attendance manually."}
             </p>
           )}
         </div>
@@ -228,7 +227,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center"
         >
           <Camera className="w-4 h-4" aria-hidden="true" />
-          Use webcam for testing
+          Use this webcam
         </button>
         <button
           type="button"
@@ -362,6 +361,12 @@ export default function TeacherSchedulePage() {
     }
   };
   const timetable = useMemo(() => data?.timetable || [], [data]);
+  const sessionsByOffering = useMemo(() => Object.groupBy?.(data?.sessions || [], (session) => session.offeringId) ||
+    (data?.sessions || []).reduce((groups, session) => ({ ...groups, [session.offeringId]: [...(groups[session.offeringId] || []), session] }), {}), [data]);
+  const firstEntryByOffering = useMemo(() => timetable.reduce((entries, entry) => {
+    if (!entries[entry.offeringId]) entries[entry.offeringId] = entry.id;
+    return entries;
+  }, {}), [timetable]);
   if (!data)
     return (
       <p role="status" className="text-body-sm text-on-surface-muted">
@@ -387,8 +392,9 @@ export default function TeacherSchedulePage() {
         {timetable.map((entry) => (
           <article
             key={entry.id}
-            className="flat-card p-lg flex flex-col gap-md lg:flex-row lg:items-center lg:justify-between"
+            className="flat-card p-lg space-y-md"
           >
+            <div className="flex flex-col gap-md lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="text-label-md text-primary">{entry.courseCode}</p>
               <h2 className="text-headline-md">{entry.courseTitle}</h2>
@@ -449,7 +455,7 @@ export default function TeacherSchedulePage() {
                   className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
                 >
                   <CalendarPlus className="w-4 h-4" aria-hidden="true" />
-                  Schedule next class
+                  Schedule another class
                 </button>
               </div>
             ) : (
@@ -462,9 +468,14 @@ export default function TeacherSchedulePage() {
                 className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
               >
                 <Play className="w-4 h-4" aria-hidden="true" />
-                Start class
+                Schedule class
               </button>
             )}
+            </div>
+            {firstEntryByOffering[entry.offeringId] === entry.id && <div>
+              <h3 className="text-label-md mb-sm">Attendance by class</h3>
+              <ClassAttendanceHistory sessions={sessionsByOffering[entry.offeringId] || []} onReview={openReview} pending={state.pending} />
+            </div>}
           </article>
         ))}
         {!timetable.length && (
@@ -532,6 +543,7 @@ export default function TeacherSchedulePage() {
                       <select
                         className="input-flat min-h-[40px] px-sm rounded"
                         value={student.status}
+                        disabled={review.state === "finalized" && (!review.teacherEditableUntil || new Date(review.teacherEditableUntil) <= new Date())}
                         onChange={(event) =>
                           setStudent(student.id, "status", event.target.value)
                         }
@@ -545,6 +557,7 @@ export default function TeacherSchedulePage() {
                       <input
                         className="input-flat min-h-[40px] px-sm rounded"
                         value={student.reason}
+                        disabled={review.state === "finalized" && (!review.teacherEditableUntil || new Date(review.teacherEditableUntil) <= new Date())}
                         onChange={(event) =>
                           setStudent(student.id, "reason", event.target.value)
                         }
@@ -557,14 +570,14 @@ export default function TeacherSchedulePage() {
             </table>
           </div>
           <div className="p-lg">
-            <button
+            {(review.state !== "finalized" || (review.teacherEditableUntil && new Date(review.teacherEditableUntil) > new Date())) ? <button
               type="button"
               onClick={finalize}
               disabled={state.pending}
               className="btn-primary min-h-[44px] px-lg rounded-md"
             >
               {state.pending ? "Saving…" : review.state === "finalized" ? "Save attendance changes" : "Submit attendance"}
-            </button>
+            </button> : <p role="status" className="text-body-sm text-on-surface-muted">This attendance is read-only because the teacher editing window has closed.</p>}
             {review.teacherEditableUntil && <p className="mt-sm text-body-sm text-on-surface-muted">Teacher editing closes: {new Date(review.teacherEditableUntil).toLocaleString()}. After that, an administrator must record the correction and reason.</p>}
           </div>
         </section>

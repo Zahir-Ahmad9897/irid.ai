@@ -103,21 +103,22 @@ irid.ai is being designed to support compliance with regional regulatory bodies:
 *   **HEC (Higher Education Commission)**: The system tracks attendance to eventually support automated enforcement of the 75% exam eligibility rule.
 *   **PEC (Pakistan Engineering Council)**: The architecture explicitly separates `Lecture` and `Lab` components, enforcing distinct grading schemas and component weightings required for engineering accreditation.
 
-*(Note: See `docs/audit/GAP_ANALYSIS.md` for current compliance gaps being addressed prior to the UET Mardan pilot).*
+Current module ownership, trust seams, and remaining structural work are documented in
+[`docs/architecture/MODULAR_ARCHITECTURE.md`](./docs/architecture/MODULAR_ARCHITECTURE.md).
 
 ---
 
 ## Getting Started
 
-### LangGraph OBE testing with Grok
+### LangGraph OBE testing with Groq
 
-Copy the safe template and add your xAI key locally:
+Copy the safe template and add a newly generated Groq key locally:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set `XAI_API_KEY`. Never commit `.env`. Rebuild with
+Edit `.env` and set `GROQ_API_KEY`. Never commit `.env`. Rebuild with
 `docker compose up --build`. OBE course and accreditation reviews run four
 private LangGraph specialists and still require a different authorized person
 to approve or reject the persisted output.
@@ -155,7 +156,9 @@ docker compose config
     *   `/backend/src/`: Core logic (`recognizer.py`, `liveness.py`, `vector_store.py`, `attendance.py`).
     *   `/backend/migrations/`: Canonical PostgreSQL database schema definitions.
 *   `/docs/`: Architecture guidelines and UI/UX standards.
-    *   `/docs/audit/`: Comprehensive AS-IS architecture, gap analysis, and pilot plans.
+    *   `/docs/architecture/`: Current modular architecture and dependency rules.
+*   `/obe-agent-service/`: Private LangGraph OBE review orchestration.
+*   `/archive/`: Historical, non-runtime material retained with dated manifests.
 
 ## Design Philosophy
 

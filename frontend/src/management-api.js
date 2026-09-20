@@ -1,11 +1,25 @@
 async function request(path, options = {}) {
-  const response = await fetch(`/api/management${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
+  let response;
+  try {
+    response = await fetch(`/api/management${path}`, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options,
+    });
+  } catch {
+    throw new Error('The server could not be reached. Check that the services are running, then try again.');
+  }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.error?.message || 'The administration request failed.');
+  if (!response.ok) {
+    const fallback = response.status === 401
+      ? 'Your session has expired. Sign in again and retry.'
+      : response.status === 403
+        ? 'You do not have permission to perform this action.'
+        : response.status >= 500
+          ? 'The service is temporarily unavailable. Your changes were not saved; please try again.'
+          : 'The request could not be completed. Check the entered information and try again.';
+    throw new Error(data?.error?.message || fallback);
+  }
   return data;
 }
 

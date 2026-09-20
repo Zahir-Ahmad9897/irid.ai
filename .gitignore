@@ -89,7 +89,12 @@ backend/models/*.onnx
 backend/data/*.json
 backend/data/*.npy
 backend/data/*.faiss
+backend/data/*.bak
+backend/data/local/
 !backend/data/.gitkeep
+
+# Vite may leave timestamped configuration bundles after interrupted runs.
+frontend/vite.config.*.timestamp-*.mjs
 !backend/models/.gitkeep
 
 # Caches

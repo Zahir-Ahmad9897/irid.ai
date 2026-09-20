@@ -1,0 +1,63 @@
+import React, { useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+
+const countLabel = (session) => {
+  if (session.state === "active") return "In progress";
+  const recorded = session.present + session.late + session.absent + session.excused;
+  return `${recorded}/${session.studentCount} reviewed`;
+};
+
+export default function ClassAttendanceHistory({ sessions, onReview, pending }) {
+  const [expanded, setExpanded] = useState(null);
+
+  if (!sessions.length) {
+    return <p className="text-body-sm text-on-surface-muted">No class attendance has been recorded yet.</p>;
+  }
+
+  return (
+    <ol className="divide-y divide-border-subtle border border-border-subtle rounded-md">
+      {sessions.map((session) => {
+        const open = expanded === session.sessionId;
+        return (
+          <li key={session.sessionId}>
+            <button
+              type="button"
+              className="w-full min-h-[48px] px-md py-sm flex items-center justify-between gap-md text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              aria-expanded={open}
+              aria-controls={`class-${session.sessionId}`}
+              onClick={() => setExpanded(open ? null : session.sessionId)}
+            >
+              <span>
+                <strong>Class {session.classNumber}</strong>
+                <span className="block text-caption text-on-surface-muted">
+                  {new Date(session.actualStart || session.scheduledStart).toLocaleString()} · {session.roomCode}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-sm text-body-sm">
+                {countLabel(session)}
+                {open ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
+              </span>
+            </button>
+            {open && (
+              <div id={`class-${session.sessionId}`} className="px-md pb-md bg-surface-base">
+                <dl className="grid grid-cols-2 gap-xs text-body-sm sm:grid-cols-5 py-sm">
+                  <div><dt className="text-caption text-on-surface-muted">Present</dt><dd>{session.present}</dd></div>
+                  <div><dt className="text-caption text-on-surface-muted">Late</dt><dd>{session.late}</dd></div>
+                  <div><dt className="text-caption text-on-surface-muted">Absent</dt><dd>{session.absent}</dd></div>
+                  <div><dt className="text-caption text-on-surface-muted">Excused</dt><dd>{session.excused}</dd></div>
+                  <div><dt className="text-caption text-on-surface-muted">Unresolved</dt><dd>{session.unresolved}</dd></div>
+                </dl>
+                {session.state !== "active" && (
+                  <button type="button" className="btn-secondary min-h-[44px] px-md rounded-md" disabled={pending} onClick={() => onReview(session.sessionId)}>
+                    {session.state === "finalized" ? "View attendance" : "Review attendance"}
+                  </button>
+                )}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+

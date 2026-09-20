@@ -520,7 +520,20 @@ export function createManagementRouter() {
         ) active ON TRUE
         WHERE t.user_id=$1 AND t.organization_id=$2 AND t.archived_at IS NULL ORDER BY te.day_of_week,te.start_time,c.code`, [request.actor.user.id,membership.organizationId]);
       const rooms = await db.query(`SELECT r.id,r.code,r.name,c.id AS "cameraId" FROM rooms r LEFT JOIN cameras c ON c.room_id=r.id AND c.purpose='attendance' AND c.enabled AND c.archived_at IS NULL WHERE r.organization_id=$1 AND r.archived_at IS NULL ORDER BY r.code`, [membership.organizationId]);
-      return response.json({ timetable: result.rows, rooms: rooms.rows });
+      const sessions = await db.query(`SELECT cs.id AS "sessionId",cs.offering_id AS "offeringId",cs.timetable_entry_id AS "timetableEntryId",
+          cs.class_number AS "classNumber",cs.state,cs.scheduled_start AS "scheduledStart",cs.actual_start AS "actualStart",cs.actual_end AS "actualEnd",
+          cs.teacher_editable_until AS "teacherEditableUntil",r.code AS "roomCode",r.name AS "roomName",
+          COUNT(ar.student_id)::int AS "studentCount",
+          COUNT(ar.student_id) FILTER (WHERE ar.status='present')::int AS present,
+          COUNT(ar.student_id) FILTER (WHERE ar.status='late')::int AS late,
+          COUNT(ar.student_id) FILTER (WHERE ar.status='absent')::int AS absent,
+          COUNT(ar.student_id) FILTER (WHERE ar.status='excused')::int AS excused,
+          COUNT(ar.student_id) FILTER (WHERE ar.status='unresolved')::int AS unresolved
+        FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id JOIN rooms r ON r.id=cs.actual_room_id
+        LEFT JOIN attendance_records ar ON ar.session_id=cs.id
+        WHERE t.user_id=$1 AND cs.organization_id=$2
+        GROUP BY cs.id,r.code,r.name ORDER BY cs.offering_id,cs.class_number`, [request.actor.user.id,membership.organizationId]);
+      return response.json({ timetable: result.rows, rooms: rooms.rows, sessions: sessions.rows, maximumClasses: 16 });
     } catch { return error(response, 503, 'Teacher schedule could not be loaded.'); }
   });
 
@@ -733,14 +746,14 @@ export function createManagementRouter() {
     if (!membership || !membership.attendanceEnabled) return error(response, 403, 'Attendance access is not active.');
     const client = await db.connect();
     try { await client.query('BEGIN');
-      const row = await client.query(`SELECT co.policy_id,te.id,te.department_id,te.room_id,te.day_of_week,te.start_time,te.end_time,t.id teacher_id,
+      const row = await client.query(`SELECT co.id offering_id,co.policy_id,te.id,te.department_id,te.room_id,te.day_of_week,te.start_time,te.end_time,t.id teacher_id,
           COALESCE(os.timezone,'Asia/Karachi') timezone
         FROM timetable_entries te JOIN course_offerings co ON co.id=te.offering_id JOIN teachers t ON t.id=co.teacher_id
         LEFT JOIN organization_settings os ON os.organization_id=te.organization_id
         WHERE te.id=$1 AND te.organization_id=$2 AND t.user_id=$3 AND te.archived_at IS NULL AND co.archived_at IS NULL
           AND $4::date >= te.effective_from AND (te.effective_until IS NULL OR $4::date <= te.effective_until)
-          AND EXTRACT(ISODOW FROM $4::date)=te.day_of_week FOR UPDATE OF te,co`, [request.body.timetableEntryId,membership.organizationId,request.actor.user.id,request.body.scheduledDate]);
-      if (row.rowCount!==1) { await client.query('ROLLBACK'); return error(response,404,'Assigned timetable entry not found.'); }
+        FOR UPDATE OF te,co`, [request.body.timetableEntryId,membership.organizationId,request.actor.user.id,request.body.scheduledDate]);
+      if (row.rowCount!==1) { await client.query('ROLLBACK'); return error(response,404,'Choose a date within this course timetable period.'); }
       const item=row.rows[0]; const roomId=request.body.actualRoomId||item.room_id;
       const room=await client.query(`SELECT r.id,c.id camera_id,c.source_type camera_source_type,c.name camera_name FROM rooms r LEFT JOIN cameras c ON c.room_id=r.id AND c.purpose='attendance' AND c.enabled AND c.archived_at IS NULL WHERE r.id=$1 AND r.organization_id=$2 AND r.archived_at IS NULL`,[roomId,membership.organizationId]);
       if(room.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Selected room is unavailable.');}
@@ -760,6 +773,10 @@ export function createManagementRouter() {
         || actualStart.getTime()!==times.rows[0].scheduled_start.getTime()
         || actualEnd.getTime()!==times.rows[0].scheduled_end.getTime();
       if(changed&&!request.body.overrideReason?.trim()){await client.query('ROLLBACK');return error(response,400,'A reason is required for room or time changes.');}
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(item.offering_id)]);
+      const sequence=await client.query(`SELECT COALESCE(MAX(class_number),0)::int+1 AS "classNumber" FROM class_sessions WHERE offering_id=$1`,[item.offering_id]);
+      const classNumber=sequence.rows[0].classNumber;
+      if(classNumber>16){await client.query('ROLLBACK');return error(response,409,'All 16 classes for this semester have already been scheduled. Open attendance history to review them.');}
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(roomId)]);
       const occupied=await client.query(`SELECT cs.id,cs.actual_end,r.code room_code
           FROM class_sessions cs JOIN rooms r ON r.id=cs.actual_room_id
@@ -768,14 +785,14 @@ export function createManagementRouter() {
       if(occupied.rowCount){await client.query('ROLLBACK');return error(response,409,`The ${occupied.rows[0].room_code} camera is already assigned to an active class until ${occupied.rows[0].actual_end.toISOString()}.`);}
       const sessionId=randomUUID();
       const assignedCameraId=captureMode==='room_camera'?room.rows[0].camera_id:null;
-      await client.query(`INSERT INTO class_sessions (id,organization_id,department_id,timetable_entry_id,teacher_id,scheduled_room_id,actual_room_id,camera_id,scheduled_start,scheduled_end,actual_start,actual_end,state,override_reason,started_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',$13,$14)`,[sessionId,membership.organizationId,item.department_id,item.id,item.teacher_id,item.room_id,roomId,assignedCameraId,times.rows[0].scheduled_start,times.rows[0].scheduled_end,actualStart,actualEnd,request.body.overrideReason?.trim()||null,request.actor.user.id]);
+      await client.query(`INSERT INTO class_sessions (id,organization_id,department_id,timetable_entry_id,offering_id,class_number,teacher_id,scheduled_room_id,actual_room_id,camera_id,scheduled_start,scheduled_end,actual_start,actual_end,state,override_reason,started_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'active',$15,$16)`,[sessionId,membership.organizationId,item.department_id,item.id,item.offering_id,classNumber,item.teacher_id,item.room_id,roomId,assignedCameraId,times.rows[0].scheduled_start,times.rows[0].scheduled_end,actualStart,actualEnd,request.body.overrideReason?.trim()||null,request.actor.user.id]);
       await client.query('UPDATE class_sessions SET policy_id=$1 WHERE id=$2',[item.policy_id,sessionId]);
       await client.query(`INSERT INTO attendance_records (session_id,student_id,status,evidence_status) SELECT $1,ce.student_id,'unresolved','not_seen' FROM course_enrollments ce JOIN course_offerings co ON co.id=ce.offering_id WHERE co.id=(SELECT offering_id FROM timetable_entries WHERE id=$2) AND ce.dropped_at IS NULL`,[sessionId,item.id]);
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'START_CLASS','class_session',$4,$5::jsonb,$6)`,[membership.organizationId,item.department_id,request.actor.user.id,sessionId,JSON.stringify({roomId,actualStart,actualEnd}),request.body.overrideReason?.trim()||null]);
-      await client.query('COMMIT'); return response.status(201).json({sessionId,state:'active',roomId,captureMode,cameraId:assignedCameraId,cameraSourceType:captureMode==='room_camera'?room.rows[0].camera_source_type:'browser',cameraName:captureMode==='room_camera'?room.rows[0].camera_name:'This device camera'});
+      await client.query('COMMIT'); return response.status(201).json({sessionId,classNumber,state:'active',roomId,captureMode,cameraId:assignedCameraId,cameraSourceType:captureMode==='room_camera'?room.rows[0].camera_source_type:'browser',cameraName:captureMode==='room_camera'?room.rows[0].camera_name:'This device camera'});
     } catch(cause){
       await client.query('ROLLBACK');
-      if(cause?.code==='23505')return error(response,409,'This class has already been started. Refresh the page to see its current status.');
+      if(cause?.code==='23505')return error(response,409,'A class is already saved for this date and time. Choose another date or open the existing class in attendance history.');
       if(['22007','22008','23514'].includes(cause?.code))return error(response,400,'The class date or time is not valid. Choose an end time later than the start time.');
       return error(response,409,'We could not start this class. Refresh the page and try again. If the room is in use, choose another room or stop the active class first.');
     } finally{client.release();}
