@@ -17,7 +17,7 @@ export default function EnrollPage() {
   const [type, setType] = useState('student'); const [form, setForm] = useState(empty);
   const [file, setFile] = useState(null); const [previewUrl, setPreviewUrl] = useState(null); const [departmentId, setDepartmentId] = useState('');
   const [departments, setDepartments] = useState([]); const [semesters, setSemesters] = useState([]); const [offerings, setOfferings] = useState([]);
-  const [pendingPersonId, setPendingPersonId] = useState(null); const [loading, setLoading] = useState(false); const [banner, setBanner] = useState(null);
+  const [pendingPersonId, setPendingPersonId] = useState(null); const [loading, setLoading] = useState(false); const [authorized, setAuthorized] = useState(false); const [banner, setBanner] = useState(null);
   const change = (key) => (event) => setForm((old) => ({ ...old, [key]: event.target.value }));
   useEffect(() => { managementApi.academicCatalog().then((data) => { setDepartments(data.departments || []); setSemesters(data.semesters || []); setOfferings((data.timetable || []).filter((item, index, list) => list.findIndex((other) => other.offeringId === item.offeringId) === index)); }).catch((error) => setBanner({ type: 'error', message: error.message })); }, []);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
@@ -28,7 +28,7 @@ export default function EnrollPage() {
   const availableOfferings = offerings.filter((item) => !form.semesterId || semesters.find((semester) => semester.id === form.semesterId)?.name === item.semester);
   const studentIncomplete = !form.identifier.trim() || !form.semesterId || !form.batchNumber.trim() || !form.courseOfferingIds.length;
   const teacherIncomplete = !form.identifier.trim() || !form.specialization.trim() || !form.email.trim() || form.password.length < 12;
-  const incomplete = !file || !form.name.trim() || (type === 'student' ? studentIncomplete : teacherIncomplete) || (role === 'org_admin' && !departmentId);
+  const incomplete = !authorized || !file || !form.name.trim() || (type === 'student' ? studentIncomplete : teacherIncomplete) || (role === 'org_admin' && !departmentId);
 
   const provisionTeacher = async (personId) => managementApi.createTeacher({ personId, name: form.name.trim(), specialization: form.specialization.trim(), email: form.email.trim(), password: form.password, departmentId: selectedDepartment });
   const submit = async (event) => {
@@ -40,7 +40,7 @@ export default function EnrollPage() {
         try { await provisionTeacher(result.person_id); setPendingPersonId(null); }
         catch (error) { setPendingPersonId(result.person_id); clearFile(); setBanner({ type: 'error', message: `The photo was enrolled, but the teacher login could not be linked: ${error.message}. Use Retry teacher login; do not enroll the photo again.` }); return; }
       }
-      setBanner({ type: 'success', message: type === 'faculty' ? 'Teacher enrolled successfully and added to timetable selection.' : result.message }); clearFile(); setForm(empty);
+      setBanner({ type: 'success', message: type === 'faculty' ? 'Teacher enrolled successfully and added to timetable selection.' : result.message }); clearFile(); setForm(empty); setAuthorized(false);
     } catch (error) { setBanner({ type: 'error', message: error.message || 'Enrollment failed.' }); } finally { setLoading(false); }
   };
 
@@ -49,7 +49,16 @@ export default function EnrollPage() {
     {banner && <StatusBanner type={banner.type} message={banner.message} onDismiss={() => setBanner(null)} />}
     {pendingPersonId && <button type="button" disabled={loading} onClick={async () => { setLoading(true); try { await provisionTeacher(pendingPersonId); setPendingPersonId(null); setBanner({ type: 'success', message: 'Teacher login linked. The teacher is now available in timetable setup.' }); setForm(empty); } catch (error) { setBanner({ type: 'error', message: error.message }); } finally { setLoading(false); } }} className="btn-secondary min-h-[44px] rounded-md px-md">Retry teacher login</button>}
     <div className="grid gap-lg md:grid-cols-2"><div className="flat-card h-fit bg-surface-base p-sm"><UploadZone file={file} previewUrl={previewUrl} onFileSelect={selectFile} onClear={clearFile} onError={(message) => setBanner({ type: 'error', message })} /></div>
-      <form onSubmit={submit} className="flat-card h-fit space-y-md p-lg"><Field id="identity-name" label={type === 'student' ? 'Student name' : 'Teacher name'} value={form.name} onChange={change('name')} required />
+      <form onSubmit={submit} className="flat-card h-fit space-y-md p-lg">
+        <fieldset className="rounded-lg border border-border-subtle bg-surface-base p-md">
+          <legend className="px-xs text-label-md uppercase tracking-wider text-on-surface-muted">Biometric authorization</legend>
+          <label className="flex items-start gap-sm">
+            <input type="checkbox" checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} className="mt-1 h-4 w-4" required />
+            <span className="text-body-sm text-on-surface">I confirm that enrollment is authorized by the institution and that the person has received the applicable biometric privacy notice.</span>
+          </label>
+          <p className="mt-sm text-caption text-on-surface-muted">The uploaded image is processed transiently. A biometric template and necessary identity metadata are retained for authorized matching. If biometric enrollment is not appropriate, use the institution's approved manual identity or attendance process.</p>
+        </fieldset>
+        <Field id="identity-name" label={type === 'student' ? 'Student name' : 'Teacher name'} value={form.name} onChange={change('name')} required />
         {role === 'org_admin' && <div className="space-y-xs"><label htmlFor="identity-department" className="block text-label-md uppercase tracking-wider text-on-surface-muted">Department</label><select id="identity-department" className="input-flat w-full rounded-lg px-md py-sm" value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} required><option value="">Select department…</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select></div>}
         <Field id="identity-number" label={type === 'student' ? 'Registration number' : 'Teacher ID'} value={form.identifier} onChange={(event) => setForm((old) => ({ ...old, identifier: event.target.value.toUpperCase() }))} maxLength="80" required />
         {type === 'student' ? <><div className="space-y-xs"><label htmlFor="student-semester" className="block text-label-md uppercase tracking-wider text-on-surface-muted">Semester</label><select id="student-semester" className="input-flat w-full rounded-lg px-md py-sm" value={form.semesterId} onChange={(event) => setForm((old) => ({ ...old, semesterId: event.target.value, courseOfferingIds: [] }))} required><option value="">Select semester…</option>{availableSemesters.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><Field id="batch-number" label="Batch number" value={form.batchNumber} onChange={change('batchNumber')} required /><fieldset className="space-y-xs"><legend className="text-label-md uppercase tracking-wider text-on-surface-muted">Class courses</legend><div className="max-h-40 overflow-y-auto rounded-lg border border-border-subtle p-sm">{availableOfferings.map((item) => <label key={item.offeringId} className="flex min-h-[40px] items-center gap-sm"><input type="checkbox" checked={form.courseOfferingIds.includes(item.offeringId)} onChange={(event) => setForm((old) => ({ ...old, courseOfferingIds: event.target.checked ? [...old.courseOfferingIds, item.offeringId] : old.courseOfferingIds.filter((id) => id !== item.offeringId) }))} /><span className="text-body-sm">{item.courseCode} — {item.courseTitle} · Teacher: {item.teacher}</span></label>)}</div></fieldset></> : <><Field id="teacher-specialization" label="Subject specialization" value={form.specialization} onChange={change('specialization')} placeholder="e.g. Software engineering" required /><Field id="teacher-email" label="Teacher login email" type="email" autoComplete="off" value={form.email} onChange={change('email')} required /><Field id="teacher-password" label="Initial password" type="password" autoComplete="new-password" minLength="12" value={form.password} onChange={change('password')} required /><p className="text-caption text-on-surface-muted">At least 12 characters. Share it securely with the teacher.</p></>}
