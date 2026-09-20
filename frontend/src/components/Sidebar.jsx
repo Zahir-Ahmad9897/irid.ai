@@ -4,7 +4,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ScanFace, UserPlus, ScrollText, Users, Layers,
   Video, LogOut, Menu, X, ShieldCheck, CalendarDays, BookOpenCheck,
-  Megaphone, Building2,
+  Megaphone, Building2, ClipboardCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -12,6 +12,7 @@ const NAV_GROUPS = [
   {
     label: 'Home',
     items: [
+      { to: '/tasks', label: 'My tasks', Icon: ClipboardCheck, roles: ['org_admin', 'department_admin', 'teacher', 'log_viewer'] },
       { to: '/dashboard', label: 'Overview', Icon: LayoutDashboard, roles: ['org_admin', 'department_admin'], anyModule: true },
       { to: '/teaching', label: 'My teaching schedule', Icon: CalendarDays, roles: ['teacher'], module: 'attendance_beta' },
       { to: '/announcements', label: 'Announcements', Icon: Megaphone, roles: ['org_admin', 'department_admin', 'teacher'] },
