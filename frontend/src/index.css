@@ -247,3 +247,44 @@ textarea:focus-visible,
   .bbox-bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
   .bbox-br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
 }
+
+
+/* Locale-aware layout and compact mobile operator surfaces */
+[dir='rtl'] body {
+  text-align: right;
+}
+
+[dir='rtl'] table {
+  text-align: right;
+}
+
+[dir='rtl'] .skip-link {
+  left: auto;
+  right: 1rem;
+}
+
+@media (max-width: 639px) {
+  .flat-card {
+    border-radius: 0.375rem;
+  }
+
+  table th,
+  table td {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (forced-colors: active) {
+  .flat-card,
+  .input-flat,
+  button {
+    border: 1px solid ButtonText;
+  }
+}
