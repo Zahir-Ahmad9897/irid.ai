@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -31,4 +32,10 @@ test('organization suspension requires a reason and exact-name confirmation', ()
     ),
     { reason: 'Security review requested.', confirmation: 'UET' },
   );
+});
+
+test('session and JWT tenant selection require an active organization', async () => {
+  const source = await readFile(new URL('../src/auth.js', import.meta.url), 'utf8');
+  const lifecycleGuards = source.match(/o\.lifecycle_status='active'/g) || [];
+  assert.ok(lifecycleGuards.length >= 2);
 });

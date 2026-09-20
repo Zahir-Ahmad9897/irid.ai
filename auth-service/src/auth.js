@@ -52,6 +52,7 @@ export const auth = betterAuth({
                WHERE u.id = $1 AND u.role = 'super_admin'
              ) OR EXISTS (
                SELECT 1 FROM member m
+               JOIN organization o ON o.id=m."organizationId" AND o.lifecycle_status='active'
                WHERE m."userId" = $1
                  AND m.role IN ('owner', 'org_admin', 'department_admin', 'teacher', 'log_viewer')
              ) AS allowed`,
@@ -98,6 +99,7 @@ export const auth = betterAuth({
                     COALESCE(array_agg(DISTINCT oe.module_key)
                       FILTER (WHERE oe.status = 'active' AND oe.starts_at<=NOW() AND (oe.ends_at IS NULL OR oe.ends_at > NOW())), '{}') AS modules
              FROM member m
+             JOIN organization o ON o.id=m."organizationId" AND o.lifecycle_status='active'
              LEFT JOIN department_admin_assignments daa ON daa.member_id = m.id
              LEFT JOIN organization_entitlements oe ON oe.organization_id = m."organizationId"
              WHERE m."userId" = $1
