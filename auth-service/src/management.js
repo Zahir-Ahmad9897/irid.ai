@@ -1,6 +1,7 @@
 import { MODULES, selectMembership, validateSubscriptionConfig } from './modules.js';
 import { createAcademicRouter } from './academic-router.js';
 import { createObeGovernanceRouter } from './obe-governance-router.js';
+import { createIncidentRouter } from './incident-router.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -94,6 +95,7 @@ export function createManagementRouter() {
     if(field && !membership?.[field]) return error(response,403,'This module is not active.');
     next();
   });
+  router.use(createIncidentRouter());
   router.use(createAcademicRouter());
   router.use(createObeGovernanceRouter());
 
