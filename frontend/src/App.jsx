@@ -9,6 +9,7 @@ import AppHeader from './components/AppHeader.jsx';
 import AppFooter from './components/AppFooter.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import MyTasksPage from './pages/MyTasksPage.jsx';
 import LogsPage from './pages/LogsPage.jsx';
 import EnrollPage from './pages/EnrollPage.jsx';
 import BulkEnrollPage from './pages/BulkEnrollPage.jsx';
@@ -23,7 +24,7 @@ import AttendancePage from './pages/AttendancePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 
 const PAGE_TITLES = {
-  '/login': 'Sign in', '/dashboard': 'Overview', '/logs': 'Activity log',
+  '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log',
   '/live': 'Live recognition', '/recognize': 'Image verification',
   '/enroll': 'Enroll identity', '/bulk-enroll': 'Bulk enrollment',
   '/entities': 'Students & faculty',
@@ -61,6 +62,7 @@ function AppShell() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<RoleHome />} />
+          <Route path="/tasks" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher', 'log_viewer']}><MyTasksPage /></ProtectedRoute>} />
           <Route
             path="/dashboard"
             element={
