@@ -60,7 +60,7 @@ export default function DataGrid({
   useEffect(() => { if (page > totalPages) setPage(totalPages); }, [page, totalPages]);
 
   return (
-    <div className="flat-card overflow-hidden">
+    <div className="flat-card overflow-hidden" aria-busy={loading}>
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-sm p-md border-b border-border-subtle">
         {onSearchChange && (
@@ -111,10 +111,10 @@ export default function DataGrid({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="max-h-[70vh] overflow-auto overscroll-contain">
         <table className="w-full text-left">
           <caption className="sr-only">Data results</caption>
-          <thead>
+          <thead className="sticky top-0 z-10 bg-surface-elevated shadow-[0_1px_0_var(--border-subtle)]">
             <tr className="border-b border-border-subtle">
               {columns.map((c) => (
                 <th key={c.key} className="px-md py-sm text-label-sm text-on-surface-variant whitespace-nowrap">
@@ -151,7 +151,7 @@ export default function DataGrid({
 
       {/* Pagination — large tap targets per Fitts's Law */}
       {!loading && rows.length > 0 && (
-        <div className="flex items-center justify-between px-md py-sm border-t border-border-subtle">
+        <div className="flex flex-col gap-sm border-t border-border-subtle px-md py-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-caption text-on-surface-muted">
             Page {activePage} of {totalPages} &middot; {totalResults} total results
           </p>
