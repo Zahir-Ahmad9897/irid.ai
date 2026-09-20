@@ -11,6 +11,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import MyTasksPage from './pages/MyTasksPage.jsx';
 import LogsPage from './pages/LogsPage.jsx';
+import IncidentsPage from './pages/IncidentsPage.jsx';
 import EnrollPage from './pages/EnrollPage.jsx';
 import BulkEnrollPage from './pages/BulkEnrollPage.jsx';
 import RecognizePage from './pages/RecognizePage.jsx';
@@ -24,7 +25,7 @@ import AttendancePage from './pages/AttendancePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 
 const PAGE_TITLES = {
-  '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log',
+  '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
   '/live': 'Live recognition', '/recognize': 'Image verification',
   '/enroll': 'Enroll identity', '/bulk-enroll': 'Bulk enrollment',
   '/entities': 'Students & faculty',
@@ -71,6 +72,7 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
+          <Route path="/incidents" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security"><IncidentsPage /></ProtectedRoute>} />
           <Route
             path="/logs"
             element={
