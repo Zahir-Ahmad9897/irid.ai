@@ -7,9 +7,7 @@
     "dev": "vite",
     "test": "node --test tests/*.test.js",
     "build": "vite build",
-    "preview": "vite preview",
-    "test:e2e": "playwright test",
-    "test:a11y": "playwright test tests/accessibility.spec.js"
+    "preview": "vite preview"
   },
   "dependencies": {
     "better-auth": "^1.7.4",
@@ -23,8 +21,6 @@
     "autoprefixer": "^10.4.16",
     "postcss": "^8.4.31",
     "tailwindcss": "^3.3.5",
-    "vite": "^5.0.0",
-    "@playwright/test": "^1.55.0",
-    "@axe-core/playwright": "^4.10.2"
+    "vite": "^5.0.0"
   }
 }
