@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, XCircle, ScrollText } from 'lucide-react';
 import DataGrid from '../components/DataGrid.jsx';
 import { fetchLogs } from '../api.js';
-import { useToast } from '../components/ui.jsx';
 import LivenessStatus from '../components/LivenessStatus.jsx';
 
 const STATUS_OPTIONS = [
@@ -12,41 +11,39 @@ const STATUS_OPTIONS = [
 ];
 
 export default function LogsPage() {
-  const toast = useToast();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const timer = setTimeout(async () => {
       setLoading(true);
       setLoadError('');
       try {
-        const data = await fetchLogs();
-        if (!cancelled) setLogs(Array.isArray(data) ? data : data?.logs || []);
+        const data = await fetchLogs({ page, page_size: 25, status, search: search.trim(), paginated: true });
+        if (!cancelled) {
+          setLogs(data.items || []);
+          setPagination({ total: data.total || 0, totalPages: data.totalPages || 1 });
+        }
       } catch (err) {
         if (!cancelled) setLoadError(err.message || 'Entry logs could not be loaded.');
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    }, 250);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey]);
+  }, [page, reloadKey, search, status]);
 
-  const filtered = useMemo(() => {
-    return logs.filter((log) => {
-      if (status !== 'all' && log.status !== status) return false;
-      if (search && !(log.name || 'unknown').toLowerCase().includes(search.toLowerCase())) return false;
-      return true;
-    });
-  }, [logs, status, search]);
 
   const columns = [
     {
@@ -108,19 +105,20 @@ export default function LogsPage() {
         <div>
           <h1 className="text-headline-lg text-on-surface">Entry logs</h1>
           <p className="text-body-sm text-on-surface-variant">Known and unknown detections from cameras in your authorized scope.</p>
-          <p className="text-caption text-on-surface-muted">Showing up to 500 recent records. Search, filters, and CSV export apply only to the loaded records.</p>
+          <p className="text-caption text-on-surface-muted">Showing {logs.length} of {pagination.total} matching records. CSV export applies to the current page.</p>
         </div>
       </div>
 
       {loadError ? <div role="alert" className="flat-card p-lg text-body-sm"><p className="font-medium text-status-error">Entry logs unavailable.</p><p className="mt-xs text-on-surface-variant">{loadError}</p><button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-sm min-h-[40px] text-primary underline">Try again</button></div> : <DataGrid
-        rows={filtered}
+        rows={logs}
         columns={columns}
         loading={loading}
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => { setSearch(value); setPage(1); }}
         searchPlaceholder="Search by identity…"
-        filters={{ key: 'status', label: 'Filter by status', options: STATUS_OPTIONS, value: status, onChange: setStatus }}
-        exportFilename="iridai-logs.csv"
+        filters={{ key: 'status', label: 'Filter by status', options: STATUS_OPTIONS, value: status, onChange: (value) => { setStatus(value); setPage(1); } }}
+        exportFilename={`iridai-logs-page-${page}.csv`}
+        serverPagination={{ page, total: pagination.total, totalPages: pagination.totalPages, onPageChange: setPage }}
       />}
     </div>
   );
