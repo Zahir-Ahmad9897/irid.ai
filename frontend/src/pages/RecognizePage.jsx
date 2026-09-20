@@ -64,9 +64,9 @@ export default function RecognizePage() {
       <div className="border-b border-border-subtle pb-md">
         <h1 className="text-display-lg text-on-surface tracking-tight">Image verification</h1>
         <p className="mt-xs text-body-md text-on-surface-variant">
-          Upload an image to detect faces and match them against enrolled identities.
+          Upload an authorized image to generate match candidates for human review.
         </p>
-        <p className="text-caption text-on-surface-muted mt-xs">The image is prepared in your browser, processed transiently, and not stored.</p>
+        <p className="text-caption text-on-surface-muted mt-xs">The image is prepared in your browser, processed transiently, and not stored. A match is decision support—not proof of identity.</p>
       </div>
 
       <div className="grid gap-lg lg:grid-cols-3">
@@ -89,6 +89,7 @@ export default function RecognizePage() {
           </div>
 
           <form onSubmit={handleSubmit} className="flat-card p-lg space-y-lg">
+            <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-md text-body-sm"><p className="font-semibold text-on-surface">Human review required</p><p className="mt-xs text-on-surface-variant">Confirm the person and operational context through an approved secondary method before taking a consequential action. Use the manual verification process when biometric verification is unavailable or inappropriate.</p></div>
             <p className="text-body-sm text-on-surface-muted">The match threshold is controlled by the server's calibrated security policy and cannot be lowered here.</p>
 
             <button
@@ -121,21 +122,21 @@ export default function RecognizePage() {
                   >
                     <div className="min-w-0">
                       <p className="text-body-sm font-medium text-on-surface truncate">
-                        {face.matched ? face.name || 'Match' : 'No identity match'}
+                        {face.matched ? face.name || 'Potential match' : 'No identity match'}
                       </p>
                       {typeof face.similarity === 'number' && (
                         <p className="text-caption text-on-surface-muted font-mono">
-                          {(face.similarity * 100).toFixed(1)}% similarity
+                          {(face.similarity * 100).toFixed(1)}% similarity · not probability
                         </p>
                       )}
                     </div>
                     {face.matched ? (
                       <span className="shrink-0 inline-flex items-center gap-xs text-status-success">
-                        <CheckCircle2 className="w-5 h-5" />
+                        <CheckCircle2 className="w-5 h-5" aria-label="Potential match requiring review" />
                       </span>
                     ) : (
                       <span className="shrink-0 inline-flex items-center gap-xs text-status-error">
-                        <XCircle className="w-5 h-5" />
+                        <XCircle className="w-5 h-5" aria-label="No match" />
                       </span>
                     )}
                   </li>
