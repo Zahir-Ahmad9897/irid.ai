@@ -10,6 +10,7 @@ import { encryptCameraSecret } from './camera-secrets.js';
 import { cameraAdapterState, cameraProcessingProfile, validateCameraInput } from './camera-policy.js';
 import { announcementAudienceFor, validateAnnouncementInput } from './announcement-policy.js';
 import { administratorCanCorrect, teacherCanEdit } from './gradebook-policy.js';
+import { permanentOrganizationDeletionDenied } from './organization-lifecycle.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^[A-Z][A-Z0-9_-]{1,15}$/;
@@ -258,40 +259,10 @@ export function createManagementRouter() {
     }
   });
 
-  router.delete('/organizations/:organizationId', async (request, response) => {
+  router.delete('/organizations/:organizationId', (request, response) => {
     if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
-      const organization = await client.query(
-        `SELECT id, name FROM organization WHERE id = $1 FOR UPDATE`,
-        [request.params.organizationId],
-      );
-      if (organization.rowCount !== 1) {
-        await client.query('ROLLBACK');
-        return error(response, 404, 'Organization not found.');
-      }
-      const tenantUsers = await client.query(
-        `SELECT DISTINCT "userId" FROM member WHERE "organizationId" = $1`,
-        [request.params.organizationId],
-      );
-      await client.query(`DELETE FROM organization WHERE id = $1`, [request.params.organizationId]);
-      for (const tenantUser of tenantUsers.rows) {
-        await client.query(
-          `DELETE FROM "user" u
-            WHERE u.id = $1 AND u.role = 'user'
-              AND NOT EXISTS (SELECT 1 FROM member m WHERE m."userId" = u.id)`,
-          [tenantUser.userId],
-        );
-      }
-      await client.query('COMMIT');
-      return response.json({ deleted: true, organization: { id: organization.rows[0].id, name: organization.rows[0].name } });
-    } catch {
-      await client.query('ROLLBACK');
-      return error(response, 409, 'The organization could not be deleted safely.');
-    } finally {
-      client.release();
-    }
+    const denial = permanentOrganizationDeletionDenied();
+    return error(response, denial.status, denial.message);
   });
 
   router.post('/organizations', async (request, response) => {
