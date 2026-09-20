@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, CirclePause, Search } from 'lucide-react';
+import { Building2, PauseCircle, Search } from 'lucide-react';
 import { Modal } from './ui.jsx';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
@@ -90,7 +90,7 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
             ? <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-warning-bg text-status-warning border border-status-warning-border">Suspended</span>
             : <button type="button" onClick={() => openSuspension(organization)}
                 className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-status-warning hover:bg-status-warning-bg" aria-label={`Suspend ${organization.name}`}>
-                <CirclePause className="w-4 h-4" aria-hidden="true" />Suspend</button>}</td></tr>)}</tbody></table></div>}
+                <PauseCircle className="w-4 h-4" aria-hidden="true" />Suspend</button>}</td></tr>)}</tbody></table></div>}
     <Modal
       open={!!selected}
       onClose={() => !suspending && setSelected(null)}
