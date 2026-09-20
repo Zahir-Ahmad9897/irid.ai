@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, Search, Trash2 } from 'lucide-react';
-import { ConfirmModal } from './ui.jsx';
+import { Building2, CirclePause, Search } from 'lucide-react';
+import { Modal } from './ui.jsx';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
 
@@ -8,7 +8,8 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState({ loading: true, error: '', organizations: [] });
   const [selected, setSelected] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [suspending, setSuspending] = useState(false);
+  const [suspensionInput, setSuspensionInput] = useState({ reason: '', confirmation: '' });
   const [updatingModule, setUpdatingModule] = useState('');
 
   const load = useCallback(async (search = '') => {
@@ -26,18 +27,23 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
     return () => window.clearTimeout(timer);
   }, [query, refreshKey, load]);
 
-  const remove = async () => {
+  const openSuspension = (organization) => {
+    setSelected(organization);
+    setSuspensionInput({ reason: '', confirmation: '' });
+  };
+
+  const suspend = async () => {
     if (!selected) return;
-    setDeleting(true);
+    setSuspending(true);
     try {
-      await managementApi.deleteOrganization(selected.id);
+      await managementApi.suspendOrganization(selected.id, suspensionInput);
       setSelected(null);
+      setSuspensionInput({ reason: '', confirmation: '' });
       await load(query.trim());
     } catch (error) {
-      setSelected(null);
       setState((current) => ({ ...current, error: error.message }));
     } finally {
-      setDeleting(false);
+      setSuspending(false);
     }
   };
 
@@ -80,11 +86,35 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
                 className={`min-h-[36px] px-sm rounded-md text-caption font-semibold border ${status === 'active' ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-surface-base text-on-surface-muted border-border-subtle'} disabled:opacity-50`}>
                 {busy ? 'Updating…' : `${label}: ${status === 'active' ? 'Active' : 'Off'}`}</button>;
             })}</div></td>
-          <td className="px-lg py-md text-right"><button type="button" onClick={() => setSelected(organization)}
-            className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-status-error hover:bg-status-error-bg" aria-label={`Delete ${organization.name}`}>
-            <Trash2 className="w-4 h-4" aria-hidden="true" />Delete</button></td></tr>)}</tbody></table></div>}
-    <ConfirmModal open={!!selected} onClose={() => !deleting && setSelected(null)} onConfirm={remove} busy={deleting}
-      title="Delete organization?" confirmLabel="Delete organization"
-      message={selected ? `${selected.name}, its administrator access, departments, and tenant records will be permanently deleted. This cannot be undone.` : ''} />
+          <td className="px-lg py-md text-right">{organization.lifecycleStatus === 'suspended'
+            ? <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-warning-bg text-status-warning border border-status-warning-border">Suspended</span>
+            : <button type="button" onClick={() => openSuspension(organization)}
+                className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-status-warning hover:bg-status-warning-bg" aria-label={`Suspend ${organization.name}`}>
+                <CirclePause className="w-4 h-4" aria-hidden="true" />Suspend</button>}</td></tr>)}</tbody></table></div>}
+    <Modal
+      open={!!selected}
+      onClose={() => !suspending && setSelected(null)}
+      title="Suspend organization?"
+      footer={<>
+        <button type="button" onClick={() => setSelected(null)} disabled={suspending}
+          className="min-w-[110px] min-h-[44px] px-6 py-sm rounded-lg text-body-sm font-medium border border-border-subtle">Cancel</button>
+        <button type="button" onClick={suspend} disabled={suspending || suspensionInput.reason.trim().length < 10 || suspensionInput.confirmation.trim() !== selected?.name}
+          className="min-w-[150px] min-h-[44px] px-6 py-sm rounded-lg text-body-sm font-semibold bg-status-warning text-white disabled:opacity-50">
+          {suspending ? 'Suspending…' : 'Suspend organization'}
+        </button>
+      </>}
+    >
+      <div className="space-y-md">
+        <p className="text-body-sm text-on-surface-variant">Access and active modules will be stopped immediately. Records and audit evidence will be preserved for recovery.</p>
+        <div><label htmlFor="suspension-reason" className="block text-label-md text-on-surface mb-xs">Reason</label>
+          <textarea id="suspension-reason" rows="3" maxLength="500" value={suspensionInput.reason}
+            onChange={(event) => setSuspensionInput((current) => ({ ...current, reason: event.target.value }))}
+            className="w-full p-sm rounded-md input-flat" placeholder="Explain why access must be suspended" /></div>
+        <div><label htmlFor="suspension-confirmation" className="block text-label-md text-on-surface mb-xs">Type <strong>{selected?.name}</strong> to confirm</label>
+          <input id="suspension-confirmation" value={suspensionInput.confirmation}
+            onChange={(event) => setSuspensionInput((current) => ({ ...current, confirmation: event.target.value }))}
+            className="w-full min-h-[44px] px-md rounded-md input-flat" autoComplete="off" /></div>
+      </div>
+    </Modal>
   </section>;
 }

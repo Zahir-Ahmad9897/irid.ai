@@ -28,7 +28,7 @@ export const managementApi = {
   listDepartmentEnrollments: (query = '', type = 'student') => request(`/department-enrollments?query=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}`),
   listOrganizations: (query = '') => request(`/organizations?query=${encodeURIComponent(query)}`),
   createOrganization: (input) => request('/organizations', { method: 'POST', body: JSON.stringify(input) }),
-  deleteOrganization: (organizationId) => request(`/organizations/${encodeURIComponent(organizationId)}`, { method: 'DELETE' }),
+  suspendOrganization: (organizationId, input) => request(`/organizations/${encodeURIComponent(organizationId)}/suspension`, { method: 'POST', body: JSON.stringify(input) }),
   setEntitlement: (organizationId, moduleKey, status) => request(`/organizations/${encodeURIComponent(organizationId)}/entitlements/${encodeURIComponent(moduleKey)}`, {
     method: 'PUT', body: JSON.stringify({ status }),
   }),
