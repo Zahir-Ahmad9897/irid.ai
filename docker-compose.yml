@@ -2,6 +2,8 @@ services:
   qdrant:
     image: qdrant/qdrant:v1.15.5
     restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
     volumes:
       - qdrant_data:/qdrant/storage
     healthcheck:
@@ -89,6 +91,7 @@ services:
       - ./backend/.env
     environment:
       - PYTHONUNBUFFERED=1
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       - DATABASE_URL=postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai
       - AUTH_JWKS_URL=http://auth-service:3005/api/auth/jwks
       - AUTH_ISSUER=http://localhost:3000

@@ -33,6 +33,7 @@ from api.schemas import (
     RecognitionResponse,
 )
 from src.config import DEFAULT_SIMILARITY_THRESHOLD
+from src.runtime_config import assert_production_security_config
 from src.recognizer import FaceRecognizer
 from api.security import require_admin, require_module, require_role, require_user
 from src.db import close_db, compensate_failed_vector_enrollment, init_db, insert_log, insert_audit, insert_biometric_identity, get_db
@@ -40,6 +41,8 @@ from src.config import ARCFACE_MODEL_VERSION
 from src.camera_pipeline import allows_browser_capture, requires_liveness
 from src.vector_store import VectorIdentity, VectorStoreError, VectorValidationError
 from src.capacity import CapacityBusy, InferenceCapacity, validate_stream_affinity
+
+assert_production_security_config(os.environ)
 
 logger = logging.getLogger(__name__)
 
