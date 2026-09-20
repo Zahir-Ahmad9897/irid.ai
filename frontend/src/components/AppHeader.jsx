@@ -6,6 +6,7 @@ import { managementApi } from '../management-api.js';
 
 const TITLES = {
   '/dashboard': 'Overview',
+  '/tasks': 'My tasks',
   '/live': 'Camera check-in',
   '/recognize': 'Image verification',
   '/enroll': 'Face enrollment',
@@ -24,6 +25,7 @@ const TITLES = {
 
 const AREAS = {
   '/dashboard': 'Home',
+  '/tasks': 'Home',
   '/announcements': 'Home',
   '/live': 'Security operations',
   '/recognize': 'Security operations',
