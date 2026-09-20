@@ -1,6 +1,6 @@
 """FastAPI composition root and HTTP route adapter."""
 
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -46,7 +46,7 @@ def create_app(settings: Settings) -> FastAPI:
             "modelProvider": settings.llm_provider,
             "model": settings.llm_model,
             "workflowType": body.workflowType,
-            "generatedAt": datetime.now(UTC).isoformat(),
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
             "inputHash": snapshot_hash(request),
             "preflight": state["preflight"],
             "verification": state["verification"],

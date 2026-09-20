@@ -24,6 +24,7 @@ import GradebookPage from './pages/GradebookPage.jsx';
 import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
+import { roleHomePath } from './role-access-policy.js';
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
@@ -47,7 +48,7 @@ function RoleHome() {
   const { isPending, isAuthenticated, role, entitlements } = useAuth();
   if (isPending) return <p role="status" className="p-lg text-body-sm text-on-surface-muted">Checking your access…</p>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={role === 'super_admin' ? '/administration' : role === 'teacher' ? (entitlements.attendance_beta ? '/teaching' : entitlements.obe ? '/obe' : entitlements.assessments ? '/gradebook' : '/announcements') : role === 'log_viewer' ? '/logs' : '/dashboard'} replace />;
+  return <Navigate to={roleHomePath(role, entitlements)} replace />;
 }
 
 function AppShell() {

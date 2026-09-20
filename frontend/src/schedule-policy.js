@@ -21,3 +21,20 @@ export function classStartValidation({ actualStart, actualEnd, changed, override
   if (changed && !overrideReason?.trim()) return 'Please write a short reason for changing the room or time.';
   return '';
 }
+
+export function currentClassWindow(durationMinutes, now = new Date()) {
+  const fromOrganizationClock = !(now instanceof Date);
+  const current = fromOrganizationClock
+    ? new Date(`${String(now).slice(0, 16)}:00Z`)
+    : now;
+  const localValue = (date) => {
+    if (fromOrganizationClock) return date.toISOString().slice(0, 16);
+    const offset = date.getTimezoneOffset() * 60_000;
+    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  };
+  const minutes = Number.isFinite(durationMinutes) && durationMinutes > 0 ? durationMinutes : 60;
+  return {
+    start: localValue(current),
+    end: localValue(new Date(current.getTime() + minutes * 60_000)),
+  };
+}

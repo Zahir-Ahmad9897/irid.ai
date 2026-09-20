@@ -21,12 +21,18 @@ desktop.ini
 # Environment & Secrets
 # ==============================================================================
 .env
+.env.*
 .env.local
 .env.*.local
+!.env.example
+!**/.env.example
 backend/.env
 frontend/.env
 secrets.json
 *.pem
+*.key
+*.p12
+*.pfx
 
 # ==============================================================================
 # Backend (Python / FastAPI)
@@ -58,6 +64,7 @@ wheels/
 # Virtual Environments
 venv/
 .venv/
+.venv-*/
 ENV/
 env.bak/
 venv.bak/
@@ -103,6 +110,8 @@ frontend/vite.config.*.timestamp-*.mjs
 huggingface_cache/
 .model-cache/
 .uv-cache/
+qdrant_storage/
+qdrant-storage/
 
 # ==============================================================================
 # Frontend (Node / React)

@@ -11,7 +11,7 @@ import StatusBanner from "../components/StatusBanner.jsx";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
 import ClassAttendanceHistory from "../components/ClassAttendanceHistory.jsx";
 import { managementApi } from "../management-api.js";
-import { classStartValidation, nextClassDate } from "../schedule-policy.js";
+import { classStartValidation, currentClassWindow, nextClassDate } from "../schedule-policy.js";
 
 const days = [
   "",
@@ -39,12 +39,19 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
   );
   const scheduledStart = `${scheduledDate}T${entry.startTime.slice(0, 5)}`;
   const scheduledEnd = `${scheduledDate}T${entry.endTime.slice(0, 5)}`;
-  const [customize, setCustomize] = useState(false);
+  const [startHours, startMinutes] = entry.startTime.split(":").map(Number);
+  const [endHours, endMinutes] = entry.endTime.split(":").map(Number);
+  const timetableDuration = Math.max(1, (endHours * 60 + endMinutes) - (startHours * 60 + startMinutes));
+  const currentWindow = useMemo(
+    () => currentClassWindow(timetableDuration, entry.organizationNow),
+    [entry.organizationNow, timetableDuration],
+  );
+  const [customize, setCustomize] = useState(true);
   const [roomConfirmed, setRoomConfirmed] = useState(false);
   const [values, setValues] = useState({
     actualRoomId: entry.roomId,
-    actualStart: scheduledStart,
-    actualEnd: scheduledEnd,
+    actualStart: currentWindow.start,
+    actualEnd: currentWindow.end,
     overrideReason: "",
   });
   const changed =
@@ -62,7 +69,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
   const submit = (captureMode) =>
     onStart({
       timetableEntryId: entry.id,
-      scheduledDate,
+      scheduledDate: (customize ? values.actualStart : scheduledStart).slice(0, 10),
       actualRoomId: customize ? values.actualRoomId : entry.roomId,
       actualStart: customize ? values.actualStart : "",
       actualEnd: customize ? values.actualEnd : "",
@@ -78,21 +85,23 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
       <div>
         <p className="text-label-md text-primary">{entry.courseCode}</p>
         <h2 id="start-class-title" className="text-headline-md">
-          Schedule {entry.courseTitle}
+          Start {entry.courseTitle}
         </h2>
         <p className="text-body-sm text-on-surface-muted mt-xs">
-          The next timetable occurrence is selected. You may choose any valid date and time in the course period.
+          Start now using the normal class duration, or choose another valid time in the course period.
         </p>
       </div>
       <dl className="grid gap-sm rounded-lg border border-border-subtle bg-surface-base p-md sm:grid-cols-3">
         <div>
           <dt className="text-caption text-on-surface-muted">Date</dt>
-          <dd className="text-body-sm font-medium">{scheduledDate}</dd>
+          <dd className="text-body-sm font-medium">{(customize ? values.actualStart : scheduledStart).slice(0, 10)}</dd>
         </div>
         <div>
           <dt className="text-caption text-on-surface-muted">Time</dt>
           <dd className="text-body-sm font-medium">
-            {entry.startTime.slice(0, 5)}–{entry.endTime.slice(0, 5)}
+            {customize
+              ? `${values.actualStart.slice(11, 16)}–${values.actualEnd.slice(11, 16)}`
+              : `${entry.startTime.slice(0, 5)}–${entry.endTime.slice(0, 5)}`}
           </dd>
         </div>
         <div>
@@ -125,12 +134,17 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
         type="button"
         aria-expanded={customize}
         onClick={() => setCustomize((current) => {
-          if (current) setValues((old) => ({ ...old, actualRoomId: entry.roomId, actualStart: scheduledStart, actualEnd: scheduledEnd, overrideReason: "" }));
+          if (current) {
+            setValues((old) => ({ ...old, actualRoomId: entry.roomId, actualStart: scheduledStart, actualEnd: scheduledEnd, overrideReason: "" }));
+          } else {
+            const nowWindow = currentClassWindow(timetableDuration, entry.organizationNow);
+            setValues((old) => ({ ...old, actualStart: nowWindow.start, actualEnd: nowWindow.end, overrideReason: "" }));
+          }
           return !current;
         })}
         className="btn-secondary min-h-[44px] px-md rounded-md"
       >
-        {customize ? "Use timetable defaults" : "Choose another date or time"}
+        {customize ? "Use next timetable time" : "Start now or choose another time"}
       </button>
       {customize && (
         <div className="grid gap-md sm:grid-cols-2">
@@ -455,7 +469,7 @@ export default function TeacherSchedulePage() {
                   className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
                 >
                   <CalendarPlus className="w-4 h-4" aria-hidden="true" />
-                  Schedule another class
+                  Start another class
                 </button>
               </div>
             ) : (
@@ -468,7 +482,7 @@ export default function TeacherSchedulePage() {
                 className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
               >
                 <Play className="w-4 h-4" aria-hidden="true" />
-                Schedule class
+                Start class
               </button>
             )}
             </div>

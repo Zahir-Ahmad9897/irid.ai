@@ -12,6 +12,7 @@ import { cameraAdapterState, cameraProcessingProfile, validateCameraInput } from
 import { announcementAudienceFor, validateAnnouncementInput } from './announcement-policy.js';
 import { administratorCanCorrect, teacherCanEdit } from './gradebook-policy.js';
 import { permanentOrganizationDeletionDenied, validateOrganizationSuspension } from './organization-lifecycle.js';
+import { canManageAcademicScheduling } from './academic-scheduling-policy.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^[A-Z][A-Z0-9_-]{1,15}$/;
@@ -59,6 +60,16 @@ async function academicActor(request) {
   const membership = request.actor.memberships.find((item) => ['owner', 'org_admin', 'department_admin'].includes(item.role));
   if (!membership || !(membership.attendanceEnabled || membership.assessmentsEnabled || membership.obeEnabled)) return null;
   if (['owner', 'org_admin'].includes(membership.role)) return { membership, departmentIds: null };
+  const assigned = await db.query(
+    `SELECT department_id::text AS id FROM department_admin_assignments WHERE member_id=$1`,
+    [membership.memberId],
+  );
+  return { membership, departmentIds: assigned.rows.map((row) => row.id) };
+}
+
+async function academicSchedulingActor(request) {
+  const membership = request.actor.memberships.find(canManageAcademicScheduling);
+  if (!membership) return null;
   const assigned = await db.query(
     `SELECT department_id::text AS id FROM department_admin_assignments WHERE member_id=$1`,
     [membership.memberId],
@@ -438,8 +449,8 @@ export function createManagementRouter() {
   });
 
   router.get('/academic/catalog', async (request, response) => {
-    const scope = await academicActor(request);
-    if (!scope) return error(response, 403, 'Attendance administration is not available.');
+    const scope = await academicSchedulingActor(request);
+    if (!scope) return error(response, 403, 'Department academic-scheduling access required.');
     const { membership, departmentIds } = scope;
     try {
       const result = await db.query(
@@ -464,8 +475,8 @@ export function createManagementRouter() {
   });
 
   router.post('/academic/teachers', async (request, response) => {
-    const scope = await academicActor(request);
-    if (!scope) return error(response, 403, 'Attendance administration is not available.');
+    const scope = await academicSchedulingActor(request);
+    if (!scope) return error(response, 403, 'Department academic-scheduling access required.');
     const { membership, departmentIds } = scope;
     const validation = validateAccount(request.body); if (validation) return error(response, 400, validation);
     let departmentId = request.body.departmentId;
@@ -504,8 +515,8 @@ export function createManagementRouter() {
   });
 
   router.post('/academic/resources', async (request, response) => {
-    const scope = await academicActor(request);
-    if (!scope) return error(response, 403, 'Attendance administration is not available.');
+    const scope = await academicSchedulingActor(request);
+    if (!scope) return error(response, 403, 'Department academic-scheduling access required.');
     const { membership, departmentIds } = scope;
     const kind = request.body?.kind; const id = randomUUID(); const org = membership.organizationId;
     try {
@@ -538,8 +549,8 @@ export function createManagementRouter() {
   });
 
   router.delete('/academic/rooms/:roomId', async (request, response) => {
-    const scope = await academicActor(request);
-    if (!scope) return error(response, 403, 'Academic administration is not available.');
+    const scope = await academicSchedulingActor(request);
+    if (!scope) return error(response, 403, 'Department academic-scheduling access required.');
     const { membership, departmentIds } = scope;
     const reason = request.body?.reason?.trim();
     if (!reason) return error(response, 400, 'A reason is required to remove a room.');
@@ -569,8 +580,8 @@ export function createManagementRouter() {
   });
 
   router.delete('/academic/courses/:courseId', async (request, response) => {
-    const scope = await academicActor(request);
-    if (!scope) return error(response, 403, 'Academic administration access required.');
+    const scope = await academicSchedulingActor(request);
+    if (!scope) return error(response, 403, 'Department academic-scheduling access required.');
     const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim() : '';
     if (reason.length < 5 || reason.length > 500) return error(response, 400, 'Provide a removal reason between 5 and 500 characters.');
     const client = await db.connect();
@@ -596,10 +607,13 @@ export function createManagementRouter() {
           d.name AS department, r.id AS "roomId", r.code AS "roomCode", r.name AS "roomName", te.day_of_week AS "dayOfWeek",
           te.start_time::text AS "startTime", te.end_time::text AS "endTime", te.effective_from AS "effectiveFrom", te.effective_until AS "effectiveUntil",
           active.id AS "activeSessionId", active.state AS "sessionState", active.actual_end AS "activeEndsAt", active.teacher_editable_until AS "teacherEditableUntil",
-          active.camera_id AS "activeCameraId", active.room_code AS "activeRoomCode", active.room_name AS "activeRoomName"
+          active.camera_id AS "activeCameraId", active.room_code AS "activeRoomCode", active.room_name AS "activeRoomName",
+          to_char(NOW() AT TIME ZONE COALESCE(os.timezone,'Asia/Karachi'),'YYYY-MM-DD"T"HH24:MI') AS "organizationNow",
+          COALESCE(os.timezone,'Asia/Karachi') AS "organizationTimezone"
         FROM teachers t JOIN course_offerings co ON co.teacher_id=t.id AND co.archived_at IS NULL
         JOIN timetable_entries te ON te.offering_id=co.id AND te.archived_at IS NULL JOIN courses c ON c.id=co.course_id
         JOIN academic_semesters s ON s.id=co.semester_id JOIN departments d ON d.id=co.department_id JOIN rooms r ON r.id=te.room_id
+        LEFT JOIN organization_settings os ON os.organization_id=te.organization_id
         LEFT JOIN LATERAL (
           SELECT cs.id,CASE WHEN cs.state='finalized' THEN 'submitted' ELSE cs.state END state,cs.actual_end,cs.camera_id,cs.teacher_editable_until,actual_room.code room_code,actual_room.name room_name
             FROM class_sessions cs JOIN rooms actual_room ON actual_room.id=cs.actual_room_id
@@ -861,6 +875,12 @@ export function createManagementRouter() {
         || actualStart.getTime()!==times.rows[0].scheduled_start.getTime()
         || actualEnd.getTime()!==times.rows[0].scheduled_end.getTime();
       if(changed&&!request.body.overrideReason?.trim()){await client.query('ROLLBACK');return error(response,400,'A reason is required for room or time changes.');}
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(item.teacher_id)]);
+      const teacherActive=await client.query(`SELECT cs.id,cs.actual_end,c.code course_code
+          FROM class_sessions cs JOIN course_offerings co ON co.id=cs.offering_id JOIN courses c ON c.id=co.course_id
+         WHERE cs.teacher_id=$1 AND cs.organization_id=$2 AND cs.state='active'
+         LIMIT 1`,[item.teacher_id,membership.organizationId]);
+      if(teacherActive.rowCount){await client.query('ROLLBACK');return error(response,409,`You already have an active ${teacherActive.rows[0].course_code} class. Stop it before starting another class, or wait until ${teacherActive.rows[0].actual_end.toISOString()} for automatic timeout.`);}
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(item.offering_id)]);
       const sequence=await client.query(`SELECT COALESCE(MAX(class_number),0)::int+1 AS "classNumber" FROM class_sessions WHERE offering_id=$1`,[item.offering_id]);
       const classNumber=sequence.rows[0].classNumber;
@@ -870,7 +890,7 @@ export function createManagementRouter() {
           FROM class_sessions cs JOIN rooms r ON r.id=cs.actual_room_id
          WHERE cs.actual_room_id=$1 AND cs.organization_id=$2 AND cs.state='active' AND cs.actual_end>NOW()
          LIMIT 1`,[roomId,membership.organizationId]);
-      if(occupied.rowCount){await client.query('ROLLBACK');return error(response,409,`The ${occupied.rows[0].room_code} camera is already assigned to an active class until ${occupied.rows[0].actual_end.toISOString()}.`);}
+      if(occupied.rowCount){await client.query('ROLLBACK');return error(response,409,`Room ${occupied.rows[0].room_code} is being used by an active class. Choose another room, or wait until ${occupied.rows[0].actual_end.toISOString()} for automatic timeout.`);}
       const sessionId=randomUUID();
       const assignedCameraId=captureMode==='room_camera'?room.rows[0].camera_id:null;
       await client.query(`INSERT INTO class_sessions (id,organization_id,department_id,timetable_entry_id,offering_id,class_number,teacher_id,scheduled_room_id,actual_room_id,camera_id,scheduled_start,scheduled_end,actual_start,actual_end,state,override_reason,started_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'active',$15,$16)`,[sessionId,membership.organizationId,item.department_id,item.id,item.offering_id,classNumber,item.teacher_id,item.room_id,roomId,assignedCameraId,times.rows[0].scheduled_start,times.rows[0].scheduled_end,actualStart,actualEnd,request.body.overrideReason?.trim()||null,request.actor.user.id]);
@@ -880,7 +900,12 @@ export function createManagementRouter() {
       await client.query('COMMIT'); return response.status(201).json({sessionId,classNumber,state:'active',roomId,captureMode,cameraId:assignedCameraId,cameraSourceType:captureMode==='room_camera'?room.rows[0].camera_source_type:'browser',cameraName:captureMode==='room_camera'?room.rows[0].camera_name:'This device camera'});
     } catch(cause){
       await client.query('ROLLBACK');
-      if(cause?.code==='23505')return error(response,409,'A class is already saved for this date and time. Choose another date or open the existing class in attendance history.');
+      if(cause?.code==='23505'){
+        if(cause.constraint==='class_sessions_one_active_teacher_idx')return error(response,409,'You already have an active class. Stop it before starting another class, or wait for its automatic timeout.');
+        if(cause.constraint==='class_sessions_one_active_room_idx')return error(response,409,'This room is being used by another active class. Choose another room or wait for that class to end.');
+        if(cause.constraint==='class_sessions_one_active_camera_idx')return error(response,409,'This camera is assigned to another active class. Use this device camera, choose another room, or wait for that class to end.');
+        return error(response,409,'This class could not be started because another active session is using the same teaching resource. Refresh and try again.');
+      }
       if(['22007','22008','23514'].includes(cause?.code))return error(response,400,'The class date or time is not valid. Choose an end time later than the start time.');
       return error(response,409,'We could not start this class. Refresh the page and try again. If the room is in use, choose another room or stop the active class first.');
     } finally{client.release();}

@@ -10,8 +10,8 @@ import CredentialPasswordField from '../components/CredentialPasswordField.jsx';
 
 const emptyAccount = { name: '', email: '', password: '' };
 
-function Field({ id, label, type = 'text', value, onChange, autoComplete }) {
-  if (type === 'password') return <CredentialPasswordField id={id} label={label} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} />;
+function Field({ id, label, type = 'text', value, onChange, autoComplete, minLength, ariaDescribedBy, invalid }) {
+  if (type === 'password') return <CredentialPasswordField id={id} label={label} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} minLength={minLength} ariaDescribedBy={ariaDescribedBy} invalid={invalid} />;
   return <div className="space-y-xs"><label htmlFor={id} className="block text-label-md text-on-surface">{label}</label>
     <input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete}
       className="w-full min-h-[44px] px-md py-sm rounded-md input-flat text-body-md" required /></div>;
@@ -21,15 +21,23 @@ function ProvisionForm({ kind, onCreated }) {
   const organization = kind === 'organization';
   const [scope, setScope] = useState(organization ? { organizationName: '', organizationSlug: '' } : { departmentName: '', departmentCode: '' });
   const [account, setAccount] = useState(emptyAccount);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [state, setState] = useState({ pending: false, error: '', success: '' });
   const submit = async (event) => {
     event.preventDefault();
+    if (account.password !== confirmPassword) {
+      setPasswordError('Passwords do not match. Re-enter the confirmation password.');
+      return;
+    }
+    setPasswordError('');
     setState({ pending: true, error: '', success: '' });
     try {
       const result = organization ? await managementApi.createOrganization({ ...scope, ...account }) : await managementApi.createDepartment({ ...scope, ...account });
       setState({ pending: false, error: '', success: `${result.administrator.name} was provisioned as ${organization ? 'organization admin' : 'department admin'}.` });
       setScope(organization ? { organizationName: '', organizationSlug: '' } : { departmentName: '', departmentCode: '' });
       setAccount(emptyAccount);
+      setConfirmPassword('');
       onCreated?.();
     } catch (error) { setState({ pending: false, error: error.message, success: '' }); }
   };
@@ -46,7 +54,9 @@ function ProvisionForm({ kind, onCreated }) {
     <div className="border-t border-border-subtle pt-md"><h3 className="text-label-md text-on-surface mb-md">Administrator credentials</h3>
       <div className="grid gap-md sm:grid-cols-2"><Field id={`${kind}-admin-name`} label="Full name" value={account.name} onChange={(value) => setAccount((old) => ({ ...old, name: value }))} autoComplete="off" />
         <Field id={`${kind}-admin-email`} label="Email address" type="email" value={account.email} onChange={(value) => setAccount((old) => ({ ...old, email: value }))} autoComplete="off" />
-        <Field id={`${kind}-admin-password`} label="Initial password (12+ characters)" type="password" value={account.password} onChange={(value) => setAccount((old) => ({ ...old, password: value }))} autoComplete="new-password" /></div></div>
+        <Field id={`${kind}-admin-password`} label="Initial password (12+ characters)" type="password" value={account.password} onChange={(value) => { setAccount((old) => ({ ...old, password: value })); setPasswordError(''); }} autoComplete="new-password" minLength={12} />
+        <div><Field id={`${kind}-admin-confirm-password`} label="Confirm password" type="password" value={confirmPassword} onChange={(value) => { setConfirmPassword(value); setPasswordError(''); }} autoComplete="new-password" minLength={12} ariaDescribedBy={passwordError ? `${kind}-admin-confirm-password-error` : undefined} invalid={Boolean(passwordError)} />
+          {passwordError && <p id={`${kind}-admin-confirm-password-error`} role="alert" className="mt-xs text-body-sm text-status-error">{passwordError}</p>}</div></div></div>
     <button type="submit" disabled={state.pending} className="btn-primary min-h-[44px] px-lg rounded-lg inline-flex items-center gap-sm disabled:opacity-50">
       {state.pending && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}{state.pending ? 'Provisioning…' : organization ? 'Create organization admin' : 'Create department admin'}</button>
   </form>;
@@ -67,7 +77,7 @@ export default function AdministrationPage() {
   return <div className="max-w-5xl mx-auto space-y-lg"><header className="flex items-start gap-md">
     <div className="w-11 h-11 rounded-lg bg-primary-subtle grid place-items-center"><ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" /></div>
     <div><h1 className="text-headline-lg text-on-surface">{departmentOnly ? 'Academic setup' : 'Administration'}</h1><p className="text-body-sm text-on-surface-muted mt-xs">{departmentOnly ? 'Manage teachers, rooms, semesters, courses and the weekly timetable for your assigned department.' : 'Provisioned accounts only. Access is enforced by the authentication service.'}</p></div></header>
-    {isSuperAdmin && <><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /></>}{isOrgAdmin && <><ProvisionForm kind="department" /><OrganizationDepartmentDirectory />{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Attendance Beta unavailable</h2><p className="text-body-sm text-on-surface-muted mt-xs">Your platform subscription does not currently include academic scheduling.</p></div>}</>}
+    {isSuperAdmin && <><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /></>}{isOrgAdmin && <><ProvisionForm kind="department" /><OrganizationDepartmentDirectory /></>}
     {isDepartmentAdmin && <>{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
     {(isOrgAdmin || isDepartmentAdmin) && cameraEnabled && <CameraAdministration />}
     {!isSuperAdmin && !isOrgAdmin && !isDepartmentAdmin && <div className="flat-card p-lg"><Users className="w-5 h-5 text-on-surface-muted" aria-hidden="true" /><h2 className="text-headline-md mt-sm">Department access</h2><p className="text-body-sm text-on-surface-muted mt-xs">No academic administration permission is assigned.</p></div>}

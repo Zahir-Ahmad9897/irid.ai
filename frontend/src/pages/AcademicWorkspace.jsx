@@ -6,6 +6,7 @@ import ObeGovernance from "../components/obe/ObeGovernance.jsx";
 import OfferingEvidence from "../components/obe/OfferingEvidence.jsx";
 const inputClass = "input-flat min-h-[44px] w-full rounded-md px-sm";
 const buttonClass = "btn-secondary min-h-[44px] px-md rounded-md";
+const primaryButtonClass = "btn-primary min-h-[44px] px-md rounded-md";
 function Field({ label, ...props }) {
   return (
     <label className="block text-body-sm space-y-xs">
@@ -804,7 +805,7 @@ function Assessments({ id, run }) {
                         }
                       />
                       <button
-                        className={buttonClass}
+                        className={primaryButtonClass}
                         disabled={
                           drafts[key] === undefined || drafts[key] === ""
                         }
@@ -836,18 +837,10 @@ function Assessments({ id, run }) {
         </table>
       </div>
       <div className="flex flex-wrap gap-sm">
-        <button
-          className={buttonClass}
-          disabled={!!data.submission}
-          onClick={() =>
-            run(async () => {
-              await api.submit(id);
-              await load();
-            })
-          }
-        >
-          Submit results
-        </button>
+        {!data.submission && <button
+          className={primaryButtonClass}
+          onClick={() => run(async () => { await api.submit(id); await load(); })}
+        >Submit results</button>}
         <button
           className={buttonClass}
           onClick={() => run(() => api.download(id, "assessments", "csv"))}
@@ -856,10 +849,7 @@ function Assessments({ id, run }) {
         </button>
       </div>
       {data.submission && (
-        <p>
-          Edit window ends:{" "}
-          {new Date(data.submission.editable_until).toLocaleString()}
-        </p>
+        <StatusBanner type="success" message={`Results submitted. Saved mark changes apply immediately; no second submission is required. Edit window ends ${new Date(data.submission.editable_until).toLocaleString()}.`} />
       )}
     </div>
   );

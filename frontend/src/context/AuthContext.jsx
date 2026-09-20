@@ -2,23 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { authClient } from '../auth-client.js';
 import { clearApiAccessToken } from '../auth-client.js';
 import { managementApi } from '../management-api.js';
+import { resolveEffectiveRole } from '../role-access-policy.js';
 
 const AuthContext = createContext(null);
 const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
-const MEMBERSHIP_ROLE_PRIORITY = ['owner', 'org_admin', 'department_admin', 'teacher', 'log_viewer'];
-
-function resolveEffectiveRole(session, accessContext) {
-  if (session?.user?.role === 'super_admin') return 'super_admin';
-
-  const membershipRoles = new Set(
-    (accessContext?.memberships || []).map((membership) => membership.role),
-  );
-  const role = MEMBERSHIP_ROLE_PRIORITY.find((candidate) => membershipRoles.has(candidate));
-
-  return role === 'owner' ? 'org_admin' : role || null;
-}
-
 export function AuthProvider({ children }) {
   const { data: session, isPending, refetch } = authClient.useSession();
   const [loginError, setLoginError] = useState(null);

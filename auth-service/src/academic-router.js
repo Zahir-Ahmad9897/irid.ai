@@ -51,7 +51,7 @@ function member(req, module) {
 async function offering(req, client = db, module = null, lock = false) {
   const m = member(req, module);
   const result = await client.query(
-    `SELECT co.*,c.code,c.title,c.delivery_type,p.rules
+    `SELECT co.*,c.code,c.title,c.delivery_type,p.rules,t.user_id AS teacher_user_id
     FROM course_offerings co JOIN courses c ON c.id=co.course_id
     LEFT JOIN academic_policy_versions p ON p.id=co.policy_id AND p.organization_id=co.organization_id
     JOIN teachers t ON t.id=co.teacher_id
@@ -503,6 +503,15 @@ export function createAcademicRouter() {
             { studentId, componentCode, score },
             reason || null,
           );
+          if (expired && member(req).role !== "teacher") {
+            const student = (await roster(co, client)).find((item) => item.id === studentId);
+            const message = `${co.code} · ${student?.registration_number || student?.name || studentId} · ${componentCode} was corrected to ${score}/${maximum}. Reason: ${reason.trim()}`;
+            await client.query(
+              `INSERT INTO user_notifications(organization_id,recipient_user_id,kind,message,target_type,target_id)
+               VALUES($1,$2,'GRADE_CORRECTION',$3,'course_offering',$4)`,
+              [co.organization_id, co.teacher_user_id, message, co.id],
+            );
+          }
           return { saved: true };
         }),
       );
@@ -528,8 +537,14 @@ export function createAcademicRouter() {
             throw fail(409, "Enroll students before submitting results.");
           const maximums =
             co.rules?.[co.delivery_type] || legacyMaximums(co.delivery_type);
+          const legacyTable = co.delivery_type === "lab" ? "lab_scores" : "assessment_scores";
           const entered = await client.query(
-            "SELECT student_id::text,component_code FROM academic_component_scores WHERE offering_id=$1",
+            `SELECT student_id::text,component_code FROM academic_component_scores WHERE offering_id=$1
+             UNION
+             SELECT student_id::text,component_code FROM ${legacyTable} legacy WHERE offering_id=$1
+               AND NOT EXISTS (SELECT 1 FROM academic_component_scores current
+                 WHERE current.offering_id=legacy.offering_id AND current.student_id=legacy.student_id
+                   AND current.component_code=legacy.component_code)`,
             [co.id],
           );
           const keys = new Set(

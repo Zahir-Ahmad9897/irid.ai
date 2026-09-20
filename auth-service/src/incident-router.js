@@ -120,8 +120,10 @@ export function createIncidentRouter() {
         return error(response, 404, 'Incident not found in your authorized scope.');
       }
       await client.query(
-        `UPDATE security_incidents SET status=$1,resolution=CASE WHEN $1 IN ('resolved','closed') THEN $2 ELSE resolution END,
-           resolved_at=CASE WHEN $1 IN ('resolved','closed') THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$3`,
+        `UPDATE security_incidents SET status=$1::varchar(20),
+           resolution=CASE WHEN $1::text IN ('resolved','closed') THEN $2 ELSE NULL END,
+           resolved_at=CASE WHEN $1::text IN ('resolved','closed') THEN NOW() ELSE NULL END,
+           updated_at=NOW() WHERE id=$3`,
         [nextStatus, note, request.params.incidentId],
       );
       await client.query(
