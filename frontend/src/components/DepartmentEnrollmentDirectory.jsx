@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Briefcase, GraduationCap, Search, UserCheck, Users } from 'lucide-react';
+import { Briefcase, GraduationCap, Search, Trash2, UserCheck, Users } from 'lucide-react';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
+import { requestIdentityDeletion } from '../api.js';
 
 export default function DepartmentEnrollmentDirectory() {
   const [query, setQuery] = useState('');
   const [directoryType, setDirectoryType] = useState('student');
   const [state, setState] = useState({ loading: true, error: '', enrollments: [], total: 0, filtered: 0 });
+  const [deletion, setDeletion] = useState(null); const [reason, setReason] = useState(''); const [message, setMessage] = useState('');
+  const requestDeletion = async () => { try { await requestIdentityDeletion(deletion.id, reason.trim()); setMessage(`Deletion request for ${deletion.name} is pending organization-admin approval.`); setDeletion(null); setReason(''); } catch (error) { setMessage(error.message); } };
 
   useEffect(() => {
     let active = true;
@@ -44,12 +47,14 @@ export default function DepartmentEnrollmentDirectory() {
           <h3 className="text-label-md text-on-surface mt-sm">{query ? 'No matching enrollment' : 'No enrolled identities'}</h3>
           <p className="text-body-sm text-on-surface-muted mt-xs">{query ? 'Try another name or registration number.' : 'Identities enrolled for your assigned department will appear here.'}</p></div>
         : <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr className="border-b border-border-subtle text-label-md text-on-surface-muted">
-          <th scope="col" className="px-lg py-sm">Identity</th><th scope="col" className="px-lg py-sm">Registration number</th><th scope="col" className="px-lg py-sm">Class</th><th scope="col" className="px-lg py-sm">Department</th><th scope="col" className="px-lg py-sm">Enrolled by</th><th scope="col" className="px-lg py-sm">Enrolled</th></tr></thead>
+          <th scope="col" className="px-lg py-sm">Identity</th><th scope="col" className="px-lg py-sm">Registration number</th><th scope="col" className="px-lg py-sm">Class</th><th scope="col" className="px-lg py-sm">Department</th><th scope="col" className="px-lg py-sm">Enrolled by</th><th scope="col" className="px-lg py-sm">Enrolled</th><th scope="col" className="px-lg py-sm">Action</th></tr></thead>
           <tbody>{state.enrollments.map((entry) => <tr key={entry.id} className="border-b border-border-subtle last:border-0">
             <td className="px-lg py-md text-body-sm font-semibold text-on-surface">{entry.name}</td><td className="px-lg py-md text-body-sm text-on-surface-variant">{entry.registrationNumber||'—'}</td><td className="px-lg py-md text-body-sm text-on-surface-variant">{entry.semesterName||'—'}{entry.batchNumber&&<span className="block text-caption">Batch {entry.batchNumber}</span>}</td>
             <td className="px-lg py-md"><p className="text-body-sm text-on-surface">{entry.departmentName}</p><p className="text-caption text-on-surface-muted">{entry.departmentCode}</p></td>
             <td className="px-lg py-md text-body-sm text-on-surface-variant">{entry.enrolledBy || 'Directory import'}</td>
-            <td className="px-lg py-md text-body-sm text-on-surface-variant">{new Date(entry.createdAt).toLocaleDateString()}</td></tr>)}</tbody></table></div>}
+            <td className="px-lg py-md text-body-sm text-on-surface-variant">{new Date(entry.createdAt).toLocaleDateString()}</td><td className="px-lg py-md"><button type="button" onClick={()=>{setDeletion(entry);setReason('');setMessage('');}} className="btn-secondary inline-flex min-h-[40px] items-center gap-xs rounded-md px-md text-status-error"><Trash2 className="h-4 w-4" aria-hidden="true"/>Request deletion</button></td></tr>)}</tbody></table></div>}
     </section>
+    {message && <StatusBanner type={message.includes('pending')?'success':'error'} message={message}/>}
+    {deletion && <section role="alertdialog" aria-modal="true" aria-labelledby="request-deletion-title" className="flat-card space-y-md border-status-error-border p-lg"><div><h2 id="request-deletion-title" className="text-headline-md">Request deletion of {deletion.name}</h2><p className="text-body-sm text-on-surface-muted">The identity remains active until an organization administrator approves this request.</p></div><label className="block text-label-md" htmlFor="deletion-reason">Reason</label><textarea id="deletion-reason" value={reason} onChange={(event)=>setReason(event.target.value)} maxLength="500" className="input-flat min-h-[88px] w-full rounded-md p-md"/><div className="flex gap-sm"><button type="button" disabled={reason.trim().length<5} onClick={requestDeletion} className="min-h-[44px] rounded-md bg-status-error px-lg font-semibold text-white disabled:opacity-40">Submit request</button><button type="button" onClick={()=>setDeletion(null)} className="btn-secondary min-h-[44px] rounded-md px-lg">Cancel</button></div></section>}
   </div>;
 }

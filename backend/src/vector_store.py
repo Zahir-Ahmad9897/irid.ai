@@ -51,6 +51,7 @@ class VectorStore(Protocol):
     def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None, person_ids: list[str] | None = None) -> list[VectorSearchResult]: ...
     def delete_person(self, organization_id: str, person_id: str) -> int: ...
     def delete_organization(self, organization_id: str) -> int: ...
+    def delete_identity_reference(self, organization_id: str, reference: str) -> int: ...
     def list_identities(self, organization_id: str) -> list[dict]: ...
     def health_check(self) -> bool: ...
 
@@ -213,6 +214,19 @@ class QdrantVectorStore:
 
     def delete_organization(self, organization_id: str) -> int:
         query_filter = self._tenant_filter(organization_id)
+        count = self._count(query_filter)
+        if count:
+            self._call(lambda: self.client.delete(collection_name=self.collection_name, points_selector=query_filter, wait=True))
+        return count
+
+    def delete_identity_reference(self, organization_id: str, reference: str) -> int:
+        """Delete a legacy identity using tenant scope plus its historical reference."""
+        clean_reference = _required(reference, "identity reference")
+        query_filter = self._tenant_filter(organization_id)
+        query_filter.should = [
+            models.FieldCondition(key="person_id", match=models.MatchValue(value=clean_reference)),
+            models.FieldCondition(key="display_name", match=models.MatchValue(value=clean_reference)),
+        ]
         count = self._count(query_filter)
         if count:
             self._call(lambda: self.client.delete(collection_name=self.collection_name, points_selector=query_filter, wait=True))

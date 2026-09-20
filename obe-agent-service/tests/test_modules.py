@@ -1,7 +1,7 @@
 import asyncio
 
 from app.llm import normalize_result
-from app.workflow import bounded_snapshot, build_workflow, evidence_ids
+from app.workflow import bounded_snapshot, build_workflow, evidence_ids, snapshot_hash
 
 
 REQUEST = {
@@ -36,6 +36,7 @@ def test_evidence_identifiers_are_deterministic():
         "obe-file:file-1:revision:3",
         "policy:policy-1:version:2",
     ]
+    assert snapshot_hash(REQUEST) == snapshot_hash(REQUEST)
 
 
 def test_course_review_skips_accreditation():
@@ -49,6 +50,8 @@ def test_course_review_skips_accreditation():
         "completed",
         "not_requested",
     ]
+    assert state["preflight"]["passed"] is True
+    assert state["verification"]["passed"] is True
 
 
 def test_normalization_preserves_human_approval_and_role_fields():

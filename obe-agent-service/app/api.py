@@ -9,7 +9,7 @@ from app.config import Settings
 from app.llm import GovernedLLM
 from app.schemas import WorkflowRequest
 from app.security import internal_secret_guard
-from app.workflow import build_workflow, evidence_ids
+from app.workflow import build_workflow, evidence_ids, snapshot_hash
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -34,7 +34,7 @@ def create_app(settings: Settings) -> FastAPI:
         request = body.model_dump()
         try:
             state = await graph.ainvoke(
-                {"request": request, "evidence_ids": evidence_ids(request), "agents": []}
+                {"request": request, "evidence_ids": evidence_ids(request), "agents": [], "preflight": {}, "verification": {}}
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -47,11 +47,15 @@ def create_app(settings: Settings) -> FastAPI:
             "model": settings.llm_model,
             "workflowType": body.workflowType,
             "generatedAt": datetime.now(UTC).isoformat(),
+            "inputHash": snapshot_hash(request),
+            "preflight": state["preflight"],
+            "verification": state["verification"],
             "agents": agents,
             "summary": {
                 "findingCount": sum(len(agent["findings"]) for agent in agents),
                 "recommendationCount": sum(len(agent["recommendations"]) for agent in agents),
                 "requiresHumanApproval": True,
+                "verified": state["verification"]["passed"],
             },
         }
 

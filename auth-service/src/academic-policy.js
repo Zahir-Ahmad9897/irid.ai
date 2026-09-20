@@ -40,6 +40,14 @@ export function validatePolicy(input) {
         "Assessment components require unique codes and positive maxima.",
       );
   }
+  const obe = input.obe === undefined ? {
+    studentTarget: 50,
+    cohortTarget: 60,
+    directWeight: 1,
+    indirectWeight: 0,
+    mappingMethod: "strength_weighted",
+    requireModeration: true,
+  } : validateObePolicy(input.obe);
   return {
     minimumAttendance: input.minimumAttendance,
     basis: input.basis,
@@ -48,6 +56,28 @@ export function validatePolicy(input) {
     editHours: input.editHours,
     lecture: input.lecture,
     lab: input.lab,
+    obe,
+  };
+}
+
+export function validateObePolicy(input) {
+  for (const key of ["studentTarget", "cohortTarget"])
+    if (!Number.isFinite(input?.[key]) || input[key] < 0 || input[key] > 100)
+      throw new Error("OBE attainment targets must be 0–100.");
+  for (const key of ["directWeight", "indirectWeight"])
+    if (!Number.isFinite(input?.[key]) || input[key] < 0 || input[key] > 1)
+      throw new Error("OBE assessment weights must be 0–1.");
+  if (Math.abs(input.directWeight + input.indirectWeight - 1) > 0.000001)
+    throw new Error("Direct and indirect OBE weights must total 1.");
+  if (!["strength_weighted", "equal"].includes(input.mappingMethod))
+    throw new Error("Choose a supported PLO aggregation method.");
+  return {
+    studentTarget: input.studentTarget,
+    cohortTarget: input.cohortTarget,
+    directWeight: input.directWeight,
+    indirectWeight: input.indirectWeight,
+    mappingMethod: input.mappingMethod,
+    requireModeration: input.requireModeration !== false,
   };
 }
 export const legacyMaximums = (type) =>

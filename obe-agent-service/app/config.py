@@ -24,7 +24,7 @@ class Settings:
 def load_settings() -> Settings:
     """Load configuration once at the application composition root."""
     return Settings(
-        agent_version="obe-langgraph-v1",
+        agent_version="obe-langgraph-v2",
         shared_secret=os.getenv("OBE_AGENT_SHARED_SECRET", ""),
         llm_api_key=(
             os.getenv("OBE_LLM_API_KEY")

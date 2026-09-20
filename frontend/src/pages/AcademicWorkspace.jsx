@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { academicApi as api } from "../academic-api.js";
 import StatusBanner from "../components/StatusBanner.jsx";
+import ObeGovernance from "../components/obe/ObeGovernance.jsx";
+import OfferingEvidence from "../components/obe/OfferingEvidence.jsx";
 const inputClass = "input-flat min-h-[44px] w-full rounded-md px-sm";
 const buttonClass = "btn-secondary min-h-[44px] px-md rounded-md";
 function Field({ label, ...props }) {
@@ -105,31 +107,44 @@ const blankObe = () => ({
   marks: [],
   weeklyPlan: [],
   cqi: [],
+  indirectResults: [],
   studentTarget: "",
   cohortTarget: "",
 });
 function Obe({ id, administrative, run }) {
   const [data, setData] = useState(null),
+    [governance, setGovernance] = useState(null),
     [doc, setDoc] = useState(blankObe),
     [dirty, setDirty] = useState(false),
     [reason, setReason] = useState(""),
     [reviewReason, setReviewReason] = useState(""),
     [workflows, setWorkflows] = useState([]);
   const load = async () => {
-    const [d, workflowData] = await Promise.all([
+    const [d, workflowData, governed] = await Promise.all([
       api.get(id, "obe"),
       api.obeWorkflows(id),
+      api.offeringGovernance(id),
     ]);
     setData(d);
+    setGovernance(governed);
     setWorkflows(workflowData.workflows);
-    setDoc(d.file?.document || blankObe());
+    const specification = governed.courseSpecification;
+    setDoc(d.file?.document || (specification ? {
+      ...blankObe(), outline: specification.outline,
+      clos: specification.clos.map((item) => ({ ...item, plos: item.mappings.map((mapping) => mapping.ploCode) })),
+      plos: governed.plos, weeklyPlan: specification.weeklyPlan || [],
+      questions: specification.assessmentBlueprint || [],
+      studentTarget: d.obePolicy?.studentTarget ?? "",
+      cohortTarget: d.obePolicy?.cohortTarget ?? "",
+    } : blankObe()));
     setDirty(false);
   };
   useEffect(() => {
     run(load);
   }, [id]);
-  if (!data) return <p role="status">Loading course file…</p>;
+  if (!data || !governance) return <p role="status">Loading course file…</p>;
   const locked = data.file?.state === "approved";
+  const governed = Boolean(governance.courseSpecification);
   const change = (key, value) => {
     setDoc((d) => ({ ...d, [key]: value }));
     setDirty(true);
@@ -150,19 +165,19 @@ function Obe({ id, administrative, run }) {
       <Area
         label="Course outline / approved source references"
         value={doc.outline}
-        disabled={locked}
+        disabled={locked || governed}
         onChange={(e) => change("outline", e.target.value)}
       />
       <OutcomeRows
         title="Program learning outcomes (PLOs)"
         rows={doc.plos}
-        disabled={locked}
+        disabled={locked || governed}
         setRows={(v) => change("plos", v)}
       />
       <OutcomeRows
         title="Course learning outcomes (CLOs)"
         rows={doc.clos}
-        disabled={locked}
+        disabled={locked || governed}
         clo
         setRows={(v) => change("clos", v)}
       />
@@ -173,7 +188,7 @@ function Obe({ id, administrative, run }) {
           min="0"
           max="100"
           required
-          disabled={locked}
+          disabled={locked || Boolean(data.obePolicy)}
           value={doc.studentTarget}
           onChange={(e) =>
             change(
@@ -188,7 +203,7 @@ function Obe({ id, administrative, run }) {
           min="0"
           max="100"
           required
-          disabled={locked}
+          disabled={locked || Boolean(data.obePolicy)}
           value={doc.cohortTarget}
           onChange={(e) =>
             change(
@@ -376,6 +391,7 @@ function Obe({ id, administrative, run }) {
           />
         </label>
       </section>
+      {data.obePolicy?.indirectWeight > 0 && <section className="space-y-sm"><h3 className="text-headline-sm">Indirect CLO evidence</h3><p className="text-body-sm text-on-surface-muted">Enter the approved survey or rubric percentage for each CLO. The policy combines it with direct assessment using fixed weights.</p><div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-3">{doc.clos.map((clo) => <Field key={clo.code} label={`${clo.code} indirect attainment (%)`} type="number" min="0" max="100" disabled={locked} value={(doc.indirectResults || []).find((item) => item.clo === clo.code)?.percentage ?? ""} onChange={(e) => change("indirectResults", [...(doc.indirectResults || []).filter((item) => item.clo !== clo.code), ...(e.target.value === "" ? [] : [{ clo: clo.code, percentage: Number(e.target.value) }])])} />)}</div></section>}
       <section className="space-y-sm">
         <h3 className="text-headline-sm">Weekly teaching plan</h3>
         {doc.weeklyPlan.map((w, i) => (
@@ -523,7 +539,7 @@ function Obe({ id, administrative, run }) {
         {administrative && !locked && (
           <button
             disabled={dirty || !data.file}
-            className={buttonClass}
+            className="btn-primary min-h-[44px] px-md rounded-md"
             onClick={() =>
               run(async () => {
                 await api.transition(id, "approve", { revision });
@@ -694,7 +710,7 @@ function Obe({ id, administrative, run }) {
                   {["approve", "reject"].map((decision) => (
                     <button
                       key={decision}
-                      className={buttonClass}
+                      className={decision === "approve" ? "btn-primary min-h-[44px] px-md rounded-md" : "btn-secondary min-h-[44px] px-md rounded-md text-status-error hover:bg-status-error-bg"}
                       disabled={!reviewReason.trim()}
                       onClick={() =>
                         run(async () => {
@@ -718,6 +734,7 @@ function Obe({ id, administrative, run }) {
           );
         })}
       </section>
+      <OfferingEvidence id={id} administrative={administrative} execute={run} />
     </div>
   );
 }
@@ -929,6 +946,7 @@ function Policy({ id, run, refresh }) {
     editHours: 48,
     lecture: {},
     lab: {},
+    obe: { studentTarget: 50, cohortTarget: 60, directWeight: 1, indirectWeight: 0, mappingMethod: "strength_weighted", requireModeration: true },
   });
   const [components, setComponents] = useState({ lecture: "", lab: "" });
   const load = async () => setPolicies((await api.policies()).policies);
@@ -1038,6 +1056,12 @@ function Policy({ id, run, refresh }) {
               setRules({ ...rules, editHours: Number(e.target.value) })
             }
           />
+          <div className="grid gap-md sm:grid-cols-2">
+            <Field label="Individual CLO target (%)" type="number" min="0" max="100" value={rules.obe.studentTarget} onChange={(e) => setRules({ ...rules, obe: { ...rules.obe, studentTarget: Number(e.target.value) } })} />
+            <Field label="Cohort attainment target (%)" type="number" min="0" max="100" value={rules.obe.cohortTarget} onChange={(e) => setRules({ ...rules, obe: { ...rules.obe, cohortTarget: Number(e.target.value) } })} />
+            <Field label="Direct assessment weight (0–1)" type="number" min="0" max="1" step="0.05" value={rules.obe.directWeight} onChange={(e) => setRules({ ...rules, obe: { ...rules.obe, directWeight: Number(e.target.value), indirectWeight: 1 - Number(e.target.value) } })} />
+            <Field label="Indirect assessment weight (calculated)" type="number" disabled value={rules.obe.indirectWeight} />
+          </div>
           {["lecture", "lab"].map((type) => (
             <Area
               key={type}
@@ -1092,12 +1116,13 @@ export default function AcademicWorkspace({ module = "obe" }) {
     [message, setMessage] = useState(""),
     [students, setStudents] = useState(""),
     [reload, setReload] = useState(0);
-  const run = async (fn) => {
+  const run = async (fn, successMessage = "") => {
     setError("");
     setMessage("");
     setBusy(true);
     try {
       await fn();
+      if (successMessage) setMessage(successMessage);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -1125,6 +1150,7 @@ export default function AcademicWorkspace({ module = "obe" }) {
             : "Manage records in your authorized institution and course scope."}
         </p>
       </header>
+      {module === "obe" && <ObeGovernance execute={run} />}
       {error && <StatusBanner type="error" message={error} />}{" "}
       {message && <p role="status">{message}</p>}{" "}
       {busy && <p role="status">Working…</p>}
@@ -1146,7 +1172,7 @@ export default function AcademicWorkspace({ module = "obe" }) {
           <option value="">Select a course</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.code} · {c.title} · {c.semester}
+              {c.code} · {c.title} · {c.teacher_name} · {c.semester}
             </option>
           ))}
         </select>
@@ -1160,6 +1186,7 @@ export default function AcademicWorkspace({ module = "obe" }) {
       {id && (
         <fieldset disabled={busy} className="space-y-lg min-w-0">
           <p>
+            Teacher: {selected?.teacher_name} ·{" "}
             {selected?.policy_name
               ? `${selected.policy_name} · version ${selected.policy_version}`
               : "No policy assigned"}

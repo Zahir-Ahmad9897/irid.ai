@@ -206,6 +206,21 @@ def delete_biometric_record(record: dict, user: dict, reason: str) -> dict:
     return result
 
 
+def delete_legacy_biometric_record(record: dict, user: dict, reason: str) -> dict:
+    """Remove a pre-person-directory identity without dropping tenant isolation."""
+    reference = str(record.get("gallery_name") or record["display_name"])
+    removed = app.state.recognizer.vector_store.delete_identity_reference(user["organization_id"], reference)
+    if not removed and reference != record["display_name"]:
+        removed = app.state.recognizer.vector_store.delete_identity_reference(user["organization_id"], record["display_name"])
+    with get_db() as conn:
+        conn.execute("UPDATE biometric_identity_records SET archived_at=NOW() WHERE id=%s AND organization_id=%s", (record["id"], user["organization_id"]))
+        conn.execute(
+            "INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES(%s,%s,%s,'DELETE_LEGACY_IDENTITY','biometric_identity',%s,%s::jsonb,%s)",
+            (user["organization_id"], record.get("department_id"), user["sub"], str(record["id"]), json.dumps({"name": record["display_name"], "removedSamples": removed}), reason),
+        )
+    return {"status": "success", "removed_samples": removed}
+
+
 def run_enrollment(name: str, image: np.ndarray, user: dict, registration_number: str | None = None, department_id: str | None = None, person_type: str = "student", semester_id: str | None = None, batch_number: str | None = None, course_offering_ids: list[str] | None = None, require_class_metadata: bool = False) -> EnrollmentResponse:
     clean_name = name.strip()
     if not clean_name:
@@ -570,7 +585,14 @@ async def list_tenant_identities(user: dict = Depends(require_enrollment_user)):
                 ORDER BY occurred_at DESC LIMIT 200""",
             (user["organization_id"],),
         ).fetchall()
-    return {"identities": identities, "deletions": deletions}
+        requests = conn.execute(
+            """SELECT r.id::text,r.identity_record_id::text AS identity_id,b.display_name AS name,
+                      r.reason,r.status,r.requested_at,r.review_reason
+                 FROM identity_deletion_requests r JOIN biometric_identity_records b ON b.id=r.identity_record_id
+                WHERE r.organization_id=%s ORDER BY r.requested_at DESC LIMIT 200""",
+            (user["organization_id"],),
+        ).fetchall()
+    return {"identities": identities, "deletions": deletions, "deletion_requests": requests}
 
 
 @app.delete("/tenant-identities/{identity_id}", summary="Delete one organization identity")
@@ -585,10 +607,73 @@ async def delete_tenant_identity(identity_id: str, user: dict = Depends(require_
         ).fetchone()
         if not record:
             raise HTTPException(status_code=404, detail="Identity not found in your organization.")
-    if not record["person_id"]:
-        raise HTTPException(status_code=409, detail="Legacy biometric identity has no tenant-safe person identifier.")
-    result = delete_biometric_record(record, user, "Confirmed by organization administrator")
+    result = delete_biometric_record(record, user, "Confirmed by organization administrator") if record["person_id"] else delete_legacy_biometric_record(record, user, "Confirmed legacy cleanup by organization administrator")
     return {"deleted": True, "id": identity_id, "name": record["display_name"], "removed_samples": result["removed_samples"]}
+
+
+@app.post("/tenant-identities/{identity_id}/deletion-request", status_code=201)
+async def request_identity_deletion(identity_id: str, payload: dict, user: dict = Depends(require_enrollment_user)):
+    if user.get("organization_role") != "department_admin":
+        raise HTTPException(status_code=403, detail="Department-admin access required.")
+    reason = str(payload.get("reason") or "").strip()
+    if len(reason) < 5 or len(reason) > 500:
+        raise HTTPException(status_code=400, detail="Provide a reason between 5 and 500 characters.")
+    with get_db() as conn:
+        record = conn.execute(
+            """SELECT b.id,b.person_id,b.department_id FROM biometric_identity_records b
+                WHERE b.id=%s AND b.organization_id=%s AND b.department_id=ANY(%s) AND b.archived_at IS NULL""",
+            (identity_id, user["organization_id"], user.get("department_ids") or []),
+        ).fetchone()
+        if not record:
+            raise HTTPException(status_code=404, detail="Identity not found in your assigned department.")
+        try:
+            request_id = str(uuid4())
+            conn.execute("INSERT INTO identity_deletion_requests(id,organization_id,department_id,identity_record_id,person_id,requested_by_user_id,reason) VALUES(%s,%s,%s,%s,%s,%s,%s)", (request_id,user["organization_id"],record["department_id"],record["id"],record["person_id"],user["sub"],reason))
+        except Exception as exc:
+            raise HTTPException(status_code=409, detail="A deletion request for this identity is already pending.") from exc
+    return {"id": request_id, "status": "pending"}
+
+
+@app.post("/identity-deletion-requests/{request_id}/review")
+async def review_identity_deletion(request_id: str, payload: dict, user: dict = Depends(require_enrollment_user)):
+    if user.get("organization_role") not in {"owner", "org_admin"}:
+        raise HTTPException(status_code=403, detail="Organization-admin access required.")
+    decision = payload.get("decision")
+    review_reason = str(payload.get("reason") or "").strip()
+    if decision not in {"approved", "rejected"} or len(review_reason) < 3:
+        raise HTTPException(status_code=400, detail="Choose approve or reject and provide a review reason.")
+    with get_db() as conn:
+        deletion = conn.execute("SELECT r.*,b.gallery_name,b.display_name FROM identity_deletion_requests r JOIN biometric_identity_records b ON b.id=r.identity_record_id WHERE r.id=%s AND r.organization_id=%s AND r.status='pending' FOR UPDATE", (request_id,user["organization_id"])).fetchone()
+    if not deletion:
+        raise HTTPException(status_code=404, detail="Pending deletion request not found.")
+    if decision == "approved":
+        identity_record = dict(deletion)
+        identity_record["id"] = deletion["identity_record_id"]
+        result = delete_biometric_record(identity_record, user, f"Approved request: {deletion['reason']}. Review: {review_reason}") if deletion["person_id"] else delete_legacy_biometric_record(identity_record, user, f"Approved request: {deletion['reason']}. Review: {review_reason}")
+    else:
+        result = {"removed_samples": 0}
+    with get_db() as conn:
+        conn.execute("UPDATE identity_deletion_requests SET status=%s,reviewed_by_user_id=%s,review_reason=%s,reviewed_at=NOW() WHERE id=%s", (decision,user["sub"],review_reason,request_id))
+    return {"status": decision, "removed_samples": result["removed_samples"]}
+
+
+@app.delete("/tenant-identities", summary="Remove every biometric enrollment in one organization")
+async def delete_all_tenant_identities(payload: dict, user: dict = Depends(require_enrollment_user)):
+    if user.get("organization_role") not in {"owner", "org_admin"}:
+        raise HTTPException(status_code=403, detail="Organization-admin access required.")
+    if payload.get("confirmation") != "DELETE ALL BIOMETRIC ENROLLMENTS":
+        raise HTTPException(status_code=400, detail="Type the required confirmation phrase.")
+    reason = str(payload.get("reason") or "").strip()
+    if len(reason) < 5:
+        raise HTTPException(status_code=400, detail="A cleanup reason is required.")
+    removed = app.state.recognizer.vector_store.delete_organization(user["organization_id"])
+    with get_db() as conn:
+        records = conn.execute("UPDATE biometric_identity_records SET archived_at=NOW() WHERE organization_id=%s AND archived_at IS NULL RETURNING person_id", (user["organization_id"],)).fetchall()
+        person_ids = [row["person_id"] for row in records if row["person_id"]]
+        if person_ids:
+            conn.execute("UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE organization_id=%s AND id=ANY(%s)", (user["organization_id"],person_ids))
+        conn.execute("INSERT INTO tenant_audit_events(organization_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES(%s,%s,'DELETE_ALL_BIOMETRIC_ENROLLMENTS','organization',%s,%s::jsonb,%s)", (user["organization_id"],user["sub"],user["organization_id"],json.dumps({"records":len(records),"removedSamples":removed}),reason))
+    return {"deleted_records": len(records), "removed_samples": removed}
 
 
 @app.delete(

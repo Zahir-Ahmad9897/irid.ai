@@ -151,6 +151,9 @@ export function fetchAuditLog() {
 
 export function fetchTenantIdentities() { return request('/tenant-identities'); }
 export function deleteTenantIdentity(id) { return request(`/tenant-identities/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+export function requestIdentityDeletion(id, reason) { return request(`/tenant-identities/${encodeURIComponent(id)}/deletion-request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) }); }
+export function reviewIdentityDeletion(id, decision, reason) { return request(`/identity-deletion-requests/${encodeURIComponent(id)}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, reason }) }); }
+export function deleteAllTenantIdentities(reason, confirmation) { return request('/tenant-identities', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, confirmation }) }); }
 
 // ── Bulk enrollment ─────────────────────────────────────────────────────
 /**

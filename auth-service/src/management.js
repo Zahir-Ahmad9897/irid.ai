@@ -1,5 +1,6 @@
 import { MODULES, selectMembership, validateSubscriptionConfig } from './modules.js';
 import { createAcademicRouter } from './academic-router.js';
+import { createObeGovernanceRouter } from './obe-governance-router.js';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -93,6 +94,7 @@ export function createManagementRouter() {
     next();
   });
   router.use(createAcademicRouter());
+  router.use(createObeGovernanceRouter());
 
   router.get('/context', (request, response) => {
     const { user, memberships } = request.actor;
@@ -500,6 +502,57 @@ export function createManagementRouter() {
     } catch (cause) { return error(response, 409, 'Academic resource conflicts with existing data or is invalid.'); }
   });
 
+  router.delete('/academic/rooms/:roomId', async (request, response) => {
+    const scope = await academicActor(request);
+    if (!scope) return error(response, 403, 'Academic administration is not available.');
+    const { membership, departmentIds } = scope;
+    const reason = request.body?.reason?.trim();
+    if (!reason) return error(response, 400, 'A reason is required to remove a room.');
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const room = await client.query(`SELECT id,department_id,code,name FROM rooms WHERE id=$1 AND organization_id=$2 AND ($3::uuid[] IS NULL OR department_id=ANY($3)) AND archived_at IS NULL FOR UPDATE`, [request.params.roomId,membership.organizationId,departmentIds]);
+      if (room.rowCount !== 1) { await client.query('ROLLBACK'); return error(response, 404, 'Room not found in your authorized department.'); }
+      const dependencies = await client.query(`SELECT
+        EXISTS(SELECT 1 FROM timetable_entries WHERE room_id=$1 AND archived_at IS NULL) AS timetable,
+        EXISTS(SELECT 1 FROM cameras WHERE room_id=$1 AND archived_at IS NULL) AS camera,
+        EXISTS(SELECT 1 FROM class_sessions WHERE actual_room_id=$1 AND state IN ('scheduled','active','review')) AS session`, [request.params.roomId]);
+      const used = dependencies.rows[0];
+      if (used.timetable || used.camera || used.session) {
+        await client.query('ROLLBACK');
+        const links = [used.timetable && 'weekly timetable', used.camera && 'camera', used.session && 'unfinished class session'].filter(Boolean).join(', ');
+        return error(response, 409, `Room cannot be removed while linked to: ${links}. Reassign or archive those records first.`);
+      }
+      await client.query('UPDATE rooms SET archived_at=NOW() WHERE id=$1', [request.params.roomId]);
+      await client.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,before_values,reason) VALUES($1,$2,$3,'ARCHIVE_ROOM','room',$4,$5::jsonb,$6)`, [membership.organizationId,room.rows[0].department_id,request.actor.user.id,room.rows[0].id,JSON.stringify({code:room.rows[0].code,name:room.rows[0].name}),reason]);
+      await client.query('COMMIT');
+      return response.json({ removed: true });
+    } catch {
+      await client.query('ROLLBACK');
+      return error(response, 409, 'The room could not be removed because it is still required by academic records.');
+    } finally { client.release(); }
+  });
+
+  router.delete('/academic/courses/:courseId', async (request, response) => {
+    const scope = await academicActor(request);
+    if (!scope) return error(response, 403, 'Academic administration access required.');
+    const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim() : '';
+    if (reason.length < 5 || reason.length > 500) return error(response, 400, 'Provide a removal reason between 5 and 500 characters.');
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const course = await client.query(`SELECT id,department_id,code,title FROM courses WHERE id=$1 AND organization_id=$2 AND ($3::uuid[] IS NULL OR department_id=ANY($3)) AND archived_at IS NULL FOR UPDATE`, [request.params.courseId,scope.membership.organizationId,scope.departmentIds]);
+      if (course.rowCount !== 1) { await client.query('ROLLBACK'); return error(response,404,'Course not found in your academic scope.'); }
+      const usage = await client.query(`SELECT COUNT(*)::int count FROM course_offerings WHERE course_id=$1 AND archived_at IS NULL`, [request.params.courseId]);
+      if (usage.rows[0].count > 0) { await client.query('ROLLBACK'); return error(response,409,'This course has active offerings. Archive or complete those offerings before removing the course.'); }
+      await client.query('UPDATE courses SET archived_at=NOW() WHERE id=$1', [request.params.courseId]);
+      await client.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,before_values,reason) VALUES($1,$2,$3,'ARCHIVE_COURSE','course',$4,$5::jsonb,$6)`, [scope.membership.organizationId,course.rows[0].department_id,request.actor.user.id,course.rows[0].id,JSON.stringify({code:course.rows[0].code,title:course.rows[0].title}),reason]);
+      await client.query('COMMIT');
+      return response.json({ removed: true });
+    } catch { await client.query('ROLLBACK'); return error(response,409,'The course could not be removed safely.'); }
+    finally { client.release(); }
+  });
+
   router.get('/teacher/schedule', async (request, response) => {
     const membership = request.actor.memberships.find((item) => item.role === 'teacher');
     if (!membership || !membership.attendanceEnabled) return error(response, 403, 'Attendance access is not active.');
@@ -541,7 +594,7 @@ export function createManagementRouter() {
     const membership=request.actor.memberships.find((item)=>item.role==='teacher');
     if(!membership||!membership.assessmentsEnabled)return error(response,403,'Attendance access is not active.');
     try{
-      const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL AND co.policy_id IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);
+      const offering=await db.query(`SELECT co.id,c.code AS "courseCode",c.title AS "courseTitle",c.delivery_type AS "deliveryType",s.name AS semester,p.name AS "teacherName",submission.first_submitted_at AS "firstSubmittedAt",submission.editable_until AS "editableUntil" FROM course_offerings co JOIN teachers t ON t.id=co.teacher_id JOIN people p ON p.id=t.person_id JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id LEFT JOIN gradebook_submissions submission ON submission.offering_id=co.id WHERE co.id=$1 AND co.organization_id=$2 AND t.user_id=$3 AND co.archived_at IS NULL AND co.policy_id IS NULL`,[request.params.offeringId,membership.organizationId,request.actor.user.id]);
       if(offering.rowCount!==1)return error(response,404,'Assigned course was not found.');
       const students=await db.query(`SELECT p.id,p.name,p.registration_number AS "registrationNumber",p.batch_number AS "batchNumber" FROM course_enrollments ce JOIN people p ON p.id=ce.student_id WHERE ce.offering_id=$1 AND ce.dropped_at IS NULL AND p.archived_at IS NULL ORDER BY p.registration_number,p.name`,[request.params.offeringId]);
       const scoreTable=offering.rows[0].deliveryType==='lab'?'lab_scores':'assessment_scores';const scores=await db.query(`SELECT student_id AS "studentId",component_code AS "componentCode",score::float,max_score::float AS "maxScore" FROM ${scoreTable} WHERE offering_id=$1`,[request.params.offeringId]);

@@ -137,8 +137,8 @@ export function createAcademicRouter() {
       if (!m.attendanceEnabled && !m.assessmentsEnabled && !m.obeEnabled)
         throw fail(403, "An academic module is required.");
       const result = await db.query(
-        `SELECT co.id,c.code,c.title,s.name semester,co.policy_id,p.name policy_name,p.version policy_version
-      FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id JOIN teachers t ON t.id=co.teacher_id
+        `SELECT co.id,c.code,c.title,s.name semester,tp.name teacher_name,co.policy_id,p.name policy_name,p.version policy_version
+      FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN academic_semesters s ON s.id=co.semester_id JOIN teachers t ON t.id=co.teacher_id JOIN people tp ON tp.id=t.person_id
       LEFT JOIN academic_policy_versions p ON p.id=co.policy_id
       WHERE co.organization_id=$1 AND co.archived_at IS NULL AND ($2 IN ('owner','org_admin') OR ($2='teacher' AND t.user_id=$3) OR ($2='department_admin' AND EXISTS(SELECT 1 FROM department_admin_assignments a WHERE a.member_id=$4 AND a.department_id=co.department_id))) ORDER BY c.code`,
         [m.organizationId, m.role, req.actor.user.id, m.memberId],
@@ -628,16 +628,32 @@ export function createAcademicRouter() {
         students: evidenceStudents,
         attainment,
         scrutiny: file ? scrutinize(file.document) : null,
+        obePolicy: co.rules?.obe || null,
       });
     }),
   );
   router.put(
     "/academics/offerings/:id/obe",
     route(async (req, res) => {
-      const document = parse(validateObe, req.body.document);
       res.json(
         await transaction(async (client) => {
           const co = await offering(req, client, "obe", true);
+          const governed = (await client.query(`SELECT s.specification,pv.plos FROM obe_course_specifications s JOIN obe_program_versions pv ON pv.id=s.program_version_id WHERE s.id=$1 AND s.organization_id=$2 AND s.state='approved' AND pv.state='published'`, [co.obe_course_specification_id, co.organization_id])).rows[0];
+          const policy = co.rules?.obe;
+          const candidate = { ...req.body.document };
+          if (governed) {
+            candidate.outline = governed.specification.outline;
+            candidate.clos = governed.specification.clos.map((item) => ({ ...item, plos: item.mappings.map((mapping) => mapping.ploCode) }));
+            candidate.plos = governed.plos;
+            if (!candidate.weeklyPlan?.length) candidate.weeklyPlan = governed.specification.weeklyPlan || [];
+            if (!candidate.questions?.length) candidate.questions = governed.specification.assessmentBlueprint || [];
+          }
+          if (policy) {
+            candidate.studentTarget = policy.studentTarget;
+            candidate.cohortTarget = policy.cohortTarget;
+            candidate.calculationPolicy = { directWeight: policy.directWeight, indirectWeight: policy.indirectWeight };
+          }
+          const document = parse(validateObe, candidate);
           const students = await roster(co, client);
           parse(
             (d) =>
@@ -713,6 +729,8 @@ export function createAcademicRouter() {
           const approve = req.params.action === "approve";
           if (file.state !== (approve ? "draft" : "approved"))
             throw fail(409, "Invalid course-file transition.");
+          if (approve && co.obe_course_specification_id && file.updated_by === req.actor.user.id)
+            throw fail(409, "A different authorized academic reviewer must approve this course file.");
           if (
             !approve &&
             (typeof req.body.reason !== "string" || !req.body.reason.trim())
@@ -723,6 +741,10 @@ export function createAcademicRouter() {
             (await roster(co, client)).map((s) => s.id),
           );
           const checks = scrutinize(file.document);
+          if (approve && co.obe_course_specification_id && co.rules?.obe?.requireModeration) {
+            const moderation = await client.query("SELECT 1 FROM obe_assessment_moderations WHERE offering_id=$1 AND revision=$2 AND stage='pre_assessment' AND decision='approved'", [co.id, file.revision]);
+            if (!moderation.rowCount) throw fail(409, "Independent pre-assessment moderation is required by the assigned policy.");
+          }
           if (
             approve &&
             (!results.complete ||

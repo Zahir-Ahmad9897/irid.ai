@@ -29,12 +29,18 @@ export function validateObe(doc) {
   if (
     doc.clos.some(
       (x) =>
-        !Array.isArray(x.plos) ||
-        new Set(x.plos).size !== x.plos.length ||
-        x.plos.some((p) => !plos.has(p)),
+        (!Array.isArray(x.plos) && !Array.isArray(x.mappings)) ||
+        outcomeMappings(x).some((mapping) => !plos.has(mapping.ploCode) || ![1, 2, 3].includes(mapping.strength)),
     )
   )
     throw new Error("CLO mapping references an unknown or duplicate PLO.");
+  if (doc.indirectResults !== undefined && (!Array.isArray(doc.indirectResults) || doc.indirectResults.some((item) => !clos.has(item.clo) || !Number.isFinite(item.percentage) || item.percentage < 0 || item.percentage > 100)))
+    throw new Error("Indirect assessment results need a valid CLO and percentage.");
+  if (doc.calculationPolicy !== undefined) {
+    const { directWeight, indirectWeight } = doc.calculationPolicy || {};
+    if (!Number.isFinite(directWeight) || !Number.isFinite(indirectWeight) || directWeight < 0 || indirectWeight < 0 || Math.abs(directWeight + indirectWeight - 1) > 0.000001)
+      throw new Error("Direct and indirect calculation weights must be non-negative and total 1.");
+  }
   if (
     new Set(doc.questions.map((x) => x.code)).size !== doc.questions.length ||
     doc.questions.some(
@@ -44,7 +50,10 @@ export function validateObe(doc) {
         !Number.isFinite(x.maximum) ||
         x.maximum <= 0 ||
         x.maximum > 10000 ||
-        !text(x.text || "", 5000),
+        !text(x.text || "", 5000) ||
+        (x.taxonomyLevel && !/^[CAP][1-6]$/.test(x.taxonomyLevel)) ||
+        (x.assessmentType && !code(x.assessmentType)) ||
+        (x.weight !== undefined && (!Number.isFinite(x.weight) || x.weight <= 0)),
     )
   )
     throw new Error(
@@ -68,9 +77,9 @@ export function validateObe(doc) {
       !mark.studentId ||
       !questions.has(mark.question) ||
       keys.has(key) ||
-      !Number.isFinite(mark.score) ||
-      mark.score < 0 ||
-      mark.score > questions.get(mark.question).maximum
+      ![undefined, "scored", "absent", "excused", "withdrawn", "incomplete"].includes(mark.status) ||
+      ((mark.status === undefined || mark.status === "scored") && (!Number.isFinite(mark.score) || mark.score < 0 || mark.score > questions.get(mark.question).maximum)) ||
+      (mark.status && mark.status !== "scored" && mark.score !== undefined && mark.score !== null)
     )
       throw new Error("Invalid, duplicate or out-of-range mark.");
     keys.add(key);
@@ -100,23 +109,29 @@ export function validateObe(doc) {
     throw new Error("CQI actions need an owner and valid status.");
   return doc;
 }
+function outcomeMappings(clo) {
+  return Array.isArray(clo.mappings)
+    ? clo.mappings
+    : (clo.plos || []).map((ploCode) => ({ ploCode, strength: 1 }));
+}
 export function calculateAttainment(doc, studentIds) {
   validateObe(doc);
   const roster = new Set(studentIds);
   if (doc.marks.some((x) => !roster.has(x.studentId)))
     throw new Error("Marks include a student outside this offering.");
-  const marks = new Map(
-    doc.marks.map((x) => [`${x.studentId}:${x.question}`, x.score]),
-  );
+  const marks = new Map(doc.marks.map((x) => [`${x.studentId}:${x.question}`, x]));
   const cloResults = doc.clos.map((clo) => {
     const questions = doc.questions.filter((q) => q.clo === clo.code);
     const maximum = questions.reduce((s, q) => s + q.maximum, 0);
     const students = studentIds.map((studentId) => {
       const complete =
         questions.length > 0 &&
-        questions.every((q) => marks.has(`${studentId}:${q.code}`));
+        questions.every((q) => {
+          const mark = marks.get(`${studentId}:${q.code}`);
+          return mark && !["incomplete", "withdrawn"].includes(mark.status);
+        });
       const score = questions.reduce(
-        (s, q) => s + (marks.get(`${studentId}:${q.code}`) || 0),
+        (s, q) => s + (marks.get(`${studentId}:${q.code}`)?.score || 0),
         0,
       );
       const percentage = complete ? (score / maximum) * 100 : null;
@@ -128,24 +143,27 @@ export function calculateAttainment(doc, studentIds) {
     });
     const complete =
       studentIds.length > 0 && students.every((x) => x.attained !== null);
-    const percentage = complete
+    const directPercentage = complete
       ? (students.filter((x) => x.attained).length / studentIds.length) * 100
       : null;
+    const indirect = (doc.indirectResults || []).find((item) => item.clo === clo.code)?.percentage ?? null;
+    const weights = doc.calculationPolicy || { directWeight: 1, indirectWeight: 0 };
+    const percentage = directPercentage === null || (weights.indirectWeight > 0 && indirect === null) ? null : directPercentage * weights.directWeight + (indirect || 0) * weights.indirectWeight;
     return {
       code: clo.code,
       maximum,
       students,
+      directPercentage,
+      indirectPercentage: indirect,
       percentage,
       attained: percentage === null ? null : percentage >= doc.cohortTarget,
     };
   });
   const ploResults = doc.plos.map((plo) => {
-    const linked = cloResults.filter((clo) =>
-      doc.clos.find((x) => x.code === clo.code).plos.includes(plo.code),
-    );
+    const linked = cloResults.map((clo) => ({ result: clo, mapping: outcomeMappings(doc.clos.find((x) => x.code === clo.code)).find((mapping) => mapping.ploCode === plo.code) })).filter((item) => item.mapping);
     const percentage =
-      linked.length && linked.every((x) => x.percentage !== null)
-        ? linked.reduce((s, x) => s + x.percentage, 0) / linked.length
+      linked.length && linked.every((x) => x.result.percentage !== null)
+        ? linked.reduce((s, x) => s + x.result.percentage * x.mapping.strength, 0) / linked.reduce((s, x) => s + x.mapping.strength, 0)
         : null;
     return {
       code: plo.code,
@@ -155,7 +173,7 @@ export function calculateAttainment(doc, studentIds) {
   });
   return {
     method:
-      "question-weighted CLO score; cohort proportion; equal-weight mapped CLO mean for course PLO contribution",
+      "question-weighted direct CLO score; policy-weighted direct/indirect attainment; mapping-strength-weighted course PLO contribution",
     studentTarget: doc.studentTarget,
     cohortTarget: doc.cohortTarget,
     clos: cloResults,
@@ -171,7 +189,7 @@ export function scrutinize(doc) {
     unassessedClos: doc.clos
       .filter((c) => !doc.questions.some((q) => q.clo === c.code))
       .map((c) => c.code),
-    unmappedClos: doc.clos.filter((c) => !c.plos.length).map((c) => c.code),
+    unmappedClos: doc.clos.filter((c) => !outcomeMappings(c).length).map((c) => c.code),
     mode: "deterministic structural checks; academic review required",
   };
 }
