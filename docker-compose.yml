@@ -28,6 +28,7 @@ services:
     build:
       context: ./auth-service
     environment:
+      NODE_ENV: ${NODE_ENV:-development}
       DATABASE_URL: postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-development-secret-change-before-production}
       BETTER_AUTH_URL: http://localhost:3000

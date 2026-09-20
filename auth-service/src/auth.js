@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { betterAuth } from 'better-auth';
 import { admin, jwt, organization } from 'better-auth/plugins';
 import { db } from './db.js';
+import { assertProductionSecurityConfig } from './runtime-config.js';
 import {
   adminAccessControl,
   departmentAdmin,
@@ -17,6 +18,8 @@ const required = ['DATABASE_URL', 'BETTER_AUTH_SECRET', 'BETTER_AUTH_URL'];
 for (const key of required) {
   if (!process.env[key]) throw new Error(`${key} is required`);
 }
+
+assertProductionSecurityConfig(process.env);
 
 const trustedOrigins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000,http://localhost:5173')
   .split(',')
