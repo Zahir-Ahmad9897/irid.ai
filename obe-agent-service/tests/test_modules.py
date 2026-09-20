@@ -6,7 +6,7 @@ from app.workflow import bounded_snapshot, build_workflow, evidence_ids, snapsho
 
 REQUEST = {
     "workflowType": "course_review",
-    "document": {"clos": []},
+    "document": {"clos": [], "plos": [], "questions": [], "marks": []},
     "roster": [{"id": "student-1"}],
     "file": {"id": "file-1", "revision": 3, "state": "draft"},
     "policy": {"id": "policy-1", "version": 2},
@@ -66,3 +66,15 @@ def test_normalization_preserves_human_approval_and_role_fields():
             "code": "GROK_CQI_1",
         }
     ]
+
+
+def test_incomplete_snapshot_fails_preflight_without_correction_calls():
+    incomplete = {**REQUEST, "document": {"clos": []}}
+    graph = build_workflow(FakeReviewer())
+    state = asyncio.run(
+        graph.ainvoke({"request": incomplete, "evidence_ids": evidence_ids(incomplete), "agents": []})
+    )
+    assert state["preflight"]["passed"] is False
+    assert state["verification"]["passed"] is False
+    assert state["verification"]["correctionIterations"] == 0
+    assert all(agent["agent"] != "correction" for agent in state["agents"])

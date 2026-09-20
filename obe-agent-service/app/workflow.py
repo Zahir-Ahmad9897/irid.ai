@@ -95,6 +95,8 @@ def build_workflow(reviewer: Reviewer):
         return {"agents": [*retained, result], "verification": {**state["verification"], "correctionIterations": iteration}}
 
     def after_verification(state: AgentState) -> str:
+        if not state["preflight"]["passed"]:
+            return "end"
         if state["verification"]["passed"] or state["verification"]["correctionIterations"] >= state["verification"]["maxCorrectionIterations"]:
             return "end"
         return "correct"
