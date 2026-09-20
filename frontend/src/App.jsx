@@ -2,6 +2,7 @@ import AcademicWorkspace from './pages/AcademicWorkspace.jsx';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { LocaleProvider } from './context/LocaleContext.jsx';
 import { ToastProvider, NetworkBanner } from './components/ui.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -140,11 +141,13 @@ function AppShell() {
 export default function App() {
   return (
     <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
+      <LocaleProvider>
+        <ToastProvider>
+          <AuthProvider>
           <AppShell />
         </AuthProvider>
-      </ToastProvider>
+        </ToastProvider>
+      </LocaleProvider>
     </BrowserRouter>
   );
 }
