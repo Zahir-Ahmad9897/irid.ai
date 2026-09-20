@@ -10,7 +10,7 @@ import { encryptCameraSecret } from './camera-secrets.js';
 import { cameraAdapterState, cameraProcessingProfile, validateCameraInput } from './camera-policy.js';
 import { announcementAudienceFor, validateAnnouncementInput } from './announcement-policy.js';
 import { administratorCanCorrect, teacherCanEdit } from './gradebook-policy.js';
-import { permanentOrganizationDeletionDenied } from './organization-lifecycle.js';
+import { permanentOrganizationDeletionDenied, validateOrganizationSuspension } from './organization-lifecycle.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE = /^[A-Z][A-Z0-9_-]{1,15}$/;
@@ -36,7 +36,7 @@ async function actorFor(request) {
             EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id = m."organizationId" AND e.module_key = 'attendance_beta' AND e.status = 'active' AND e.starts_at <= NOW() AND (e.ends_at IS NULL OR e.ends_at > NOW())) AS "attendanceEnabled",
              EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id=m."organizationId" AND e.module_key='assessments' AND e.status='active' AND e.starts_at<=NOW() AND (e.ends_at IS NULL OR e.ends_at>NOW())) AS "assessmentsEnabled",
              EXISTS (SELECT 1 FROM organization_entitlements e WHERE e.organization_id=m."organizationId" AND e.module_key='obe' AND e.status='active' AND e.starts_at<=NOW() AND (e.ends_at IS NULL OR e.ends_at>NOW())) AS "obeEnabled"
-       FROM member m JOIN organization o ON o.id = m."organizationId"
+       FROM member m JOIN organization o ON o.id = m."organizationId" AND o.lifecycle_status = 'active'
       WHERE m."userId" = $1 ORDER BY m."createdAt"`,
     [session.user.id],
   );
@@ -113,7 +113,7 @@ export function createManagementRouter() {
     const query = typeof request.query.query === 'string' ? request.query.query.trim().slice(0, 100) : '';
     try {
       const result = await db.query(
-        `SELECT o.id, o.name, o.slug, o."createdAt",
+        `SELECT o.id, o.name, o.slug, o."createdAt", o.lifecycle_status AS "lifecycleStatus",
                 u.id AS "administratorId", u.name AS "administratorName", u.email AS "administratorEmail"
                 ,COALESCE(entitlements.security, 'suspended') AS "securityStatus"
                 ,COALESCE(entitlements.attendance, 'suspended') AS "attendanceStatus", COALESCE(entitlements.assessments,'suspended') AS "assessmentsStatus", COALESCE(entitlements.obe,'suspended') AS "obeStatus"
@@ -263,6 +263,68 @@ export function createManagementRouter() {
     if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
     const denial = permanentOrganizationDeletionDenied();
     return error(response, denial.status, denial.message);
+  });
+
+  router.post('/organizations/:organizationId/suspension', async (request, response) => {
+    if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const organization = await client.query(
+        `SELECT id, name, lifecycle_status AS "lifecycleStatus"
+           FROM organization WHERE id=$1 FOR UPDATE`,
+        [request.params.organizationId],
+      );
+      if (organization.rowCount !== 1) {
+        await client.query('ROLLBACK');
+        return error(response, 404, 'Organization not found.');
+      }
+      let input;
+      try {
+        input = validateOrganizationSuspension(request.body, organization.rows[0].name);
+      } catch (cause) {
+        await client.query('ROLLBACK');
+        return error(response, 400, cause.message);
+      }
+      const previousStatus = organization.rows[0].lifecycleStatus;
+      if (previousStatus === 'suspended') {
+        await client.query('ROLLBACK');
+        return response.json({
+          organization: { id: organization.rows[0].id, name: organization.rows[0].name },
+          status: 'suspended',
+          changed: false,
+        });
+      }
+      await client.query(
+        `UPDATE organization
+            SET lifecycle_status='suspended', lifecycle_changed_at=NOW(), lifecycle_changed_by_user_id=$2
+          WHERE id=$1`,
+        [request.params.organizationId, request.actor.user.id],
+      );
+      await client.query(
+        `UPDATE organization_entitlements
+            SET status='suspended', changed_by_user_id=$2, changed_at=NOW()
+          WHERE organization_id=$1 AND status='active'`,
+        [request.params.organizationId, request.actor.user.id],
+      );
+      await client.query(
+        `INSERT INTO platform_organization_lifecycle_audit
+           (organization_id, organization_name, actor_user_id, action, previous_status, new_status, reason)
+         VALUES ($1,$2,$3,'SUSPEND_ORGANIZATION',$4,'suspended',$5)`,
+        [request.params.organizationId, organization.rows[0].name, request.actor.user.id, previousStatus, input.reason],
+      );
+      await client.query('COMMIT');
+      return response.json({
+        organization: { id: organization.rows[0].id, name: organization.rows[0].name },
+        status: 'suspended',
+        changed: true,
+      });
+    } catch {
+      await client.query('ROLLBACK');
+      return error(response, 409, 'The organization could not be suspended safely.');
+    } finally {
+      client.release();
+    }
   });
 
   router.post('/organizations', async (request, response) => {
