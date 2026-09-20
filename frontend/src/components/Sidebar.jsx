@@ -7,6 +7,7 @@ import {
   Megaphone, Building2, ClipboardCheck, ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLocale } from '../context/LocaleContext.jsx';
 
 const NAV_GROUPS = [
   {
@@ -61,6 +62,7 @@ function activeOrganization(accessContext) {
 
 function Navigation({ onNavigate }) {
   const { user, role, entitlements, accessContext, logout } = useAuth();
+  const { locale, setLocale, t } = useLocale();
   const [switchError, setSwitchError] = useState('');
   const [switching, setSwitching] = useState(false);
   const location = useLocation();
@@ -131,7 +133,7 @@ function Navigation({ onNavigate }) {
         {groups.map((group) => (
           <section key={group.label} aria-labelledby={`nav-${group.label.replace(/\s+/g, '-').toLowerCase()}`} className="mb-md">
             <h2 id={`nav-${group.label.replace(/\s+/g, '-').toLowerCase()}`} className="px-md pb-xs text-caption font-semibold uppercase tracking-wider text-on-surface-muted">
-              {group.label}
+              {t(group.label)}
             </h2>
             <ul className="flex flex-col gap-xs">
               {group.items.map(({ to, label, roleLabels, Icon }) => {
@@ -146,7 +148,7 @@ function Navigation({ onNavigate }) {
                       className={`flex min-h-[44px] items-center gap-md rounded-lg px-md py-sm text-body-sm font-medium transition-colors ${active ? 'border-l-2 border-sidebar-active-border bg-sidebar-active text-primary' : 'text-on-surface-variant hover:bg-surface-hover hover:text-on-surface'}`}
                     >
                       <Icon aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={1.75} />
-                      {resolvedLabel}
+                      {t(resolvedLabel)}
                     </NavLink>
                   </li>
                 );
@@ -166,6 +168,13 @@ function Navigation({ onNavigate }) {
             <LogOut aria-hidden="true" className="mx-auto h-4 w-4" />
           </button>
         </div>
+        <label className="mb-sm block text-caption text-on-surface-muted">
+          <span className="sr-only">Interface language</span>
+          <select value={locale} onChange={(event) => setLocale(event.target.value)} className="input-flat min-h-[40px] w-full px-sm" aria-label="Interface language">
+            <option value="en">English</option>
+            <option value="ur">اردو</option>
+          </select>
+        </label>
         <p className="text-caption text-on-surface-muted">Privacy-first · images are transient</p>
       </div>
     </div>
