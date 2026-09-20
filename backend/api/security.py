@@ -43,7 +43,9 @@ def require_user(request: Request) -> dict:
             return claims
         with get_db() as conn:
             member = conn.execute(
-                'SELECT m.id,m.role FROM member m JOIN "user" u ON u.id=m."userId" '
+                'SELECT m.id,m.role FROM member m '
+                'JOIN "user" u ON u.id=m."userId" '
+                'JOIN organization o ON o.id=m."organizationId" AND o.lifecycle_status=\'active\' '
                 'WHERE m."userId"=%s AND m."organizationId"=%s AND COALESCE(u.banned,false)=false',
                 (claims["sub"], claims.get("organization_id")),
             ).fetchone()
