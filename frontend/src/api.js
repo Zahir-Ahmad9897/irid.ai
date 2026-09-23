@@ -126,6 +126,10 @@ export function fetchLogs(params = {}) {
   return request(`/logs${qs ? `?${qs}` : ''}`);
 }
 
+export function fetchRecognitionReport(date = '') {
+  return request(`/reports/recognition${date ? `?date=${encodeURIComponent(date)}` : ''}`);
+}
+
 /** Return the backend's actual model/readiness state. */
 export function fetchHealth() {
   return request('/health');

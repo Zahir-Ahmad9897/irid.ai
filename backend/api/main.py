@@ -516,10 +516,13 @@ async def delete_identity(name: str, user: dict = Depends(require_security_user)
 
 @app.get("/audit-log", status_code=status.HTTP_200_OK, summary="Get deletion audit log")
 async def get_audit_log(user: dict = Depends(require_security_user)):
-    """Returns the history of deleted identities."""
+    """Return deletion events for the caller's organization only."""
+    if user.get("organization_role") not in {"owner", "org_admin"}:
+        raise HTTPException(status_code=403, detail="Organization-admin access required.")
+    from api.audit_queries import deletion_audit_query
+    query, params = deletion_audit_query(user.get("organization_id"))
     with get_db() as conn:
-        require_admin(user)
-        rows = conn.execute("SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 100").fetchall()
+        rows = conn.execute(query, params).fetchall()
         return rows
 
 
@@ -546,3 +549,31 @@ async def get_logs(status: str = None, search: str = None, user: dict = Depends(
             
         query += " ORDER BY timestamp DESC LIMIT 500"
         return conn.execute(query, params).fetchall()
+
+
+@app.get("/reports/recognition", summary="Count recognition events in the authorized scope")
+async def recognition_report(date: str | None = None, user: dict = Depends(require_security_user)):
+    """Aggregate all matching log rows in PostgreSQL rather than the first 500."""
+    from datetime import date as date_type
+    try:
+        report_date = date_type.fromisoformat(date) if date else None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Date must use YYYY-MM-DD.") from None
+    query = """SELECT COUNT(*) AS total,
+                      COUNT(*) FILTER (WHERE status='known') AS known,
+                      COUNT(*) FILTER (WHERE status='unknown') AS unknown
+                 FROM system_logs WHERE organization_id=%s"""
+    params = [user["organization_id"]]
+    if user.get("organization_role") == "department_admin":
+        departments = user.get("department_ids") or []
+        if not departments:
+            raise HTTPException(status_code=403, detail="Department assignment required.")
+        query += " AND department_id = ANY(%s::uuid[])"
+        params.append(departments)
+    if report_date:
+        query += " AND timestamp >= %s AND timestamp < %s"
+        from datetime import timedelta
+        params.extend([report_date, report_date + timedelta(days=1)])
+    with get_db() as conn:
+        counts = conn.execute(query, params).fetchone()
+    return {"date": date, "total": counts["total"], "known": counts["known"], "unknown": counts["unknown"]}

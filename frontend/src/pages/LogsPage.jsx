@@ -108,6 +108,7 @@ export default function LogsPage() {
         <div>
           <h1 className="text-headline-lg text-on-surface">Entry logs</h1>
           <p className="text-body-sm text-on-surface-variant">Known and unknown detections from cameras in your authorized scope.</p>
+          <p className="text-caption text-on-surface-muted">Showing up to 500 recent records. Search, filters, and CSV export apply only to the loaded records.</p>
         </div>
       </div>
 

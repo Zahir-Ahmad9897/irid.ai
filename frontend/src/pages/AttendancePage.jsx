@@ -28,6 +28,15 @@ export default function AttendancePage() {
           : !state.cameras.length ? <p className="p-lg text-body-sm text-on-surface-muted">No attendance cameras configured. Set one up in Administration.</p>
             : <ul className="divide-y divide-border-subtle">{state.cameras.map((camera) => <li key={camera.id} className="flex flex-wrap items-center justify-between gap-sm px-md py-sm"><div><p className="text-body-sm font-medium">{camera.name}</p><p className="text-caption text-on-surface-muted">{camera.location || 'Location not specified'}</p></div><span className="text-caption text-on-surface-variant">{camera.enabled ? 'Enabled' : 'Disabled'}</span></li>)}</ul>}
     </section>
+    <section aria-labelledby="attendance-workflow" className="flat-card p-md">
+      <h2 id="attendance-workflow" className="text-headline-md">Class attendance workflow</h2>
+      <ol className="mt-sm list-decimal space-y-xs pl-lg text-body-sm text-on-surface-variant">
+        <li>Configure a course, timetable, roster, and attendance camera in Academic setup.</li>
+        <li>The teacher starts the scheduled class from My teaching schedule.</li>
+        <li>Live matches provide evidence; the teacher reviews uncertain or missing students and finalizes the session.</li>
+      </ol>
+      <p className="mt-md text-body-sm text-on-surface-muted">Course attendance percentages and department-wide review are not available in this screen yet.</p>
+    </section>
     <div className="grid gap-md sm:grid-cols-2">
       <Link to="/live" className="flat-card flex items-start gap-md p-md hover:bg-surface-hover"><Video className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span><strong className="block text-body-sm">Open camera check-in</strong><span className="text-body-sm text-on-surface-muted">Select an enabled camera and start the local feed.</span></span></Link>
       <div className="flat-card flex items-start gap-md p-md"><CalendarDays className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><div><strong className="block text-body-sm">Class session review</strong><p className="text-body-sm text-on-surface-muted">Teachers start sessions and review attendance from My teaching schedule. Department administrators manage the timetable in Academic setup.</p></div></div>

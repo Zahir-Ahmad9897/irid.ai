@@ -1,23 +1,9 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react';
 import { SkeletonRow } from './ui.jsx';
+import { toCSV } from '../csv.js';
 
 const PAGE_SIZE = 10;
-
-function toCSV(rows, columns) {
-  const header = columns.map((c) => `"${c.label.replace(/"/g, '""')}"`).join(',');
-  const body = rows
-    .map((row) =>
-      columns
-        .map((c) => {
-          const raw = c.csv ? c.csv(row) : row[c.key];
-          return `"${String(raw ?? '').replace(/"/g, '""')}"`;
-        })
-        .join(',')
-    )
-    .join('\n');
-  return `${header}\n${body}`;
-}
 
 function downloadCSV(rows, columns, filename) {
   const csv = toCSV(rows, columns);
