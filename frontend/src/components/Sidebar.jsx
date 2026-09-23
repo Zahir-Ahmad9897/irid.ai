@@ -9,12 +9,14 @@ import { useAuth } from '../context/AuthContext.jsx';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Overview', Icon: LayoutDashboard, roles: ['org_admin', 'department_admin'], anyModule: true },
-  { to: '/live', label: 'Live recognition', Icon: Video, roles: ['org_admin', 'department_admin'], module: 'security' },
+  { to: '/live', label: 'Camera check-in', Icon: Video, roles: ['org_admin', 'department_admin'], module: 'security' },
   { to: '/recognize', label: 'Image verification', Icon: ScanFace, roles: ['org_admin', 'department_admin'], module: 'security' },
-  { to: '/enroll', label: 'Enroll identity', Icon: UserPlus, roles: ['org_admin', 'department_admin'], anyModule: true },
+  { to: '/enroll', label: 'Face enrollment', Icon: UserPlus, roles: ['org_admin', 'department_admin'], anyModule: true },
   { to: '/bulk-enroll', label: 'Bulk enrollment', Icon: Layers, roles: ['org_admin', 'department_admin'], anyModule: true },
-  { to: '/logs', label: 'Activity log', Icon: ScrollText, roles: ['org_admin', 'department_admin', 'log_viewer'], module: 'security' },
-  { to: '/entities', label: 'Identity directory', Icon: Users, roles: ['org_admin', 'department_admin'], anyModule: true },
+  { to: '/logs', label: 'Entry logs', Icon: ScrollText, roles: ['org_admin', 'department_admin', 'log_viewer'], module: 'security' },
+  { to: '/reports', label: 'Reports', Icon: BookOpenCheck, roles: ['org_admin', 'department_admin', 'log_viewer'], module: 'security' },
+  { to: '/attendance', label: 'Attendance', Icon: CalendarDays, roles: ['org_admin', 'department_admin'], module: 'attendance_beta' },
+  { to: '/entities', label: 'Students & faculty', Icon: Users, roles: ['org_admin', 'department_admin'], anyModule: true },
   { to: '/announcements', label: 'Announcements', Icon: Megaphone, roles: ['org_admin', 'department_admin', 'teacher'] },
   { to: '/administration', label: 'Administration', roleLabels: { department_admin: 'Academic setup' }, Icon: ShieldCheck, roles: ['super_admin', 'org_admin', 'department_admin'] },
   { to: '/teaching', label: 'My teaching schedule', Icon: CalendarDays, roles: ['teacher'], module: 'attendance_beta' },

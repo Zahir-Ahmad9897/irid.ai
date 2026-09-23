@@ -18,12 +18,15 @@ import AdministrationPage from './pages/AdministrationPage.jsx';
 import TeacherSchedulePage from './pages/TeacherSchedulePage.jsx';
 import GradebookPage from './pages/GradebookPage.jsx';
 import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
+import AttendancePage from './pages/AttendancePage.jsx';
+import ReportsPage from './pages/ReportsPage.jsx';
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/logs': 'Activity log',
   '/live': 'Live recognition', '/recognize': 'Image verification',
   '/enroll': 'Enroll identity', '/bulk-enroll': 'Bulk enrollment',
-  '/entities': 'Identity directory',
+  '/entities': 'Students & faculty',
+  '/attendance': 'Attendance', '/reports': 'Recognition report',
   '/administration': 'Administration',
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Class gradebook',
@@ -109,6 +112,8 @@ function AppShell() {
           <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
           <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="attendance_beta"><GradebookPage /></ProtectedRoute>} />
           <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher']}><AnnouncementsPage /></ProtectedRoute>} />
+          <Route path="/attendance" element={<ProtectedRoute roles={['org_admin', 'department_admin']} module="attendance_beta"><AttendancePage /></ProtectedRoute>} />
+          <Route path="/reports" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security"><ReportsPage /></ProtectedRoute>} />
           <Route
             path="/entities"
             element={

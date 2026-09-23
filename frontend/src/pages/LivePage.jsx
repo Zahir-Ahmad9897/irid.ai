@@ -11,7 +11,7 @@ import { managementApi } from '../management-api.js';
 
 const PAD_SAMPLE_INTERVAL_MS = 900;
 const MATCH_COLOR = 'var(--status-success)';
-const UNKNOWN_COLOR = 'var(--status-error)';
+const UNKNOWN_COLOR = 'var(--status-warning)';
 
 export default function LivePage() {
   const toast = useToast();
@@ -23,6 +23,7 @@ export default function LivePage() {
   const scanInFlightRef = useRef(false);
 
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
+  const [cameraLoadError, setCameraLoadError] = useState('');
   const [rawFaces, setRawFaces] = useState([]); // faces as last returned by backend (with similarity)
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState(null);
@@ -34,7 +35,7 @@ export default function LivePage() {
   useEffect(() => { managementApi.listCameras().then((data) => {
     const cameras = data.cameras.filter((camera) => camera.enabled);
     setConfiguredCameras(cameras); setSelectedCameraId((current) => current || cameras[0]?.id || '');
-  }).catch((cause) => setScanError(cause.message)); }, []);
+  }).catch((cause) => setCameraLoadError(cause.message || 'Configured cameras could not be loaded.')); }, []);
 
   // Threshold slider gets its own undo/redo history — the requirement is a
   // general navigation/forms history hook, applied here to the control most
@@ -46,12 +47,9 @@ export default function LivePage() {
     thresholdRef.current = threshold;
   }, [threshold]);
 
-  useEffect(() => {
-    start();
-    return () => {
-      stop();
-      if (scanTimer.current) clearInterval(scanTimer.current);
-    };
+  useEffect(() => () => {
+    stop();
+    if (scanTimer.current) clearInterval(scanTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -132,13 +130,21 @@ export default function LivePage() {
 
   const matchCount = faces.filter((f) => f.matched).length;
 
+  useEffect(() => {
+    if (status !== 'active') {
+      setRawFaces([]);
+      setCameraResult({ purpose: null, attendanceSessionId: null });
+    }
+  }, [status]);
+
   return (
     <div className="max-w-5xl animate-slide-up">
-      <div className="flex items-center justify-between gap-md mb-md">
+      <div className="flex flex-col gap-md border-b border-border-subtle pb-lg mb-lg sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-headline-lg text-on-surface">Live Video Recognition</h1>
-          <p className="text-body-sm text-on-surface-variant">
-            Real-time detection from your camera, matched against enrolled identities.
+          <p className="text-label-sm uppercase tracking-wider text-on-surface-muted">Security / Camera check-in</p>
+          <h1 className="text-headline-lg text-on-surface">Camera check-in</h1>
+          <p className="mt-xs text-body-sm text-on-surface-variant">
+            Select a configured camera, then start the local video feed to check live matches.
           </p>
         </div>
         <button
@@ -156,10 +162,16 @@ export default function LivePage() {
           <option value="">Select an enabled camera…</option>{configuredCameras.map((camera)=><option key={camera.id} value={camera.id}>{camera.name} — {camera.location} ({camera.purpose})</option>)}
         </select>
       </label>
-      {!configuredCameras.length && <p role="alert" className="mb-md text-body-sm text-status-warning">No enabled camera configuration is available. Add and enable a security or attendance camera in Academic setup.</p>}
+      {cameraLoadError && <p role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm text-status-error">Camera list unavailable: {cameraLoadError}</p>}
+      {!configuredCameras.length && !cameraLoadError && <p role="status" className="mb-md rounded-lg border border-border-subtle p-md text-body-sm text-on-surface-variant">No enabled camera is available. An administrator can add one in Academic setup.</p>}
       {cameraResult.purpose === 'attendance' && !cameraResult.attendanceSessionId && <p role="status" className="mb-md text-body-sm text-status-warning">Faces are being recognized, but attendance will not change until the teacher starts the class assigned to this camera.</p>}
       {cameraResult.purpose === 'attendance' && cameraResult.attendanceSessionId && <p role="status" className="mb-md text-body-sm text-status-success">Attendance mode is active. Accepted live matches on the current class roster are marked present.</p>}
 
+      <div role="status" className="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
+        <span className={`h-2 w-2 rounded-full ${status === 'active' ? 'bg-status-success' : 'bg-on-surface-muted'}`} aria-hidden="true" />
+        {status === 'active' ? 'Camera on · frames sent for recognition' : 'Camera off · no frames sent'}
+        {status === 'active' && <button type="button" onClick={stop} className="ml-auto min-h-[40px] rounded-md border border-border-subtle px-md font-medium text-on-surface hover:bg-surface-hover">Stop camera</button>}
+      </div>
       <div className="grid gap-lg lg:grid-cols-3">
         <div className="lg:col-span-2 flat-card p-lg space-y-lg">
           <div className="relative rounded-xl overflow-hidden border border-border-subtle bg-surface-base aspect-video flex items-center justify-center">
@@ -183,6 +195,7 @@ export default function LivePage() {
                 <button
                   type="button"
                   onClick={() => start(deviceId)}
+                  disabled={!selectedCameraId}
                   className="mt-sm btn-primary min-h-[40px] px-md rounded-lg text-body-sm font-medium inline-flex items-center gap-sm"
                 >
                   <Video className="w-4 h-4" />
@@ -198,7 +211,7 @@ export default function LivePage() {
               <label htmlFor="threshold" className="text-label-md text-on-surface">
                 Similarity Threshold
               </label>
-              <span className="text-body-sm font-medium" style={{ color: MATCH_COLOR }}>
+              <span className="text-body-sm font-medium text-on-surface">
                 {threshold.toFixed(2)}
               </span>
             </div>
@@ -213,7 +226,9 @@ export default function LivePage() {
               onMouseUp={thresholdHistory.commit}
               onTouchEnd={thresholdHistory.commit}
               className="w-full range-accent"
+              aria-valuetext={`Similarity threshold ${threshold.toFixed(2)}`}
             />
+            <p className="text-caption text-on-surface-muted">A match requires the similarity score to meet this threshold and the liveness check to pass.</p>
             <div className="flex items-center justify-between text-caption text-on-surface-muted">
               <span>Loose</span>
               <div className="flex gap-sm">
@@ -243,13 +258,13 @@ export default function LivePage() {
         <div className="flat-card p-lg h-fit">
           <div className="flex items-center justify-between mb-md">
             <h2 className="text-label-md text-on-surface">Detections</h2>
-            <span className="text-caption text-on-surface-muted">{matchCount} matched</span>
+            <span className="text-caption text-on-surface-muted">{status === 'active' ? `${matchCount} matched` : 'Waiting for camera'}</span>
           </div>
           {scanError ? (
             <p role="alert" className="text-body-sm text-status-error">{scanError}</p>
           ) : faces.length === 0 ? (
             <p className="text-body-sm text-on-surface-muted">
-              {scanning ? 'Checking liveness…' : 'No faces in frame right now.'}
+              {status !== 'active' ? 'Start the camera to see detections.' : scanning ? 'Checking liveness…' : 'No faces in frame right now.'}
             </p>
           ) : (
             <ul className="space-y-sm">

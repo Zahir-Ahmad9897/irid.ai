@@ -6,16 +6,18 @@ import { managementApi } from '../management-api.js';
 
 const TITLES = {
   '/dashboard': 'Overview',
-  '/live': 'Live recognition',
+  '/live': 'Camera check-in',
   '/recognize': 'Image verification',
-  '/enroll': 'Enroll identity',
+  '/enroll': 'Face enrollment',
   '/bulk-enroll': 'Bulk enrollment',
-  '/logs': 'Activity log',
-  '/entities': 'Identity directory',
+  '/logs': 'Entry logs',
+  '/entities': 'Students & faculty',
   '/administration': 'Administration',
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Class gradebook',
   '/announcements': 'Announcements',
+  '/attendance': 'Attendance',
+  '/reports': 'Recognition report',
 };
 
 export default function AppHeader() {

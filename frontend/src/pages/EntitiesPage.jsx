@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Users, Trash2, ScrollText, GraduationCap, Briefcase, Search } from 'lucide-react';
 import { fetchTenantIdentities, deleteTenantIdentity } from '../api.js';
 import { ConfirmModal, SkeletonCard, useToast } from '../components/ui.jsx';
@@ -20,6 +21,7 @@ function OrganizationIdentityManagement() {
   const [deleting, setDeleting] = useState(false);
   const [directoryType, setDirectoryType] = useState('student');
   const [query, setQuery] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const students = identities.filter((identity) => identity.person_type !== 'faculty');
   const faculty = identities.filter((identity) => identity.person_type === 'faculty');
@@ -32,12 +34,13 @@ function OrganizationIdentityManagement() {
 
   const loadAll = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const data = await fetchTenantIdentities();
       setIdentities(data.identities || []);
       setAuditLog(data.deletions || []);
     } catch (err) {
-      toast.error(err.message || 'Organization identities could not be loaded.');
+      setLoadError(err.message || 'Student records could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -67,15 +70,16 @@ function OrganizationIdentityManagement() {
 
   return (
     <div className="max-w-4xl animate-slide-up">
-      <div className="flex items-center gap-md mb-md">
-        <div className="w-10 h-10 rounded-lg bg-primary-soft flex items-center justify-center">
-          <Users className="w-5 h-5 text-primary" />
-        </div>
+      <header className="flex flex-col gap-md border-b border-border-subtle pb-lg sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-headline-lg text-on-surface">Manage Directory</h1>
-          <p className="text-body-sm text-on-surface-variant">Explore students and faculty enrolled across your organization.</p>
+          <p className="text-label-sm uppercase tracking-wider text-on-surface-muted">People / Directory</p>
+          <h1 className="text-headline-lg text-on-surface">Students</h1>
+          <p className="mt-xs text-body-sm text-on-surface-variant">Find enrolled students and faculty in your organization.</p>
         </div>
-      </div>
+        <Link to="/enroll" className="btn-primary inline-flex min-h-[44px] items-center justify-center gap-sm rounded-lg px-md text-body-sm">
+          <GraduationCap className="h-4 w-4" aria-hidden="true" /> Enroll student
+        </Link>
+      </header>
 
       <div className="flat-card p-xs mb-md" role="tablist" aria-label="Directory type">
         <div className="grid grid-cols-2 gap-xs">
@@ -114,18 +118,24 @@ function OrganizationIdentityManagement() {
         </div>
       </div>
 
+      {loadError && <div role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm">
+        <p className="font-medium text-status-error">Could not load the directory.</p>
+        <p className="mt-xs text-on-surface-variant">{loadError}</p>
+        <button type="button" onClick={loadAll} className="mt-sm min-h-[40px] rounded-md border border-border-subtle bg-surface-elevated px-md font-medium">Try again</button>
+      </div>}
+
       {/* Identity list */}
       {loading ? (
         <div className="space-y-sm">
           <SkeletonCard />
           <SkeletonCard />
         </div>
-      ) : selectedIdentities.length === 0 ? (
+      ) : loadError ? null : selectedIdentities.length === 0 ? (
         <div className="flat-card p-lg text-center text-body-sm text-on-surface-muted">
-          {query ? `No matching ${directoryType === 'faculty' ? 'faculty members' : 'students'} found.` : `No ${directoryType === 'faculty' ? 'faculty members' : 'students'} enrolled yet.`}
+          {query ? 'No matching records. Try another name or registration number.' : 'No enrolled records yet. Use Enroll student to add the first identity.'}
         </div>
       ) : (
-        <ul className="flat-card divide-y divide-glass-border overflow-hidden">
+        <ul className="flat-card divide-y divide-border-subtle overflow-hidden">
           {selectedIdentities.map((identity) => (
             <li key={identity.id || identity.name} className="flex items-center justify-between gap-md px-md py-sm">
               <div className="min-w-0">
@@ -148,7 +158,7 @@ function OrganizationIdentityManagement() {
       {/* Audit log (read-only) */}
       <div className="flex items-center gap-md mt-xl mb-md">
         <div className="w-10 h-10 rounded-lg bg-primary-soft flex items-center justify-center">
-          <ScrollText className="w-5 h-5 text-accent-violet" />
+          <ScrollText className="w-5 h-5 text-primary" />
         </div>
         <div>
           <h2 className="text-headline-md text-on-surface">Deletion Audit Log</h2>
@@ -158,10 +168,10 @@ function OrganizationIdentityManagement() {
 
       {loading ? (
         <SkeletonCard />
-      ) : auditLog.length === 0 ? (
+      ) : loadError ? null : auditLog.length === 0 ? (
         <div className="flat-card p-lg text-center text-body-sm text-on-surface-muted">No deletions recorded.</div>
       ) : (
-        <ul className="flat-card divide-y divide-glass-border overflow-hidden">
+        <ul className="flat-card divide-y divide-border-subtle overflow-hidden">
           {auditLog.map((entry) => (
             <li key={entry.id} className="px-md py-sm">
               <p className="text-body-sm text-on-surface">

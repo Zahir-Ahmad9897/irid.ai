@@ -15,6 +15,8 @@ export default function LogsPage() {
   const toast = useToast();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
 
@@ -22,11 +24,12 @@ export default function LogsPage() {
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setLoadError('');
       try {
         const data = await fetchLogs();
         if (!cancelled) setLogs(Array.isArray(data) ? data : data?.logs || []);
       } catch (err) {
-        if (!cancelled) toast.error('Failed to load system logs.');
+        if (!cancelled) setLoadError(err.message || 'Entry logs could not be loaded.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -35,7 +38,7 @@ export default function LogsPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
     return logs.filter((log) => {
@@ -103,12 +106,12 @@ export default function LogsPage() {
           <ScrollText className="w-5 h-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-headline-lg text-on-surface">Activity log</h1>
+          <h1 className="text-headline-lg text-on-surface">Entry logs</h1>
           <p className="text-body-sm text-on-surface-variant">Known and unknown detections from cameras in your authorized scope.</p>
         </div>
       </div>
 
-      <DataGrid
+      {loadError ? <div role="alert" className="flat-card p-lg text-body-sm"><p className="font-medium text-status-error">Entry logs unavailable.</p><p className="mt-xs text-on-surface-variant">{loadError}</p><button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-sm min-h-[40px] text-primary underline">Try again</button></div> : <DataGrid
         rows={filtered}
         columns={columns}
         loading={loading}
@@ -117,7 +120,7 @@ export default function LogsPage() {
         searchPlaceholder="Search by identity…"
         filters={{ key: 'status', label: 'Filter by status', options: STATUS_OPTIONS, value: status, onChange: setStatus }}
         exportFilename="iridai-logs.csv"
-      />
+      />}
     </div>
   );
 }

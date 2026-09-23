@@ -24,7 +24,7 @@
 
   /* Primary Accent (Cobalt Blue) */
   --accent-primary: #2563EB;
-  --accent-primary-hover: #3B82F6;
+  --accent-primary-hover: #1D4ED8;
   --accent-primary-soft: rgba(37, 99, 235, 0.15);
 
   /* Secondary Accent (Teal) */
@@ -41,7 +41,7 @@
   --status-error-bg: rgba(225, 29, 72, 0.12);
   --status-error-border: rgba(225, 29, 72, 0.25);
   
-  --status-warning: #F59E0B;
+  --status-warning: #92400E;
   --status-warning-bg: rgba(245, 158, 11, 0.12);
   --status-warning-border: rgba(245, 158, 11, 0.25);
   

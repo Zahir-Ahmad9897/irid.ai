@@ -3,17 +3,19 @@ import { Link } from 'react-router-dom';
 import { ScanFace, UserPlus, ShieldCheck, Database, Video, Layers, Users, AlertTriangle, ArrowRight, Activity, Clock, CheckCircle2, RefreshCw, Settings, BookOpen } from 'lucide-react';
 import { listIdentities, fetchHealth, fetchLogs } from '../api.js';
 import { SkeletonCard } from '../components/ui.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const TASKS = [
-  { to: '/live', Icon: Video, label: 'Start live recognition', desc: 'Use a connected camera for continuous matching.' },
+  { to: '/live', Icon: Video, label: 'Camera check-in', desc: 'Use a connected camera for continuous matching.' },
   { to: '/recognize', Icon: ScanFace, label: 'Verify an image', desc: 'Check faces in one locally prepared image.' },
   { to: '/enroll', Icon: UserPlus, label: 'Enroll one identity', desc: 'Add a consented subject with a clear photograph.' },
   { to: '/bulk-enroll', Icon: Layers, label: 'Enroll a batch', desc: 'Review and process multiple named photographs.' },
   { to: '/administration', Icon: Settings, label: 'Administration', desc: 'Manage organization, departments, and roles.' },
-  { to: '/entities', Icon: Users, label: 'Identity Directory', desc: 'Browse and manage enrolled subjects.' },
+  { to: '/entities', Icon: Users, label: 'Students & faculty', desc: 'Browse and manage enrolled subjects.' },
 ];
 
 export default function DashboardPage() {
+  const { entitlements } = useAuth();
   const [identities, setIdentities] = useState(null);
   const [logs, setLogs] = useState(null);
   const [health, setHealth] = useState(null);
@@ -47,9 +49,9 @@ export default function DashboardPage() {
         <div>
           <div className="flex items-center gap-sm mb-xs">
             <Activity className="w-6 h-6 text-primary" />
-            <h1 className="text-display-lg text-on-surface tracking-tight">Command Center</h1>
+            <h1 className="text-display-lg text-on-surface tracking-tight">Operations overview</h1>
           </div>
-          <p className="text-body-md text-on-surface-variant">Real-time biometric operations overview.</p>
+          <p className="text-body-md text-on-surface-variant">Review live system data and open the work you need.</p>
         </div>
       </div>
 
@@ -60,7 +62,7 @@ export default function DashboardPage() {
           <section aria-labelledby="quick-actions">
             <h2 id="quick-actions" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">Quick Actions</h2>
             <div className="grid sm:grid-cols-2 gap-sm">
-              {TASKS.map(({ to, Icon, label, desc }) => (
+              {TASKS.filter(({ to }) => !['/live', '/recognize'].includes(to) || entitlements?.security).map(({ to, Icon, label, desc }) => (
                 <Link key={to} to={to} className="group flat-card p-md flex flex-col gap-sm hover:border-primary transition-all">
                   <div className="flex items-center gap-sm text-primary">
                     <Icon aria-hidden="true" className="w-5 h-5 shrink-0" strokeWidth={2} />
