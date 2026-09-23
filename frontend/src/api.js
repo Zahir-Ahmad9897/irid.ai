@@ -66,7 +66,7 @@ export async function recognizeFaces(imageFile, threshold, { mode = 'image', str
   const image = await prepareImagePayload(imageFile);
   const data = await request('/recognize/base64', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(mode === 'video' && streamId ? { 'X-Recognition-Stream': streamId } : {}) },
     body: JSON.stringify({ threshold, mode, stream_id: streamId, camera_id: cameraId, ...image }),
   });
 
@@ -81,7 +81,7 @@ export async function recognizeFaces(imageFile, threshold, { mode = 'image', str
 export async function recognizeAttendanceFaces(imageFile, sessionId, streamId, threshold = 0.45) {
   const image = await prepareImagePayload(imageFile);
   const data = await request(`/attendance/sessions/${encodeURIComponent(sessionId)}/recognize/base64`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Recognition-Stream': streamId },
     body: JSON.stringify({ threshold, mode: 'video', stream_id: streamId, ...image }),
   });
   return { data, imageDims: { w: image.width, h: image.height } };

@@ -12,23 +12,20 @@ The initial deployment target is **UET Mardan**, operating as a pilot to validat
 
 ## Architecture Overview
 
-irid.ai is a multi-tenant SaaS application composed of four primary services operating in a Docker Compose environment.
+irid.ai has three application-service boundaries in Docker Compose: frontend gateway, auth/academic control plane, and security inference. PostgreSQL and Qdrant are shared data services.
 
 ```text
-┌─────────────────┐     ┌──────────────────────┐     ┌───────────────────┐
-│   React/Vite    │────▶│  Better Auth (Node)  │────▶│   PostgreSQL 16   │
-│   (Tailwind)    │     │  Express + JWT/JWKS   │     │   (pgvector img)  │
-│   Port 3000     │     │  Port 3005            │     │   Port 5432       │
-└───────┬─────────┘     └──────────────────────┘     └─────────┬─────────┘
-        │                                                       │
-        │ JWT Bearer                                            │
-        ▼                                                       │
-┌─────────────────┐     ┌──────────────────────┐               │
-│   FastAPI/ONNX  │────▶│   Qdrant v1.15.5     │               │
-│   Port 8000     │     │   Port 6333           │               │
-│   (Backend)     │─────│───────────────────────│───────────────┘
-└─────────────────┘     └──────────────────────┘
+Browser → Frontend / NGINX gateway → Auth + academic control plane → PostgreSQL
+                             └──────→ Security inference replicas → Qdrant
+                                               └───────────────→ PostgreSQL
 ```
+
+NGINX balances ordinary security calls across available replicas and keeps
+video frames from one stream on the same replica for temporal liveness checks.
+The auth/academic service remains single-instance. The OBE agent described in
+project plans is not a deployed service in this repository. See
+[Security service scaling](docs/security-scaling.md) for startup, routing,
+failure behavior, and capacity limits.
 
 ### Technology Stack
 

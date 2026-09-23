@@ -19,7 +19,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 import cv2
 import numpy as np
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.schemas import (
@@ -38,6 +38,7 @@ from src.db import close_db, compensate_failed_vector_enrollment, init_db, inser
 from src.config import ARCFACE_MODEL_VERSION
 from src.camera_pipeline import requires_liveness
 from src.vector_store import VectorIdentity, VectorStoreError, VectorValidationError
+from src.capacity import CapacityBusy, InferenceCapacity, validate_stream_affinity
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +73,14 @@ async def lifespan(app: FastAPI):
     """Initialize heavy resources at startup, clean up on shutdown."""
     logger.info("Initializing PostgreSQL database...")
     init_db()
+    app.state.inference_capacity = InferenceCapacity()
     try:
         logger.info("Loading FaceRecognizer model...")
         app.state.recognizer = FaceRecognizer()
         logger.info("FaceRecognizer ready.")
         yield
     finally:
+        app.state.inference_capacity.close()
         close_db()
         logger.info("Shutting down.")
 
@@ -96,6 +99,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+async def execute_inference(function, *args):
+    try:
+        return await app.state.inference_capacity.run(function, *args)
+    except CapacityBusy as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "1"}
+        ) from exc
+
+
+def check_stream_affinity(mode: str, stream_id: str | None, header: str | None) -> None:
+    try:
+        validate_stream_affinity(
+            mode, stream_id, header,
+            required=os.getenv("REQUIRE_STREAM_AFFINITY_HEADER", "false").lower() == "true",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def decode_image_file(file_bytes: bytes) -> np.ndarray:
@@ -288,14 +310,15 @@ def run_recognition(
 
 
 @app.get("/health", status_code=status.HTTP_200_OK)
-async def health_check() -> dict:
+def health_check() -> dict:
     """Health check endpoint to verify service status."""
     recognizer = app.state.recognizer
+    model_health = recognizer.health_check()
     return {
-        "status": "healthy" if recognizer.vector_store.health_check() else "degraded",
+        "status": "healthy" if model_health["vector_store_ready"] else "degraded",
         "recognition_model": recognizer.onnx_model_path.name,
         "liveness_model": recognizer.liveness_detector.model_id if recognizer.liveness_detector else None,
-        **recognizer.health_check(),
+        **model_health,
     }
 
 
@@ -325,17 +348,20 @@ async def enroll_face(
             detail="Name parameter cannot be empty.",
         )
 
-    file_bytes = await file.read()
-    image = decode_image_file(file_bytes)
-
-    return run_enrollment(name, image, user, registration_number, department_id, person_type, semester_id, batch_number, [])
+    file_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    return await execute_inference(
+        lambda: run_enrollment(
+            name, decode_image_file(file_bytes), user, registration_number,
+            department_id, person_type, semester_id, batch_number, [],
+        )
+    )
 
 
 @app.post("/enroll/base64", response_model=EnrollmentResponse, summary="Enroll from a transient base64 image")
 async def enroll_face_base64(
     payload: Base64EnrollmentRequest, user: dict = Depends(require_enrollment_user)
 ) -> EnrollmentResponse:
-    return run_enrollment(
+    return await execute_inference(lambda: run_enrollment(
         payload.name,
         decode_base64_image(payload.image_base64),
         user,
@@ -346,7 +372,7 @@ async def enroll_face_base64(
         payload.batch_number,
         payload.course_offering_ids,
         True,
-    )
+    ))
 
 
 @app.post(
@@ -366,29 +392,36 @@ async def recognize_face(
     mode: str = Form("image", pattern="^(image|video)$"),
     stream_id: str | None = Form(None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
     camera_id: str | None = Form(None, min_length=36, max_length=36),
+    recognition_stream: str | None = Header(None, alias="X-Recognition-Stream"),
     user: dict = Depends(require_security_user),
 ) -> RecognitionResponse:
     """
     Detects faces in an uploaded image and identifies them against the gallery database.
     """
-    file_bytes = await file.read()
-    image = decode_image_file(file_bytes)
-
-    return run_recognition(image, threshold, user, mode, stream_id, camera_id)
+    check_stream_affinity(mode, stream_id, recognition_stream)
+    file_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    return await execute_inference(
+        lambda: run_recognition(
+            decode_image_file(file_bytes), threshold, user, mode, stream_id, camera_id,
+        )
+    )
 
 
 @app.post("/recognize/base64", response_model=RecognitionResponse, summary="Recognize from a transient base64 image")
 async def recognize_face_base64(
-    payload: Base64RecognitionRequest, user: dict = Depends(require_security_user)
+    payload: Base64RecognitionRequest,
+    recognition_stream: str | None = Header(None, alias="X-Recognition-Stream"),
+    user: dict = Depends(require_security_user),
 ) -> RecognitionResponse:
-    return run_recognition(
+    check_stream_affinity(payload.mode, payload.stream_id, recognition_stream)
+    return await execute_inference(lambda: run_recognition(
         decode_base64_image(payload.image_base64),
         payload.threshold,
         user,
         payload.mode,
         payload.stream_id,
         payload.camera_id,
-    )
+    ))
 
 
 @app.post(
@@ -399,8 +432,10 @@ async def recognize_face_base64(
 async def recognize_attendance_base64(
     session_id: str,
     payload: Base64RecognitionRequest,
+    recognition_stream: str | None = Header(None, alias="X-Recognition-Stream"),
     user: dict = Depends(require_attendance_user),
 ) -> RecognitionResponse:
+    check_stream_affinity("video", payload.stream_id, recognition_stream)
     if user.get("organization_role") != "teacher":
         raise HTTPException(status_code=403, detail="Teacher attendance access required.")
     with get_db() as conn:
@@ -412,10 +447,10 @@ async def recognize_attendance_base64(
         ).fetchone()
     if not session or not session["camera_id"]:
         raise HTTPException(status_code=404, detail="Your active attendance session was not found.")
-    return run_recognition(
+    return await execute_inference(lambda: run_recognition(
         decode_base64_image(payload.image_base64), payload.threshold, user,
         "video", payload.stream_id, session["camera_id"],
-    )
+    ))
 
 
 @app.get(
@@ -424,7 +459,7 @@ async def recognize_attendance_base64(
     status_code=status.HTTP_200_OK,
     summary="List all enrolled identities",
 )
-async def list_identities(user: dict = Depends(require_security_user)):
+def list_identities(user: dict = Depends(require_security_user)):
     """Returns a list of unique enrolled identities with their sample counts."""
     recognizer = app.state.recognizer
     return recognizer.get_identities(user["organization_id"])
@@ -527,7 +562,7 @@ async def get_audit_log(user: dict = Depends(require_security_user)):
 
 
 @app.get("/logs", status_code=status.HTTP_200_OK, summary="Get system recognition logs")
-async def get_logs(status: str = None, search: str = None, user: dict = Depends(require_security_user)):
+def get_logs(status: str = None, search: str = None, user: dict = Depends(require_security_user)):
     """Returns system logs with optional filtering by status (known/unknown) and search string."""
     with get_db() as conn:
         query = "SELECT * FROM system_logs WHERE organization_id = %s"
@@ -552,7 +587,7 @@ async def get_logs(status: str = None, search: str = None, user: dict = Depends(
 
 
 @app.get("/reports/recognition", summary="Count recognition events in the authorized scope")
-async def recognition_report(date: str | None = None, user: dict = Depends(require_security_user)):
+def recognition_report(date: str | None = None, user: dict = Depends(require_security_user)):
     """Aggregate all matching log rows in PostgreSQL rather than the first 500."""
     from datetime import date as date_type
     try:

@@ -43,13 +43,12 @@ services:
     build: 
       context: ./backend
       dockerfile: Dockerfile
-    container_name: face_auth_backend
-    ports:
-      - "8000:8000"
+    # Security inference is the only application service replicated by default.
+    # Adjust with: docker compose up -d --scale backend=3
+    scale: 2
+    restart: unless-stopped
     volumes:
-      # Mount data so enrolled faces persist across container restarts
-      - ./backend/data:/app/data
-      # Cache Hugging Face models so they don't re-download on every restart
+      # Qdrant stores enrolled vectors; model caches are shared across workers.
       - hf_cache:/root/.cache/huggingface
       # Cache InsightFace models (buffalo_l etc.) so they don't re-download
       - insightface_cache:/root/.insightface
@@ -73,6 +72,8 @@ services:
       - LIVENESS_TRACK_TTL_SECONDS=${LIVENESS_TRACK_TTL_SECONDS:-3}
       - LIVENESS_TRACK_IOU_THRESHOLD=${LIVENESS_TRACK_IOU_THRESHOLD:-0.50}
       - LIVENESS_MAX_STREAMS=${LIVENESS_MAX_STREAMS:-256}
+      - INFERENCE_MAX_IN_FLIGHT=${INFERENCE_MAX_IN_FLIGHT:-2}
+      - REQUIRE_STREAM_AFFINITY_HEADER=true
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,12 +81,17 @@ services:
         condition: service_started
       qdrant:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5))['status']=='healthy'"]
+      interval: 30s
+      timeout: 8s
+      start_period: 120s
+      retries: 3
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: face_auth_frontend
     ports:
       - "3000:80"
     depends_on:

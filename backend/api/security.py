@@ -16,7 +16,7 @@ def jwks_client() -> PyJWKClient:
     return PyJWKClient(url, cache_keys=True, lifespan=3600)
 
 
-async def require_user(request: Request) -> dict:
+def require_user(request: Request) -> dict:
     if os.getenv("AUTH_DISABLED", "false").lower() == "true":
         if os.getenv("ENVIRONMENT", "development") == "production":
             raise RuntimeError("AUTH_DISABLED cannot be used in production")

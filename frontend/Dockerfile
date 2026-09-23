@@ -9,7 +9,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Serve with Nginx
-FROM nginx:alpine
+FROM nginx:1.29-alpine
 # Copy the built assets from the Vite output folder ('dist') to Nginx
 COPY --from=build /app/dist /usr/share/nginx/html
 # Use custom nginx config with API reverse proxy
