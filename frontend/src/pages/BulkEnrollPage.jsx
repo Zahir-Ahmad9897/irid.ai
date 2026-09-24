@@ -5,6 +5,7 @@ import { Modal, useToast } from '../components/ui.jsx';
 import { candidateKey, duplicateRegistrationNumbers, identityFromFilename, semestersForDepartment, validBulkCandidate } from '../lib/bulkEnrollment.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { managementApi } from '../management-api.js';
+import CredentialPasswordField from '../components/CredentialPasswordField.jsx';
 
 let idSeq = 0;
 const inputClass = 'input-flat mt-xs min-h-[44px] w-full rounded-md px-sm';
@@ -24,9 +25,15 @@ function CandidateEditor({ draft, setDraft, departments, semesters, onSave, onCl
         <TextField label={draft.personType === 'faculty' ? 'Staff / employee ID' : 'Registration number'} value={draft.registrationNumber} maxLength={80} onChange={(event) => setDraft({ ...draft, registrationNumber: event.target.value.toUpperCase() })} />
         <SelectField label="Department" value={draft.departmentId} onChange={(event) => changeDepartment(event.target.value)}><option value="">Select department…</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</SelectField>
         {draft.personType === 'student' && <><SelectField label="Semester" value={draft.semesterId} onChange={(event) => setDraft({ ...draft, semesterId: event.target.value })}><option value="">Select semester…</option>{choices.map((item) => <option key={item.id} value={item.id}>{item.name}{item.semesterType ? ` — ${item.semesterType}` : ''}</option>)}</SelectField><TextField label="Batch number (optional)" value={draft.batchNumber} maxLength={80} onChange={(event) => setDraft({ ...draft, batchNumber: event.target.value })} /></>}
+        {draft.personType === 'faculty' && <>
+          <TextField label="Login email" type="email" autoComplete="off" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
+          <CredentialPasswordField id={`bulk-password-${draft.id}`} label="Initial password (12+ characters)" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} minLength={12} />
+          <CredentialPasswordField id={`bulk-confirm-password-${draft.id}`} label="Confirm password" value={draft.confirmPassword} onChange={(event) => setDraft({ ...draft, confirmPassword: event.target.value })} minLength={12} invalid={draft.password && draft.confirmPassword && draft.password !== draft.confirmPassword} />
+          {draft.password && draft.confirmPassword && draft.password !== draft.confirmPassword && <p role="alert" className="text-body-sm text-status-error">Passwords do not match.</p>}
+        </>}
       </div>
     </div>
-    {!validBulkCandidate(draft) && <p role="alert" className="mt-md text-body-sm text-status-error">Complete the name, unique ID, department and student semester before saving.</p>}
+    {!validBulkCandidate(draft) && <p role="alert" className="mt-md text-body-sm text-status-error">Complete the name, unique ID, department, and student semester or faculty login credentials before saving.</p>}
   </Modal>;
 }
 
@@ -53,7 +60,7 @@ export default function BulkEnrollPage() {
     if (rejected.length) toast.error(`${rejected.length} file(s) rejected. Use JPG/PNG up to 10 MB.`);
     if (accepted.length < incoming.length - rejected.length) toast.error('Duplicate photos were skipped.');
     if (!accepted.length) return;
-    const additions = accepted.map((file) => { const previewUrl = URL.createObjectURL(file); previewUrls.current.add(previewUrl); return { id: ++idSeq, file, previewUrl, ...identityFromFilename(file.name), personType: defaultPersonType, departmentId: defaultDepartmentId, semesterId: '', batchNumber: '', progress: 0, status: 'pending', error: null }; });
+    const additions = accepted.map((file) => { const previewUrl = URL.createObjectURL(file); previewUrls.current.add(previewUrl); return { id: ++idSeq, file, previewUrl, ...identityFromFilename(file.name), personType: defaultPersonType, departmentId: defaultDepartmentId, semesterId: '', batchNumber: '', email: '', password: '', confirmPassword: '', progress: 0, status: 'pending', error: null }; });
     setItems((previous) => [...previous, ...additions]);
   }, [defaultDepartmentId, defaultPersonType, items, toast]);
 
@@ -63,7 +70,13 @@ export default function BulkEnrollPage() {
     const pending = items.filter((item) => item.status === 'pending' || item.status === 'error'); let failed = 0;
     for (const item of pending) {
       updateItem(item.id, { status: 'encoding', progress: 0, error: null });
-      try { await enrollIdentityWithProgress(item.file, item.name, (progress) => updateItem(item.id, { progress }), { registrationNumber: item.registrationNumber, departmentId: item.departmentId, personType: item.personType, semesterId: item.semesterId, batchNumber: item.batchNumber }); updateItem(item.id, { status: 'done', progress: 100 }); }
+      try {
+        const result = await enrollIdentityWithProgress(item.file, item.name, (progress) => updateItem(item.id, { progress }), { registrationNumber: item.registrationNumber, departmentId: item.departmentId, personType: item.personType, semesterId: item.semesterId, batchNumber: item.batchNumber });
+        if (item.personType === 'faculty') {
+          await managementApi.createTeacher({ personId: result.person_id, name: item.name.trim(), specialization: '', email: item.email.trim(), password: item.password, departmentId: item.departmentId });
+        }
+        updateItem(item.id, { status: 'done', progress: 100 });
+      }
       catch (error) { failed += 1; updateItem(item.id, { status: 'error', error: error.message || 'Enrollment failed.' }); }
     }
     if (!failed) toast.success('Bulk enrollment complete.'); else toast.error(`${failed} candidate(s) failed — correct details and retry.`);
@@ -80,6 +93,6 @@ export default function BulkEnrollPage() {
     <div onClick={() => inputRef.current?.click()} onDragOver={(event) => { event.preventDefault(); setIsDragActive(true); }} onDragLeave={() => setIsDragActive(false)} onDrop={(event) => { event.preventDefault(); setIsDragActive(false); addFiles(event.dataTransfer.files); }} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inputRef.current?.click(); } }} className={`flex flex-col items-center justify-center w-full min-h-[180px] border-2 border-dashed rounded-xl cursor-pointer transition-colors ${isDragActive ? 'border-accent-cyan bg-primary-soft' : 'border-border-subtle-light bg-surface-base hover:bg-surface-hover'}`}><input ref={inputRef} type="file" multiple accept="image/jpeg,image/jpg,image/png" className="hidden" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} /><UploadCloud className="w-8 h-8 text-on-surface-variant mb-sm" /><p className="font-medium">Choose multiple passport-size photos</p><p className="text-body-sm text-on-surface-muted">JPG or PNG · 10 MB maximum · one face per photo</p></div>
     {items.length > 0 && <div className="mt-lg grid gap-md sm:grid-cols-2 lg:grid-cols-3">{items.map((item) => { const duplicate = duplicateIds.has(item.registrationNumber.trim().toUpperCase()); return <article key={item.id} className="flat-card p-md"><div className="flex gap-md"><img src={item.previewUrl} alt={`Passport preview for ${item.name || item.file.name}`} className="h-32 w-24 shrink-0 rounded-md border border-border-subtle object-cover" /><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-xs"><div><p className="font-semibold break-words">{item.name || 'Name required'}</p><p className="text-caption text-on-surface-muted break-all">{item.registrationNumber || 'ID required'}</p></div>{item.status === 'done' ? <CheckCircle2 className="w-5 h-5 text-status-success" /> : item.status === 'error' ? <XCircle className="w-5 h-5 text-status-error" /> : item.status === 'encoding' ? <Loader2 className="w-5 h-5 text-primary animate-spin" /> : null}</div><p className="text-caption mt-xs capitalize">{item.personType}</p><p className={`text-caption mt-xs ${validBulkCandidate(item) && !duplicate ? 'text-status-success' : 'text-status-error'}`}>{duplicate ? 'Duplicate ID in this batch' : validBulkCandidate(item) ? 'Details complete' : 'Edit required fields'}</p></div></div><div className="mt-sm h-1.5 rounded-full bg-surface-hover overflow-hidden"><div className={`h-full ${item.status === 'error' ? 'bg-status-error' : 'bg-primary'}`} style={{ width: `${item.progress}%` }} /></div>{item.error && <p role="alert" className="text-caption text-status-error mt-xs">{item.error}</p>}<div className="mt-sm flex justify-between"><button type="button" className="btn-secondary min-h-[44px] px-sm rounded-md inline-flex items-center gap-xs" disabled={item.status === 'encoding' || item.status === 'done'} onClick={() => setEditDraft({ ...item })}><Pencil className="w-4 h-4" />Edit</button><button type="button" onClick={() => removeItem(item.id)} disabled={item.status === 'encoding'} className="min-h-[44px] min-w-[44px] rounded-md text-on-surface-muted hover:bg-surface-hover disabled:opacity-30" aria-label={`Remove ${item.name || item.file.name}`}><X className="w-4 h-4 mx-auto" /></button></div></article>; })}</div>}
     {items.length > 0 && <div className="mt-md flex items-center justify-between gap-md"><p className="text-body-sm">{doneCount} of {items.length} enrolled</p><button type="button" onClick={runEnrollment} disabled={!canRun || isRunning} className="btn-primary min-h-[44px] px-lg rounded-lg disabled:opacity-40">{isRunning ? 'Enrolling…' : 'Enroll valid batch'}</button></div>}
-    <CandidateEditor draft={editDraft} setDraft={setEditDraft} departments={catalog.departments} semesters={catalog.semesters} onClose={() => setEditDraft(null)} onSave={() => { updateItem(editDraft.id, { name: editDraft.name.trim(), registrationNumber: editDraft.registrationNumber.trim().toUpperCase(), personType: editDraft.personType, departmentId: editDraft.departmentId, semesterId: editDraft.personType === 'student' ? editDraft.semesterId : '', batchNumber: editDraft.personType === 'student' ? editDraft.batchNumber.trim() : '' }); setEditDraft(null); }} />
+    <CandidateEditor draft={editDraft} setDraft={setEditDraft} departments={catalog.departments} semesters={catalog.semesters} onClose={() => setEditDraft(null)} onSave={() => { updateItem(editDraft.id, { name: editDraft.name.trim(), registrationNumber: editDraft.registrationNumber.trim().toUpperCase(), personType: editDraft.personType, departmentId: editDraft.departmentId, semesterId: editDraft.personType === 'student' ? editDraft.semesterId : '', batchNumber: editDraft.personType === 'student' ? editDraft.batchNumber.trim() : '', email: editDraft.personType === 'faculty' ? editDraft.email.trim() : '', password: editDraft.personType === 'faculty' ? editDraft.password : '', confirmPassword: editDraft.personType === 'faculty' ? editDraft.confirmPassword : '' }); setEditDraft(null); }} />
   </div>;
 }

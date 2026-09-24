@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useStickyState } from '../hooks/useStickyState.js';
 import { Loader2, ShieldCheck, Users } from 'lucide-react';
 import StatusBanner from '../components/StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
@@ -19,8 +20,8 @@ function Field({ id, label, type = 'text', value, onChange, autoComplete, minLen
 
 function ProvisionForm({ kind, onCreated }) {
   const organization = kind === 'organization';
-  const [scope, setScope] = useState(organization ? { organizationName: '', organizationSlug: '' } : { departmentName: '', departmentCode: '' });
-  const [account, setAccount] = useState(emptyAccount);
+  const [scope, setScope] = useStickyState(organization ? { organizationName: '', organizationSlug: '' } : { departmentName: '', departmentCode: '' }, `provision-scope-${kind}`);
+  const [account, setAccount] = useStickyState(emptyAccount, `provision-account-${kind}`);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [state, setState] = useState({ pending: false, error: '', success: '' });

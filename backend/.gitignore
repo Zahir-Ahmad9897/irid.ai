@@ -6,3 +6,4 @@ venv/
 models/*.onnx
 .pytest_cache/
 *.egg-info/
+backend/qdrant_data/

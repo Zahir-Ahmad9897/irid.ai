@@ -79,7 +79,7 @@ class IdentityDeletionResponse(BaseModel):
     status: str
     message: str
     deleted_name: str
-    removed_samples: int = Field(..., ge=1)
+    removed_samples: int = Field(..., ge=0)
 
 
 class Base64Image(BaseModel):

@@ -1,0 +1,53 @@
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+
+from api.core.image_io import MAX_UPLOAD_BYTES, decode_base64_image, decode_image_file
+from api.core.inference import execute_inference
+from api.deps import get_capacity, get_recognizer, require_enrollment_user
+from api.schemas import Base64EnrollmentRequest, EnrollmentResponse
+from api.services.enrollment import EnrollmentCommand, enroll_person
+
+router = APIRouter(tags=["enrollment"])
+
+
+@router.post("/enroll", response_model=EnrollmentResponse, status_code=status.HTTP_200_OK,
+             summary="Enroll a new face identity")
+async def enroll_face(
+    name: str = Form(..., description="Name or unique ID of the person to enroll"),
+    file: UploadFile = File(..., description="Image file containing a single face"),
+    registration_number: str | None = Form(None, max_length=80),
+    department_id: str | None = Form(None),
+    person_type: str = Form("student", pattern="^(student|faculty)$"),
+    semester_id: str | None = Form(None),
+    batch_number: str | None = Form(None, max_length=80),
+    user: dict = Depends(require_enrollment_user),
+    recognizer=Depends(get_recognizer),
+    capacity=Depends(get_capacity),
+) -> EnrollmentResponse:
+    """Enrolls one person from an uploaded image that contains exactly one face."""
+    file_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
+    cmd = EnrollmentCommand(
+        name=name, registration_number=registration_number, department_id=department_id,
+        person_type=person_type, semester_id=semester_id, batch_number=batch_number,
+    )
+    return await execute_inference(
+        capacity, lambda: enroll_person(recognizer, user, cmd, decode_image_file(file_bytes))
+    )
+
+
+@router.post("/enroll/base64", response_model=EnrollmentResponse,
+             summary="Enroll from a transient base64 image")
+async def enroll_face_base64(
+    payload: Base64EnrollmentRequest,
+    user: dict = Depends(require_enrollment_user),
+    recognizer=Depends(get_recognizer),
+    capacity=Depends(get_capacity),
+) -> EnrollmentResponse:
+    cmd = EnrollmentCommand(
+        name=payload.name, registration_number=payload.registration_number,
+        department_id=payload.department_id, person_type=payload.person_type,
+        semester_id=payload.semester_id, batch_number=payload.batch_number,
+        course_offering_ids=payload.course_offering_ids, require_class_metadata=True,
+    )
+    return await execute_inference(
+        capacity, lambda: enroll_person(recognizer, user, cmd, decode_base64_image(payload.image_base64))
+    )

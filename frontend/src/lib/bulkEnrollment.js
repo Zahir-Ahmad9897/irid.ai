@@ -12,11 +12,18 @@ export function validBulkIdentity(item) {
 }
 
 export function validBulkCandidate(item) {
+  const facultyCredentialsValid = item.personType !== 'faculty' || (
+    Boolean(item.email?.trim()) &&
+    (item.password || '').length >= 12 &&
+    item.password === item.confirmPassword
+  );
+  
   return (
     validBulkIdentity(item) &&
     ['student', 'faculty'].includes(item.personType) &&
     Boolean(item.departmentId) &&
-    (item.personType === 'faculty' || Boolean(item.semesterId))
+    (item.personType === 'faculty' || Boolean(item.semesterId)) &&
+    facultyCredentialsValid
   );
 }
 

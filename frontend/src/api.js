@@ -163,47 +163,24 @@ export function deleteAllTenantIdentities(reason, confirmation) { return request
  * @param {string} name
  * @param {(pct:number)=>void} onProgress
  */
-export function enrollIdentityWithProgress(file, name, onProgress, options = {}) {
-  return new Promise(async (resolve, reject) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('name', name);
-    formData.append('registration_number', options.registrationNumber);
-    if (options.departmentId) formData.append('department_id', options.departmentId);
-    formData.append('person_type', options.personType || 'student');
-    if (options.personType !== 'faculty' && options.semesterId) {
-      formData.append('semester_id', options.semesterId);
-    }
-    if (options.personType !== 'faculty' && options.batchNumber) {
-      formData.append('batch_number', options.batchNumber);
-    }
-
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_URL}/enroll`);
-    try {
-      xhr.setRequestHeader('Authorization', `Bearer ${await getApiAccessToken()}`);
-    } catch (error) {
-      reject(error);
-      return;
-    }
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => {
-      let body = null;
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {
-        // non-JSON body is fine
-      }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress(100);
-        resolve(body);
-      } else {
-        reject(new Error(body?.detail || body?.message || `Request failed (${xhr.status})`));
-      }
-    };
-    xhr.onerror = () => reject(new Error('Could not reach the server. Check your connection.'));
-    xhr.send(formData);
+export async function enrollIdentityWithProgress(file, name, onProgress, options = {}) {
+  onProgress(10);
+  const image = await prepareImagePayload(file); // resize + strip metadata, same as single enrollment
+  onProgress(50);
+  const result = await request('/enroll/base64', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      registration_number: options.registrationNumber || undefined,
+      department_id: options.departmentId || undefined,
+      person_type: options.personType || 'student',
+      semester_id: options.personType !== 'faculty' ? options.semesterId || undefined : undefined,
+      batch_number: options.personType !== 'faculty' ? options.batchNumber || undefined : undefined,
+      course_offering_ids: options.courseOfferingIds || [],
+      ...image,
+    }),
   });
+  onProgress(100);
+  return result;
 }

@@ -110,7 +110,7 @@ class FaceRecognizer:
 
     def commit_enrollment(self, identity: VectorIdentity, embedding: np.ndarray) -> dict:
         point_ids = self.vector_store.upsert_embeddings(identity, [embedding])
-        samples = next((item["samples"] for item in self.vector_store.list_identities(identity.organization_id) if item["id"] == identity.person_id), 1)
+        samples = self.vector_store.count_person(identity.organization_id, identity.person_id) or 1
         return {
             "status": "success",
             "message": f"Successfully enrolled '{identity.display_name}'. Total samples: {samples}",

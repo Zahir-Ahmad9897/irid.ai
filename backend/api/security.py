@@ -20,7 +20,15 @@ def require_user(request: Request) -> dict:
     if os.getenv("AUTH_DISABLED", "false").lower() == "true":
         if os.getenv("ENVIRONMENT", "development") == "production":
             raise RuntimeError("AUTH_DISABLED cannot be used in production")
-        return {"sub": "local-development", "name": "Local developer", "role": "admin"}
+        return {
+            "sub": "local-development",
+            "name": "Local developer",
+            "role": "user",
+            "organization_role": "owner",
+            "organization_id": "00000000-0000-0000-0000-000000000000",
+            "modules": ["security", "attendance_beta"],
+            "department_ids": []
+        }
 
     authorization = request.headers.get("Authorization", "")
     scheme, _, token = authorization.partition(" ")
@@ -43,25 +51,19 @@ def require_user(request: Request) -> dict:
             return claims
         with get_db() as conn:
             member = conn.execute(
-                'SELECT m.id,m.role FROM member m '
+                'SELECT m.id, m.role, '
+                'ARRAY(SELECT module_key FROM organization_entitlements WHERE organization_id=%s AND status=\'active\' AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())) as modules, '
+                'ARRAY(SELECT department_id::text FROM department_admin_assignments WHERE member_id=m.id) as departments '
+                'FROM member m '
                 'JOIN "user" u ON u.id=m."userId" '
                 'JOIN organization o ON o.id=m."organizationId" AND o.lifecycle_status=\'active\' '
                 'WHERE m."userId"=%s AND m."organizationId"=%s AND COALESCE(u.banned,false)=false',
-                (claims["sub"], claims.get("organization_id")),
+                (claims.get("organization_id"), claims["sub"], claims.get("organization_id")),
             ).fetchone()
             if not member:
                 raise HTTPException(status_code=403, detail="Organization membership is no longer active.")
-            modules = conn.execute(
-                "SELECT module_key FROM organization_entitlements WHERE organization_id=%s "
-                "AND status='active' AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())",
-                (claims.get("organization_id"),),
-            ).fetchall()
-            departments = conn.execute(
-                "SELECT department_id::text AS id FROM department_admin_assignments WHERE member_id=%s",
-                (member["id"],),
-            ).fetchall()
-        claims.update(organization_role=member["role"], modules=[r["module_key"] for r in modules],
-                      department_ids=[r["id"] for r in departments])
+        claims.update(organization_role=member["role"], modules=member["modules"] or [],
+                      department_ids=member["departments"] or [])
         return claims
     except (jwt.PyJWTError, KeyError) as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session.") from exc

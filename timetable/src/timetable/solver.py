@@ -1,0 +1,291 @@
+import json
+import sys
+import math
+from ortools.sat.python import cp_model
+
+LAB_TICKS = 4  # must match LAB_TICKS in preflight.py
+
+
+def get_dist(d1, d2, depts):
+    if d1 == d2:
+        return 0
+    return math.hypot(depts[d1]['x'] - depts[d2]['x'], depts[d1]['y'] - depts[d2]['y'])
+
+
+def main():
+    if len(sys.argv) < 3:
+        print("Usage: python solver.py input.json output.json")
+        return
+
+    with open(sys.argv[1]) as f:
+        data = json.load(f)
+
+    config = data['config']
+    num_days = len(config['working_days'])
+    tick_min = config['tick_minutes']
+
+    def to_ticks(hhmm):
+        h, m = map(int, hhmm.split(':'))
+        return (h * 60 + m) // tick_min
+
+    day_start = to_ticks(config['day_start_time'])
+    day_end   = to_ticks(config['day_end_time'])
+    brk_start = to_ticks(config['break_start_time'])
+    brk_end   = to_ticks(config['break_end_time'])
+
+    ticks_per_day = day_end - day_start
+    # break_ticks expressed relative to day_start, matching global_start's frame
+    break_ticks = [brk_start - day_start, brk_end - day_start - 1]
+
+    print("Building mathematical model... (this takes a moment)")
+
+    model = cp_model.CpModel()
+    depts = {d['id']: d for d in data['departments']}
+    rooms = {r['id']: r for r in data['rooms']}
+    batch_home = {b['id']: b['dept'] for b in data['batches']}
+
+    # ------------------------------------------------------------------
+    # Sessions
+    # ------------------------------------------------------------------
+    sessions = []
+    sections_by_batch = {}
+    for sec in data['sections']:
+        sections_by_batch.setdefault(sec['batch_id'], []).append(sec['id'])
+
+    def course_len(c):
+        if c['credit_hours'] == 3:
+            return 3
+        if c['credit_hours'] == 2:
+            return 4
+        return LAB_TICKS
+
+    sid = 0
+    for c in data['courses']:
+        c_len = course_len(c)
+        num_sess = 2 if c['credit_hours'] == 3 else 1
+        batch_secs = sections_by_batch.get(c['batch'], [])
+        sec_groups = [batch_secs] if c.get('is_merged') else [[sec] for sec in batch_secs]
+
+        for s_group in sec_groups:
+            c_sessions = []
+            for _ in range(num_sess):
+                sess = {'id': sid, 'c_id': c['id'], 'len': c_len, 'batch': c['batch'],
+                        'sections': s_group, 'type': c['req_room_type'], 'teacher': c['teacher']}
+                sessions.append(sess)
+                c_sessions.append(sid)
+                sid += 1
+            if num_sess == 2:
+                sessions[c_sessions[0]]['sibling'] = c_sessions[1]
+                sessions[c_sessions[1]]['sibling'] = c_sessions[0]
+
+    def allowed_starts(length):
+        valid = []
+        for d in range(num_days):
+            for t in range(ticks_per_day - length + 1):
+                if t + length <= break_ticks[0] or t >= break_ticks[1] + 1:
+                    valid.append(d * ticks_per_day + t)
+        return valid
+
+    global_start = {}
+    day_var = {}
+    teacher_sessions = {}
+    section_sessions = {}
+
+    for s in sessions:
+        dom = allowed_starts(s['len'])
+        global_start[s['id']] = model.NewIntVarFromDomain(cp_model.Domain.FromValues(dom), f"start_{s['id']}")
+        day_var[s['id']] = model.NewIntVar(0, num_days - 1, f"day_{s['id']}")
+        model.AddDivisionEquality(day_var[s['id']], global_start[s['id']], ticks_per_day)
+
+        teacher_sessions.setdefault(s['teacher'], []).append(s['id'])
+        for sec in s['sections']:
+            section_sessions.setdefault(sec, []).append(s['id'])
+
+    # Sibling sessions of the same course must fall on different days
+    for s in sessions:
+        if 'sibling' in s and s['id'] < s['sibling']:
+            model.Add(day_var[s['id']] != day_var[s['sibling']])
+
+    # ------------------------------------------------------------------
+    # Room allocation & mutual exclusion
+    # ------------------------------------------------------------------
+    room_alloc = {}
+    room_intervals = {r_id: [] for r_id in rooms}
+    s_dept_vars = {}  # True if session s is held in a room of department d
+
+    for s in sessions:
+        s_home = batch_home[s['batch']]
+        valid_r = [r for r in rooms.values()
+                   if r['type'] == s['type']
+                   and get_dist(s_home, r['dept'], depts) <= config['max_borrow_distance_m']]
+
+        s_r_vars = []
+        for r in valid_r:
+            b = model.NewBoolVar(f"r_{s['id']}_{r['id']}")
+            room_alloc[s['id'], r['id']] = b
+            s_r_vars.append(b)
+            iv = model.NewOptionalIntervalVar(global_start[s['id']], s['len'],
+                                              global_start[s['id']] + s['len'], b, '')
+            room_intervals[r['id']].append(iv)
+        model.AddExactlyOne(s_r_vars)
+
+        for d in depts:
+            s_dept_vars[s['id'], d] = model.NewBoolVar(f"s_{s['id']}_in_{d}")
+            dept_r_allocs = [room_alloc[s['id'], r['id']] for r in valid_r if r['dept'] == d]
+            if dept_r_allocs:
+                model.Add(sum(dept_r_allocs) == s_dept_vars[s['id'], d])
+            else:
+                model.Add(s_dept_vars[s['id'], d] == 0)
+
+    for r_id, ivs in room_intervals.items():
+        if ivs:
+            model.AddNoOverlap(ivs)
+
+    # ------------------------------------------------------------------
+    # Teacher constraints: no overlap, travel gap, soft idle-gap penalty
+    # ------------------------------------------------------------------
+    walk_speed = config['walking_speed_m_per_min']
+
+    # (d1, g) -> list of departments d2 that are g ticks of walking away from d1
+    gaps = {}
+    for d1 in depts:
+        for d2 in depts:
+            if d1 != d2:
+                g = math.ceil(get_dist(d1, d2, depts) / walk_speed / tick_min)
+                if g > 0:
+                    gaps.setdefault((d1, g), []).append(d2)
+    gap_vals = sorted({g for (_, g) in gaps})
+
+    obj_vars, obj_coeffs = [], []
+
+    for t, t_sess in teacher_sessions.items():
+        for i in range(len(t_sess)):
+            for j in range(i + 1, len(t_sess)):
+                s1, s2 = t_sess[i], t_sess[j]
+                s1_first = model.NewBoolVar('')
+                s2_first = model.NewBoolVar('')
+                model.AddExactlyOne([s1_first, s2_first])
+
+                model.Add(global_start[s2] >= global_start[s1] + sessions[s1]['len']).OnlyEnforceIf(s1_first)
+                model.Add(global_start[s1] >= global_start[s2] + sessions[s2]['len']).OnlyEnforceIf(s2_first)
+
+                same_day = model.NewBoolVar('')
+                model.Add(day_var[s1] == day_var[s2]).OnlyEnforceIf(same_day)
+                model.Add(day_var[s1] != day_var[s2]).OnlyEnforceIf(same_day.Not())
+
+                # Soft penalty: idle gap between s1 and s2 when on the same day
+                gap_var = model.NewIntVar(0, ticks_per_day, '')
+                model.Add(gap_var >= global_start[s2] - global_start[s1] - sessions[s1]['len']).OnlyEnforceIf([same_day, s1_first])
+                model.Add(gap_var >= global_start[s1] - global_start[s2] - sessions[s2]['len']).OnlyEnforceIf([same_day, s2_first])
+                model.Add(gap_var == 0).OnlyEnforceIf(same_day.Not())
+                obj_vars.append(gap_var)
+                obj_coeffs.append(config['weights']['teacher_gaps'])
+
+                # Travel gap: one bool per distinct gap value instead of one per dept pair
+                need = {}
+                for g in gap_vals:
+                    need[g] = model.NewBoolVar('')
+                    model.Add(global_start[s2] >= global_start[s1] + sessions[s1]['len'] + g).OnlyEnforceIf([need[g], same_day, s1_first])
+                    model.Add(global_start[s1] >= global_start[s2] + sessions[s2]['len'] + g).OnlyEnforceIf([need[g], same_day, s2_first])
+                for (d1, g), far in gaps.items():
+                    model.Add(sum(s_dept_vars[s2, d2] for d2 in far) == 0).OnlyEnforceIf([s_dept_vars[s1, d1], need[g].Not()])
+
+    # ------------------------------------------------------------------
+    # Section overlap & min sessions per active day
+    # ------------------------------------------------------------------
+    for sec, sec_sess in section_sessions.items():
+        sec_ivs = []
+        for s in sec_sess:
+            sec_ivs.append(model.NewIntervalVar(global_start[s], sessions[s]['len'],
+                                                global_start[s] + sessions[s]['len'], ''))
+        model.AddNoOverlap(sec_ivs)
+
+        for d in range(num_days):
+            is_on_day = []
+            for s in sec_sess:
+                b = model.NewBoolVar('')
+                model.Add(day_var[s] == d).OnlyEnforceIf(b)
+                model.Add(day_var[s] != d).OnlyEnforceIf(b.Not())
+                is_on_day.append(b)
+
+            day_active = model.NewBoolVar('')
+            model.Add(sum(is_on_day) > 0).OnlyEnforceIf(day_active)
+            model.Add(sum(is_on_day) == 0).OnlyEnforceIf(day_active.Not())
+            model.Add(sum(is_on_day) >= config['min_sessions_per_active_day']).OnlyEnforceIf(day_active)
+
+    # ------------------------------------------------------------------
+    # Teacher max daily ticks (hard cap)
+    # ------------------------------------------------------------------
+    teacher_max = {t['id']: t['max_daily_ticks'] for t in data['teachers']}
+    for t, t_sess in teacher_sessions.items():
+        cap = teacher_max.get(t)
+        if cap is None:
+            continue
+        for d in range(num_days):
+            day_ticks = []
+            for s in t_sess:
+                b = model.NewBoolVar('')
+                model.Add(day_var[s] == d).OnlyEnforceIf(b)
+                model.Add(day_var[s] != d).OnlyEnforceIf(b.Not())
+                len_var = model.NewIntVar(0, sessions[s]['len'], '')
+                model.Add(len_var == sessions[s]['len']).OnlyEnforceIf(b)
+                model.Add(len_var == 0).OnlyEnforceIf(b.Not())
+                day_ticks.append(len_var)
+            model.Add(sum(day_ticks) <= cap)
+
+    # ------------------------------------------------------------------
+    # Soft goal: borrowed-room distance
+    # ------------------------------------------------------------------
+    for s in sessions:
+        s_home = batch_home[s['batch']]
+        for r in rooms.values():
+            if r['type'] != s['type']:
+                continue
+            dist = get_dist(s_home, r['dept'], depts)
+            if 0 < dist <= config['max_borrow_distance_m']:
+                if (s['id'], r['id']) in room_alloc:
+                    obj_vars.append(room_alloc[s['id'], r['id']])
+                    obj_coeffs.append(int(dist * config['weights']['borrowed_room_dist']))
+
+    model.Minimize(sum(v * c for v, c in zip(obj_vars, obj_coeffs)))
+
+    # ------------------------------------------------------------------
+    # Solve
+    # ------------------------------------------------------------------
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = float(config['time_limit_sec'])
+    solver.parameters.num_search_workers = int(config['num_workers'])
+    solver.parameters.log_search_progress = True
+    solver.parameters.cp_model_probing_level = 0
+    solver.parameters.symmetry_level = 0
+
+    print(f"Model built! Launching CP-SAT solver for {len(sessions)} unique sessions...")
+    status = solver.Solve(model)
+
+    out = {"status": solver.StatusName(status), "sessions": []}
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        out['objective'] = solver.ObjectiveValue()
+        out['wall_time'] = solver.WallTime()
+        teacher_home = {t['id']: t['home_dept'] for t in data['teachers']}
+        for s in sessions:
+            gst = solver.Value(global_start[s['id']])
+            valid_r = [r for r in rooms.values()
+                       if r['type'] == s['type']
+                       and get_dist(batch_home[s['batch']], r['dept'], depts) <= config['max_borrow_distance_m']]
+            rid = next(r['id'] for r in valid_r if solver.Value(room_alloc[s['id'], r['id']]))
+            is_borr = rooms[rid]['dept'] != batch_home[s['batch']]
+            is_cross = teacher_home[s['teacher']] != batch_home[s['batch']]
+
+            out['sessions'].append({
+                'course': s['c_id'], 'sections': s['sections'],
+                'day': gst // ticks_per_day, 'start_tick': gst % ticks_per_day, 'length': s['len'],
+                'teacher': s['teacher'], 'room': rid, 'borrowed': is_borr, 'cross_dept_teacher': is_cross
+            })
+
+    with open(sys.argv[2], 'w') as f:
+        json.dump(out, f, indent=2)
+    print(f"Solver Terminated. Status: {out['status']}")
+
+
+if __name__ == '__main__':
+    main()

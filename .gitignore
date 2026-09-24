@@ -157,3 +157,5 @@ update.txt
 update_gradebook.py
 update_management.py
 .codex/
+
+/backend/qdrant_data/

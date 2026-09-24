@@ -65,4 +65,6 @@ export const managementApi = {
   adminSaveScore: (offeringId, input) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}/scores`, { method: 'PUT', body: JSON.stringify(input) }),
   adminGradebook: (offeringId) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}`),
   adminReviewAttendance: (sessionId, input) => request(`/academic/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'PUT', body: JSON.stringify(input) }),
+  generateTimetable: (payload) => request('/timetable/generate', { method: 'POST', body: JSON.stringify(payload) }),
+  timetableJob: (jobId) => request(`/timetable/jobs/${encodeURIComponent(jobId)}`),
 };
