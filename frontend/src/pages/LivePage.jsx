@@ -10,7 +10,10 @@ import { useToast } from '../components/ui.jsx';
 import { managementApi } from '../management-api.js';
 import { browserSecurityCameras, quickBrowserCameraInput } from '../lib/liveCamera.js';
 
-const PAD_SAMPLE_INTERVAL_MS = 900;
+// Three temporal PAD samples now take roughly 0.6s plus inference/network time
+// instead of imposing an avoidable 1.8s client-side wait. Requests never
+// overlap, so a slower backend still provides natural backpressure.
+const PAD_SAMPLE_INTERVAL_MS = 300;
 const MATCH_COLOR = 'var(--status-success)';
 const UNKNOWN_COLOR = 'var(--status-warning)';
 

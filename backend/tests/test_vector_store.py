@@ -53,6 +53,15 @@ def test_first_and_multiple_embeddings_are_counted(store):
     assert store.list_identities("org-a") == [{"id": "person-a", "name": "Name person-a", "samples": 3}]
 
 
+def test_deterministic_enrollment_is_idempotent_and_tenant_verified(store):
+    point_id = "8ec57b20-31e2-5db0-b91c-47908a47da1a"
+    store.upsert_embeddings(identity(), [vector(1)], point_ids=[point_id], idempotency_key="request-1")
+    store.upsert_embeddings(identity(), [vector(1)], point_ids=[point_id], idempotency_key="request-1")
+    assert store.count_person("org-a", "person-a") == 1
+    assert store.verify_enrollment("org-a", "person-a", point_id, "request-1") is True
+    assert store.verify_enrollment("org-b", "person-a", point_id, "request-1") is False
+
+
 def test_multiple_people_return_best_cosine_candidate(store):
     store.upsert_embeddings(identity(person="person-a"), [vector(1)])
     store.upsert_embeddings(identity(person="person-b"), [vector(2)])

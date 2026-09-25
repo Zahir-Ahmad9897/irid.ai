@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Safe configuration examples and generated test fixtures"
+paths = [
+  '''(^|/)(\.env\.example|.*\.env\.example)$''',
+  '''(^|/)tests?/fixtures/''',
+]
+regexes = [
+  '''replace-with(?:-[A-Za-z0-9-]+)*''',
+  '''change-(?:this|me)(?:-[A-Za-z0-9-]+)*''',
+  '''your-[A-Za-z0-9-]+''',
+]

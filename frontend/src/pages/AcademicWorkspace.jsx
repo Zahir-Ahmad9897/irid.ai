@@ -4,22 +4,48 @@ import { academicApi as api } from "../academic-api.js";
 import StatusBanner from "../components/StatusBanner.jsx";
 import ObeGovernance from "../components/obe/ObeGovernance.jsx";
 import OfferingEvidence from "../components/obe/OfferingEvidence.jsx";
-const inputClass = "input-flat min-h-[44px] w-full rounded-md px-sm";
+import { BookOpenCheck, CheckCircle2, ChevronRight } from "lucide-react";
+const inputClass = "input-flat min-h-[46px] w-full rounded-lg px-md";
 const buttonClass = "btn-secondary min-h-[44px] px-md rounded-md";
 const primaryButtonClass = "btn-primary min-h-[44px] px-md rounded-md";
+const exampleFor = (label) => ({
+  "Code": "e.g. CLO1",
+  "Description": "e.g. Analyze and compare algorithm performance",
+  "Mapped PLO codes (comma separated)": "e.g. PLO2, PLO4",
+  "Student attainment target (%) — institution approved": "e.g. 50",
+  "Cohort attainment target (%) — institution approved": "e.g. 60",
+  "Question code": "e.g. Q1",
+  "Question / reference": "e.g. Final exam, Question 1(a)",
+  "CLO code": "e.g. CLO2",
+  "Maximum marks": "e.g. 10",
+  "Week": "e.g. 1",
+  "Topic": "e.g. Algorithm analysis and complexity",
+  "Instructor feedback and recommendations": "Summarize attainment gaps, observations, and recommendations…",
+  "Action": "e.g. Add a guided problem-solving workshop",
+  "Owner": "e.g. Course coordinator",
+  "Reason for reopening": "Explain why the approved file needs revision…",
+  "Policy name": "e.g. Undergraduate Assessment Policy 2026",
+  "Approved institutional source / reference": "e.g. Academic Council AC-2026-08",
+  "Minimum attendance (%)": "e.g. 75",
+  "Editing window (hours)": "e.g. 48",
+  "Individual CLO target (%)": "e.g. 50",
+  "Cohort attainment target (%)": "e.g. 60",
+  "Direct assessment weight (0–1)": "e.g. 0.80",
+  "One registration number,name per line (up to 200)": "2026-SE-001, Ayesha Khan\n2026-SE-002, Bilal Ahmed",
+}[label]);
 function Field({ label, ...props }) {
   return (
     <label className="block text-body-sm space-y-xs">
-      <span>{label}</span>
-      <input className={inputClass} {...props} />
+      <span className="font-semibold text-on-surface">{label}</span>
+      <input className={inputClass} placeholder={props.placeholder || exampleFor(label)} {...props} />
     </label>
   );
 }
 function Area({ label, ...props }) {
   return (
     <label className="block text-body-sm space-y-xs">
-      <span>{label}</span>
-      <textarea className={`${inputClass} py-sm`} rows={4} {...props} />
+      <span className="font-semibold text-on-surface">{label}</span>
+      <textarea className={`${inputClass} py-md`} rows={4} placeholder={props.placeholder || exampleFor(label)} {...props} />
     </label>
   );
 }
@@ -1126,8 +1152,8 @@ export default function AcademicWorkspace({ module = "obe" }) {
   const selected = courses.find((c) => c.id === id);
   return (
     <div className="mx-auto max-w-6xl space-y-lg">
-      <header>
-        <h1 className="text-headline-lg">
+      <header className="overflow-hidden rounded-xl border border-border-subtle bg-surface-elevated">
+        <div className="flex flex-col gap-lg p-lg lg:flex-row lg:items-end lg:justify-between"><div className="space-y-xs"><p className="text-label-sm font-semibold uppercase tracking-[0.14em] text-primary">Academic quality workspace</p><h1 className="text-display-lg">
           {module === "obe"
             ? "Outcome based education"
             : module === "assessments"
@@ -1138,14 +1164,15 @@ export default function AcademicWorkspace({ module = "obe" }) {
           {module === "obe"
             ? "Manage course outcomes, evidence and academic approval within irid.ai."
             : "Manage records in your authorized institution and course scope."}
-        </p>
+        </p></div>{module === "obe" && <div className="flex items-center gap-sm rounded-lg bg-primary-soft px-md py-sm text-body-sm text-primary"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /><span>Governed academic records</span></div>}</div>
+        {module === "obe" && <div className="grid border-t border-border-subtle bg-surface-base sm:grid-cols-3" aria-label="OBE workflow"><div className="flex items-center gap-sm border-b border-border-subtle px-md py-sm sm:border-b-0 sm:border-r"><span className="font-semibold text-primary">01</span><span className="text-body-sm">Define outcomes</span><ChevronRight className="ml-auto h-4 w-4 text-on-surface-muted" aria-hidden="true" /></div><div className="flex items-center gap-sm border-b border-border-subtle px-md py-sm sm:border-b-0 sm:border-r"><span className="font-semibold text-primary">02</span><span className="text-body-sm">Collect evidence</span><ChevronRight className="ml-auto h-4 w-4 text-on-surface-muted" aria-hidden="true" /></div><div className="flex items-center gap-sm px-md py-sm"><span className="font-semibold text-primary">03</span><span className="text-body-sm">Review & improve</span></div></div>}
       </header>
       {module === "obe" && <ObeGovernance execute={run} />}
       {error && <StatusBanner type="error" message={error} />}{" "}
       {message && <p role="status">{message}</p>}{" "}
       {busy && <p role="status">Working…</p>}
-      <label className="block">
-        Course offering
+      <label className="block rounded-xl border border-border-subtle bg-surface-elevated p-md shadow-level-1">
+        <span className="mb-sm flex items-center gap-sm font-semibold"><BookOpenCheck className="h-5 w-5 text-primary" aria-hidden="true" />Course offering</span>
         <select
           className={inputClass}
           value={id}
@@ -1159,7 +1186,7 @@ export default function AcademicWorkspace({ module = "obe" }) {
             setError("");
           }}
         >
-          <option value="">Select a course</option>
+          <option value="">Select a course offering to continue…</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.code} · {c.title} · {c.teacher_name} · {c.semester}

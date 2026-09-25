@@ -20,6 +20,15 @@ def main():
     with open(sys.argv[1]) as f:
         data = json.load(f)
 
+    out = solve(data)
+    with open(sys.argv[2], 'w') as f:
+        json.dump(out, f, indent=2)
+    print(f"Solver Terminated. Status: {out['status']}")
+
+
+def solve(data):
+    """Solve one validated snapshot without mutating process-global argv."""
+
     config = data['config']
     num_days = len(config['working_days'])
     tick_min = config['tick_minutes']
@@ -43,6 +52,7 @@ def main():
     depts = {d['id']: d for d in data['departments']}
     rooms = {r['id']: r for r in data['rooms']}
     batch_home = {b['id']: b['dept'] for b in data['batches']}
+    section_sizes = {s['id']: s.get('student_count') for s in data['sections']}
 
     # ------------------------------------------------------------------
     # Sessions
@@ -68,9 +78,10 @@ def main():
 
         for s_group in sec_groups:
             c_sessions = []
-            for _ in range(num_sess):
+            for occurrence in range(num_sess):
                 sess = {'id': sid, 'c_id': c['id'], 'len': c_len, 'batch': c['batch'],
-                        'sections': s_group, 'type': c['req_room_type'], 'teacher': c['teacher']}
+                        'sections': s_group, 'type': c['req_room_type'], 'teacher': c['teacher'],
+                        'occurrence': occurrence}
                 sessions.append(sess)
                 c_sessions.append(sid)
                 sid += 1
@@ -101,6 +112,13 @@ def main():
         for sec in s['sections']:
             section_sessions.setdefault(sec, []).append(s['id'])
 
+    pins = {(p['course'], tuple(sorted(p['sections'])), p['occurrence']): p
+            for p in data.get('pinned_sessions', [])}
+    for s in sessions:
+        pin = pins.get((s['c_id'], tuple(sorted(s['sections'])), s['occurrence']))
+        if pin:
+            model.Add(global_start[s['id']] == pin['day'] * ticks_per_day + pin['start_tick'])
+
     # Sibling sessions of the same course must fall on different days
     for s in sessions:
         if 'sibling' in s and s['id'] < s['sibling']:
@@ -115,14 +133,24 @@ def main():
 
     for s in sessions:
         s_home = batch_home[s['batch']]
+        sizes = [section_sizes[sec] for sec in s['sections']]
+        required_capacity = sum(sizes) if sizes and all(n is not None for n in sizes) else None
         valid_r = [r for r in rooms.values()
                    if r['type'] == s['type']
+                   and (required_capacity is None or
+                        (r.get('capacity') is not None and r['capacity'] >= required_capacity))
+                   and (not data.get('enforce_ownership') or r['dept'] == s_home
+                        or s_home in r.get('allowed_departments', []))
+                   and (not data.get('home_only') or r['dept'] == s_home)
                    and get_dist(s_home, r['dept'], depts) <= config['max_borrow_distance_m']]
 
         s_r_vars = []
         for r in valid_r:
             b = model.NewBoolVar(f"r_{s['id']}_{r['id']}")
             room_alloc[s['id'], r['id']] = b
+            pin = pins.get((s['c_id'], tuple(sorted(s['sections'])), s['occurrence']))
+            if pin:
+                model.Add(b == int(pin['room'] == r['id']))
             s_r_vars.append(b)
             iv = model.NewOptionalIntervalVar(global_start[s['id']], s['len'],
                                               global_start[s['id']] + s['len'], b, '')
@@ -247,7 +275,13 @@ def main():
                     obj_vars.append(room_alloc[s['id'], r['id']])
                     obj_coeffs.append(int(dist * config['weights']['borrowed_room_dist']))
 
-    model.Minimize(sum(v * c for v, c in zip(obj_vars, obj_coeffs)))
+    # Lexicographic scalarization: one fewer borrowed room beats every possible
+    # travel/idle improvement. Distance zero must not make foreign rooms free.
+    max_soft_cost = sum(abs(c) * max(ticks_per_day, 1) for c in obj_coeffs)
+    borrowed = [var for (sid, rid), var in room_alloc.items()
+                if rooms[rid]['dept'] != batch_home[sessions[sid]['batch']]]
+    model.Minimize((max_soft_cost + 1) * sum(borrowed)
+                   + sum(v * c for v, c in zip(obj_vars, obj_coeffs)))
 
     # ------------------------------------------------------------------
     # Solve
@@ -255,7 +289,7 @@ def main():
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(config['time_limit_sec'])
     solver.parameters.num_search_workers = int(config['num_workers'])
-    solver.parameters.log_search_progress = True
+    solver.parameters.log_search_progress = False
     solver.parameters.cp_model_probing_level = 0
     solver.parameters.symmetry_level = 0
 
@@ -269,9 +303,7 @@ def main():
         teacher_home = {t['id']: t['home_dept'] for t in data['teachers']}
         for s in sessions:
             gst = solver.Value(global_start[s['id']])
-            valid_r = [r for r in rooms.values()
-                       if r['type'] == s['type']
-                       and get_dist(batch_home[s['batch']], r['dept'], depts) <= config['max_borrow_distance_m']]
+            valid_r = [r for r in rooms.values() if (s['id'], r['id']) in room_alloc]
             rid = next(r['id'] for r in valid_r if solver.Value(room_alloc[s['id'], r['id']]))
             is_borr = rooms[rid]['dept'] != batch_home[s['batch']]
             is_cross = teacher_home[s['teacher']] != batch_home[s['batch']]
@@ -279,12 +311,11 @@ def main():
             out['sessions'].append({
                 'course': s['c_id'], 'sections': s['sections'],
                 'day': gst // ticks_per_day, 'start_tick': gst % ticks_per_day, 'length': s['len'],
-                'teacher': s['teacher'], 'room': rid, 'borrowed': is_borr, 'cross_dept_teacher': is_cross
+                'teacher': s['teacher'], 'room': rid, 'borrowed': is_borr, 'cross_dept_teacher': is_cross,
+                'occurrence': s['occurrence'],
             })
 
-    with open(sys.argv[2], 'w') as f:
-        json.dump(out, f, indent=2)
-    print(f"Solver Terminated. Status: {out['status']}")
+    return out
 
 
 if __name__ == '__main__':

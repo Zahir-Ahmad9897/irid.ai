@@ -1,6 +1,27 @@
+import inspect
+
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 from api.security import require_admin, require_role, require_user
+
+
+def request(headers=None):
+    raw_headers = [(key.lower().encode(), value.encode()) for key, value in (headers or {}).items()]
+    return Request({"type": "http", "method": "GET", "path": "/", "headers": raw_headers})
+
+
+def test_auth_disabled_environment_cannot_create_a_fallback_principal(monkeypatch):
+    monkeypatch.setenv("AUTH_DISABLED", "true")
+    with pytest.raises(HTTPException) as caught:
+        require_user(request())
+    assert caught.value.status_code == 401
+
+
+def test_security_module_contains_no_auth_bypass_branch():
+    source = inspect.getsource(require_user)
+    assert "AUTH_DISABLED" not in source
+    assert "local-development" not in source
 
 @pytest.mark.parametrize('role',['teacher','log_viewer','department_admin',''])
 def test_only_organization_admins_can_read_full_audit(role):

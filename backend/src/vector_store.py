@@ -47,7 +47,8 @@ class VectorSearchResult:
 
 
 class VectorStore(Protocol):
-    def upsert_embeddings(self, identity: VectorIdentity, embeddings: Sequence[np.ndarray]) -> list[str]: ...
+    def upsert_embeddings(self, identity: VectorIdentity, embeddings: Sequence[np.ndarray], *, point_ids: Sequence[str] | None = None, idempotency_key: str | None = None) -> list[str]: ...
+    def verify_enrollment(self, organization_id: str, person_id: str, point_id: str, idempotency_key: str) -> bool: ...
     def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None, person_ids: list[str] | None = None) -> list[VectorSearchResult]: ...
     def delete_person(self, organization_id: str, person_id: str) -> int: ...
     def delete_organization(self, organization_id: str) -> int: ...
@@ -163,7 +164,7 @@ class QdrantVectorStore:
                 )
         self._call(ensure)
 
-    def upsert_embeddings(self, identity: VectorIdentity, embeddings: Sequence[np.ndarray]) -> list[str]:
+    def upsert_embeddings(self, identity: VectorIdentity, embeddings: Sequence[np.ndarray], *, point_ids: Sequence[str] | None = None, idempotency_key: str | None = None) -> list[str]:
         organization_id = _required(identity.organization_id, "organization_id")
         person_id = _required(identity.person_id, "person_id")
         display_name = _required(identity.display_name, "display_name")
@@ -171,7 +172,9 @@ class QdrantVectorStore:
         vectors = [normalized_vector(item) for item in embeddings]
         if not vectors:
             raise VectorValidationError("At least one embedding is required.")
-        point_ids = [str(uuid4()) for _ in vectors]
+        point_ids = list(point_ids) if point_ids is not None else [str(uuid4()) for _ in vectors]
+        if len(point_ids) != len(vectors) or len(set(point_ids)) != len(point_ids):
+            raise VectorValidationError("Vector point IDs must map one-to-one with embeddings.")
         payload = {
             "organization_id": organization_id,
             "person_id": person_id,
@@ -179,10 +182,28 @@ class QdrantVectorStore:
             "department_id": str(identity.department_id) if identity.department_id else None,
             "person_type": _required(identity.person_type, "person_type"),
             "model_version": model_version,
+            "enrollment_idempotency_key": idempotency_key,
         }
         points = [models.PointStruct(id=point_id, vector=vector, payload=payload) for point_id, vector in zip(point_ids, vectors)]
         self._call(lambda: self.client.upsert(collection_name=self.collection_name, points=points, wait=True))
         return point_ids
+
+    def verify_enrollment(self, organization_id: str, person_id: str, point_id: str, idempotency_key: str) -> bool:
+        organization_id = _required(organization_id, "organization_id")
+        person_id = _required(person_id, "person_id")
+        idempotency_key = _required(idempotency_key, "idempotency_key")
+        points = self._call(lambda: self.client.retrieve(
+            collection_name=self.collection_name, ids=[point_id],
+            with_payload=True, with_vectors=False,
+        ))
+        if len(points) != 1:
+            return False
+        payload = points[0].payload or {}
+        return (
+            str(payload.get("organization_id")) == organization_id
+            and str(payload.get("person_id")) == person_id
+            and str(payload.get("enrollment_idempotency_key")) == idempotency_key
+        )
 
     def search(self, organization_id: str, embedding: np.ndarray, *, model_version: str, limit: int = 1, department_ids: list[str] | None = None, person_ids: list[str] | None = None) -> list[VectorSearchResult]:
         if limit < 1 or limit > 100:

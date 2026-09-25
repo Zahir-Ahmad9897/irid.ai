@@ -42,6 +42,13 @@ class IdentityMetadataContractTests(unittest.TestCase):
                     enrolled_by_user_id="admin-1",
                     registration_number="REG-01",
                     person_type="faculty",
+                    idempotency_key="request-1",
+                    request_fingerprint="a" * 64,
+                    vector_point_id="11111111-1111-1111-1111-111111111111",
+                    consent_purpose="attendance",
+                    consent_legal_basis="consent",
+                    consent_policy_version="v1",
+                    consent_status="granted",
                 )
 
 

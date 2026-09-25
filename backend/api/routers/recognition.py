@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, File, Form, Header, UploadFile, status
 
 from api.core.image_io import MAX_UPLOAD_BYTES, decode_base64_image, decode_image_file
 from api.core.inference import check_stream_affinity, execute_inference
-from api.deps import get_capacity, get_recognizer, require_recognition_user
+from api.deps import (get_capacity, get_recognizer, limit_recognition,
+                      limit_recognition_base64, require_recognition_user)
 from api.schemas import Base64RecognitionRequest, RecognitionResponse
 from api.services.recognition import recognize_faces
 from src.config import DEFAULT_SIMILARITY_THRESHOLD
@@ -23,6 +24,7 @@ async def recognize_face(
     camera_id: str | None = Form(None, min_length=36, max_length=36),
     recognition_stream: str | None = Header(None, alias="X-Recognition-Stream"),
     user: dict = Depends(require_recognition_user),
+    _rate_limit=Depends(limit_recognition),
     recognizer=Depends(get_recognizer),
     capacity=Depends(get_capacity),
 ) -> RecognitionResponse:
@@ -40,6 +42,7 @@ async def recognize_face_base64(
     payload: Base64RecognitionRequest,
     recognition_stream: str | None = Header(None, alias="X-Recognition-Stream"),
     user: dict = Depends(require_recognition_user),
+    _rate_limit=Depends(limit_recognition_base64),
     recognizer=Depends(get_recognizer),
     capacity=Depends(get_capacity),
 ) -> RecognitionResponse:

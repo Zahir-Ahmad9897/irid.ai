@@ -5,7 +5,7 @@ from api.audit_queries import deletion_audit_query
 class AuditScopeTests(unittest.TestCase):
     def test_query_is_tenant_scoped_and_parameterized(self):
         query, params = deletion_audit_query("org-a")
-        self.assertIn("FROM tenant_audit_events", query)
+        self.assertIn("FROM tenant_audit_events_scoped", query)
         self.assertIn("organization_id=%s", query)
         self.assertEqual(params, ("org-a",))
 

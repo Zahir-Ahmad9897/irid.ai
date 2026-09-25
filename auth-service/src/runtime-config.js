@@ -19,6 +19,9 @@ export function assertProductionSecurityConfig(environment) {
   if (!strongSecret(environment.CAMERA_CREDENTIAL_KEY)) {
     problems.push('CAMERA_CREDENTIAL_KEY must be a unique key of at least 32 characters');
   }
+  if (!String(environment.DATABASE_URL || '') || /(?:change-me|dev-only|replace-with)@/i.test(String(environment.DATABASE_URL || ''))) {
+    problems.push('DATABASE_URL must contain a non-default production credential');
+  }
   if (String(environment.DATABASE_URL || '').includes('iridai-dev-only')) {
     problems.push('DATABASE_URL cannot contain the development database password');
   }

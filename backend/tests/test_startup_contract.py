@@ -7,3 +7,7 @@ def test_api_imports_and_routes_exist():
     paths={r.path for r in app.routes}
     assert '/audit-log' in paths
     assert '/attendance/sessions/{session_id}/recognize/base64' in paths
+    assert '/attendance/sessions/{session_id}/recognize' in paths
+    assert '/api/auth/{path:path}' in paths
+    assert '/api/management/{path:path}' in paths
+    assert '/timetable/{path:path}' in paths

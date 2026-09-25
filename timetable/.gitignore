@@ -12,6 +12,10 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 *.egg-info/
 build/
 dist/
@@ -26,6 +30,8 @@ dist/
 data/
 outputs/
 checkpoints/
+*.log
+*.tmp
 
 # Model weights
 *.onnx

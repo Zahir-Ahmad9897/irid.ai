@@ -2,3 +2,4 @@
 # Supported runtime: Python 3.10 x64.
 -r backend/requirements-dev.txt
 -r obe-agent-service/requirements.txt
+-e ./timetable

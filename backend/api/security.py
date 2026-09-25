@@ -1,11 +1,20 @@
 """Verification of short-lived JWTs issued by the Better Auth service."""
 
 import os
+import threading
+import time
 from functools import lru_cache
 
 import jwt
 from fastapi import HTTPException, Request, status
 from jwt import PyJWKClient
+from jwt.exceptions import PyJWKClientError
+
+_jwks_breaker_lock = threading.Lock()
+_jwks_failures = 0
+_jwks_open_until = 0.0
+JWKS_BREAKER_THRESHOLD = 5
+JWKS_BREAKER_COOLDOWN_SECONDS = 15.0
 
 
 @lru_cache(maxsize=1)
@@ -13,29 +22,37 @@ def jwks_client() -> PyJWKClient:
     url = os.getenv("AUTH_JWKS_URL")
     if not url:
         raise RuntimeError("AUTH_JWKS_URL is required")
-    return PyJWKClient(url, cache_keys=True, lifespan=3600)
+    # PyJWT uses urllib internally; this timeout bounds key refresh latency.
+    return PyJWKClient(url, cache_keys=True, lifespan=3600, timeout=5)
+
+
+def _signing_key(token: str):
+    global _jwks_failures, _jwks_open_until
+    now = time.monotonic()
+    with _jwks_breaker_lock:
+        if _jwks_open_until > now:
+            raise RuntimeError("JWKS dependency circuit is open")
+    try:
+        key = jwks_client().get_signing_key_from_jwt(token)
+    except (PyJWKClientError, OSError, TimeoutError, ValueError) as exc:
+        with _jwks_breaker_lock:
+            _jwks_failures += 1
+            if _jwks_failures >= JWKS_BREAKER_THRESHOLD:
+                _jwks_open_until = time.monotonic() + JWKS_BREAKER_COOLDOWN_SECONDS
+        raise RuntimeError("JWKS key retrieval failed") from exc
+    with _jwks_breaker_lock:
+        _jwks_failures = 0
+        _jwks_open_until = 0.0
+    return key
 
 
 def require_user(request: Request) -> dict:
-    if os.getenv("AUTH_DISABLED", "false").lower() == "true":
-        if os.getenv("ENVIRONMENT", "development") == "production":
-            raise RuntimeError("AUTH_DISABLED cannot be used in production")
-        return {
-            "sub": "local-development",
-            "name": "Local developer",
-            "role": "user",
-            "organization_role": "owner",
-            "organization_id": "00000000-0000-0000-0000-000000000000",
-            "modules": ["security", "attendance_beta"],
-            "department_ids": []
-        }
-
     authorization = request.headers.get("Authorization", "")
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
     try:
-        signing_key = jwks_client().get_signing_key_from_jwt(token)
+        signing_key = _signing_key(token)
         claims = jwt.decode(
             token,
             signing_key.key,
@@ -67,6 +84,10 @@ def require_user(request: Request) -> dict:
         return claims
     except (jwt.PyJWTError, KeyError) as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session.") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Authentication service is temporarily unavailable.",
+                            headers={"Retry-After": "15"}) from exc
 
 
 

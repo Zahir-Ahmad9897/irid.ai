@@ -97,6 +97,10 @@ class Base64EnrollmentRequest(Base64Image):
     semester_id: Optional[str] = Field(None, min_length=36, max_length=36)
     batch_number: Optional[str] = Field(None, min_length=1, max_length=80)
     course_offering_ids: List[str] = Field(default_factory=list, max_length=30)
+    consent_purpose: Optional[str] = Field(None, min_length=1, max_length=160)
+    consent_legal_basis: Optional[Literal["consent", "legitimate_interest", "legal_obligation", "contract"]] = None
+    consent_policy_version: Optional[str] = Field(None, min_length=1, max_length=80)
+    consent_evidence_reference: Optional[str] = Field(None, max_length=240)
 
 
 class Base64RecognitionRequest(Base64Image):

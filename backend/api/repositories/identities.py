@@ -2,7 +2,7 @@
 import json
 from uuid import uuid4
 
-from src.db import get_db
+from src.db import get_db, get_tenant_db
 
 
 class DuplicateDeletionRequest(Exception):
@@ -16,17 +16,20 @@ def list_active_identities(organization_id):
                       p.person_type,d.name AS department,b.enrolled_at
                  FROM biometric_identity_records b
                  LEFT JOIN people p ON p.id=b.person_id LEFT JOIN departments d ON d.id=b.department_id
-                WHERE b.organization_id=%s AND b.archived_at IS NULL ORDER BY b.enrolled_at DESC LIMIT 500""",
+                WHERE b.organization_id=%s AND b.archived_at IS NULL AND b.enrollment_state='active'
+                ORDER BY b.enrolled_at DESC LIMIT 500""",
             (organization_id,),
         ).fetchall()
 
 
 def list_deletion_events(organization_id):
-    with get_db() as conn:
+    if not organization_id:
+        raise ValueError("Organization scope is required.")
+    with get_tenant_db(organization_id) as conn:
         return conn.execute(
             """SELECT id,occurred_at AS timestamp,action,target_id,reason,
                       COALESCE(after_values->>'name',target_id) AS target
-                 FROM tenant_audit_events WHERE organization_id=%s AND action='DELETE_IDENTITY'
+                 FROM tenant_audit_events_scoped WHERE organization_id=%s AND action='DELETE_IDENTITY'
                 ORDER BY occurred_at DESC LIMIT 200""",
             (organization_id,),
         ).fetchall()
@@ -49,7 +52,7 @@ def get_active_record(identity_id, organization_id):
     with get_db() as conn:
         return conn.execute(
             """SELECT id,person_id,gallery_name,display_name,department_id FROM biometric_identity_records
-                WHERE id=%s AND organization_id=%s AND archived_at IS NULL FOR UPDATE""",
+                WHERE id=%s AND organization_id=%s AND archived_at IS NULL AND enrollment_state='active' FOR UPDATE""",
             (identity_id, organization_id),
         ).fetchone()
 
@@ -58,7 +61,7 @@ def get_active_record_by_name(organization_id, name):
     with get_db() as conn:
         return conn.execute(
             """SELECT id,person_id,display_name,department_id FROM biometric_identity_records
-                 WHERE organization_id=%s AND display_name=%s AND archived_at IS NULL""",
+                 WHERE organization_id=%s AND display_name=%s AND archived_at IS NULL AND enrollment_state='active'""",
             (organization_id, name),
         ).fetchone()
 
@@ -70,7 +73,7 @@ def get_active_record_in_departments(identity_id, organization_id, department_id
                 WHERE (b.id::text=%s OR b.person_id::text=%s)
                   AND b.organization_id::text=%s
                   AND b.department_id::text = ANY(%s::text[])
-                  AND b.archived_at IS NULL""",
+                  AND b.archived_at IS NULL AND b.enrollment_state='active'""",
             (identity_id, identity_id, organization_id, department_ids or []),
         ).fetchone()
 

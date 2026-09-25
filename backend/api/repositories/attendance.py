@@ -27,7 +27,8 @@ def mark_live_match(session_id, organization_id, person_id, similarity):
                       best_similarity=GREATEST(COALESCE(best_similarity,-1),%s),updated_at=NOW()
                  FROM biometric_identity_records b
                 WHERE ar.session_id=%s AND b.organization_id=%s AND b.person_id=%s
-                  AND b.person_id=ar.student_id AND b.archived_at IS NULL AND ar.status='unresolved'
+                  AND b.person_id=ar.student_id AND b.archived_at IS NULL
+                  AND b.enrollment_state='active' AND ar.status='unresolved'
                 RETURNING ar.student_id""",
             (similarity, session_id, organization_id, person_id),
         ).fetchone()

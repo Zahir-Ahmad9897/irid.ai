@@ -22,7 +22,7 @@ export function validBulkCandidate(item) {
     validBulkIdentity(item) &&
     ['student', 'faculty'].includes(item.personType) &&
     Boolean(item.departmentId) &&
-    (item.personType === 'faculty' || Boolean(item.semesterId)) &&
+    (item.personType === 'faculty' || (Boolean(item.semesterId) && Boolean(item.batchNumber?.trim()) && Array.isArray(item.courseOfferingIds) && item.courseOfferingIds.length > 0)) &&
     facultyCredentialsValid
   );
 }

@@ -11,9 +11,18 @@ import { createManagementRouter } from './management.js';
 import { startClassSessionExpiryWorker } from './session-expiry.js';
 
 if (process.env.RUN_MIGRATIONS === 'true') {
-  const { runMigrations } = await getMigrations(auth.options);
-  await runMigrations();
-  await migrateApplication(db);
+  // Backend replicas may start concurrently. Only one process may mutate the
+  // shared schema; the session-level advisory lock is released on disconnect.
+  const migrationLock = await db.connect();
+  try {
+    await migrationLock.query('SELECT pg_advisory_lock($1)', [746432901]);
+    const { runMigrations } = await getMigrations(auth.options);
+    await runMigrations();
+    await migrateApplication(db);
+  } finally {
+    await migrationLock.query('SELECT pg_advisory_unlock($1)', [746432901]);
+    migrationLock.release();
+  }
 }
 
 const app = express();

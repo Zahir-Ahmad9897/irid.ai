@@ -14,6 +14,8 @@ FROM nginx:1.29-alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 # Use custom nginx config with API reverse proxy
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY api-proxy.conf /etc/nginx/snippets/api-proxy.conf
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 
 # Expose HTTP port
 EXPOSE 80

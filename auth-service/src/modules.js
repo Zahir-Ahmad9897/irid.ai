@@ -10,7 +10,11 @@ export const ACADEMIC_MODULES = Object.freeze([
   "obe",
 ]);
 export const SUBSCRIPTION_TIERS = Object.freeze(["starter", "standard", "enterprise"]);
-export const LIMIT_KEYS = Object.freeze(["maxUsers", "maxIdentities", "maxCameras", "maxCourses", "maxStorageMb"]);
+export const LIMIT_KEYS = Object.freeze([
+  "maxUsers", "maxIdentities", "maxCameras", "maxCourses", "maxStorageMb",
+  "recognitionPerMinute", "recognitionBase64PerMinute", "enrollmentPerHour",
+  "attendanceRecognitionPerMinute", "biometricImagesPerDay", "biometricConcurrentJobs",
+]);
 export function validateSubscriptionConfig(input = {}) {
   const tier = input.tier || "standard";
   if (!SUBSCRIPTION_TIERS.includes(tier)) throw new Error("Invalid subscription tier.");

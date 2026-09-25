@@ -12,7 +12,9 @@ test('administrator provisioning requires matching password confirmation', () =>
   assert.doesNotMatch(source, /\.\.\.account,\s*confirmPassword/);
 });
 
-test('organization administrators delegate academic scheduling to department administrators', () => {
-  assert.match(source, /isOrgAdmin && <><ProvisionForm kind="department" \/><OrganizationDepartmentDirectory \/><\/>/);
-  assert.match(source, /isDepartmentAdmin && <>\{attendanceEnabled \? <AcademicAdministration \/>/);
+test('organization administrators can expand department administration', () => {
+  assert.match(source, /useStickyState\(false, 'department-admin-expanded'\)/);
+  assert.match(source, /aria-controls="department-administration-content"/);
+  assert.match(source, /departmentsExpanded && <div[^>]+><ProvisionForm kind="department" \/><OrganizationDepartmentDirectory \/><\/div>/);
+  assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\).*attendanceEnabled \? <AcademicAdministration \/>/);
 });

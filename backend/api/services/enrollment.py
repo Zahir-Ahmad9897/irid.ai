@@ -1,5 +1,8 @@
 """Enrollment business rules."""
+import hashlib
+import json
 from dataclasses import dataclass, field
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import numpy as np
 
@@ -8,10 +11,10 @@ from api.repositories import academics, departments
 from api.schemas import EnrollmentResponse
 from src.config import ARCFACE_MODEL_VERSION
 from src.db import (
-    compensate_failed_vector_enrollment,
-    insert_audit,
+    activate_biometric_enrollment,
+    fail_biometric_enrollment,
     insert_biometric_identity,
-    insert_log,
+    mark_enrollment_vector_committed,
 )
 from src.vector_store import VectorIdentity, VectorStoreError, VectorValidationError
 
@@ -26,12 +29,19 @@ class EnrollmentCommand:
     batch_number: str | None = None
     course_offering_ids: list[str] = field(default_factory=list)
     require_class_metadata: bool = False
+    idempotency_key: str | None = None
+    consent_purpose: str | None = None
+    consent_legal_basis: str | None = None
+    consent_policy_version: str | None = None
+    consent_evidence_reference: str | None = None
 
 
 def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndarray) -> EnrollmentResponse:
     clean_name = cmd.name.strip()
     if not clean_name:
         raise DomainError(400, "Name parameter cannot be empty.")
+    if not cmd.consent_purpose or not cmd.consent_policy_version or cmd.consent_legal_basis not in {"consent", "legitimate_interest", "legal_obligation", "contract"}:
+        raise DomainError(400, "A consent purpose, legal basis, and policy version are required for biometric enrollment.")
 
     org_id = user["organization_id"]
     role = user.get("organization_role")
@@ -66,6 +76,16 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
         raise DomainError(400, prepared["message"])
 
     is_student = cmd.person_type == "student"
+    idempotency_key = (cmd.idempotency_key or str(uuid4())).strip()
+    fingerprint = hashlib.sha256(json.dumps({
+        "name": clean_name, "registration": registration,
+        "department_id": str(selected_department), "person_type": cmd.person_type,
+        "semester_id": cmd.semester_id if is_student else None,
+        "batch_number": (cmd.batch_number or "").strip() if is_student else None,
+        "course_offering_ids": sorted(set(cmd.course_offering_ids if is_student else [])),
+        "model_version": ARCFACE_MODEL_VERSION,
+    }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    vector_point_id = str(uuid5(NAMESPACE_URL, f"iridai:{org_id}:{idempotency_key}:0"))
     try:
         metadata = insert_biometric_identity(
             organization_id=org_id, department_id=selected_department,
@@ -74,6 +94,11 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
             semester_id=cmd.semester_id if is_student else None,
             batch_number=(cmd.batch_number or "").strip() if is_student else None,
             course_offering_ids=cmd.course_offering_ids if is_student else [],
+            idempotency_key=idempotency_key, request_fingerprint=fingerprint,
+            vector_point_id=vector_point_id,
+            consent_purpose=cmd.consent_purpose.strip(), consent_legal_basis=cmd.consent_legal_basis,
+            consent_policy_version=cmd.consent_policy_version.strip(), consent_status="granted",
+            consent_evidence_reference=cmd.consent_evidence_reference,
         )
     except ValueError as exc:
         raise DomainError(409, str(exc)) from exc
@@ -82,6 +107,7 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
     if not person_id:
         raise DomainError(409, "A stable person record is required for biometric enrollment.")
 
+    was_active = metadata["operation_state"] == "active"
     try:
         result = recognizer.commit_enrollment(
             VectorIdentity(
@@ -90,15 +116,25 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
                 model_version=ARCFACE_MODEL_VERSION,
             ),
             prepared["embedding"],
+            point_id=metadata["vector_point_id"], idempotency_key=idempotency_key,
         )
     except (VectorStoreError, VectorValidationError) as exc:
-        compensate_failed_vector_enrollment(org_id, person_id, metadata["record_created"])
+        try:
+            fail_biometric_enrollment(metadata["operation_id"], org_id, "Vector write or verification failed")
+        except Exception:
+            pass  # durable pending operation remains available to reconciliation
         raise DomainError(503, "Biometric enrollment could not be committed safely.") from exc
 
+    if not was_active:
+        try:
+            mark_enrollment_vector_committed(metadata["operation_id"], org_id)
+            activate_biometric_enrollment(metadata["operation_id"], org_id)
+        except Exception as exc:
+            # The deterministic vector is safe to rediscover. Do not attempt a
+            # destructive compensation that could race a successful retry.
+            raise DomainError(503, "Biometric enrollment is pending consistency recovery.") from exc
+
     enrolled_name = result["enrolled_name"]
-    insert_log(camera="System Enrollment", name=enrolled_name, status="known", confidence=1.0,
-               organization_id=org_id, department_id=selected_department)
-    insert_audit(action="ENROLL_IDENTITY", target=person_id, actor=user["sub"], organization_id=org_id)
     return EnrollmentResponse(
         status=result["status"], message=result["message"], enrolled_name=enrolled_name,
         samples_count=result.get("samples_count"), person_id=person_id,

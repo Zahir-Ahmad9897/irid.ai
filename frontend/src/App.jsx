@@ -19,6 +19,7 @@ import RecognizePage from './pages/RecognizePage.jsx';
 import LivePage from './pages/LivePage.jsx';
 import EntitiesPage from './pages/EntitiesPage.jsx';
 import AdministrationPage from './pages/AdministrationPage.jsx';
+import SemesterSchedulingPage from './pages/SemesterSchedulingPage.jsx';
 import TeacherSchedulePage from './pages/TeacherSchedulePage.jsx';
 import GradebookPage from './pages/GradebookPage.jsx';
 import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
@@ -33,6 +34,7 @@ const PAGE_TITLES = {
   '/entities': 'Students & faculty',
   '/attendance': 'Attendance', '/reports': 'Recognition report',
   '/administration': 'Administration',
+  '/semester-scheduling': 'Semester scheduling',
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Assessments', '/obe': 'Outcome based education', '/attendance-reports': 'Attendance reports',
   '/announcements': 'Announcements',
@@ -116,6 +118,7 @@ function AppShell() {
             }
           />
           <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
+          <Route path="/semester-scheduling" element={<ProtectedRoute roles={['org_admin']} module="attendance_beta"><SemesterSchedulingPage /></ProtectedRoute>} />
           <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
           <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />
           <Route path="/obe" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="obe"><AcademicWorkspace module="obe" /></ProtectedRoute>} />

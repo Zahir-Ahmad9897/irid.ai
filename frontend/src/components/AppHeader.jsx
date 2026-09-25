@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, Building2, ChevronRight, ShieldCheck } from 'lucide-react';
+import { Bell, Building2, ChevronRight, ShieldCheck, Moon, Sun } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { managementApi } from '../management-api.js';
@@ -15,6 +15,7 @@ const TITLES = {
   '/incidents': 'Security incidents',
   '/entities': 'Identity directory',
   '/administration': 'Administration',
+  '/semester-scheduling': 'Semester scheduling',
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Assessments',
   '/obe': 'Outcome based education',
@@ -57,6 +58,7 @@ export default function AppHeader() {
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
   const [notificationError, setNotificationError] = useState('');
+  const [dark, setDark] = useState(() => localStorage.getItem('irid-theme') === 'dark');
   const institution = resolveInstitution(accessContext);
   const contextLabel = useMemo(() => {
     if (role === 'super_admin') return 'Platform administration';
@@ -94,6 +96,7 @@ export default function AppHeader() {
   }, []);
 
   const unreadCount = notifications.filter((item) => !item.readAt).length;
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; localStorage.setItem('irid-theme', dark ? 'dark' : 'light'); }, [dark]);
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 hidden h-16 items-center justify-between border-b border-border-subtle bg-surface-elevated px-xl lg:left-64 lg:flex">
@@ -110,6 +113,7 @@ export default function AppHeader() {
       </div>
 
       <div className="flex items-center gap-md">
+        <button type="button" onClick={() => setDark((value) => !value)} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-md hover:bg-surface-hover" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} title={dark ? 'Light theme' : 'Dark theme'}>{dark ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}</button>
         <div className="relative">
           <button
             type="button"

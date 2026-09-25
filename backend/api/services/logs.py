@@ -33,4 +33,4 @@ def recognition_report(user, date: str | None):
 
 
 def deletion_audit(user):
-    return logs_repo.deletion_audit(user.get("organization_id"))
+    return logs_repo.deletion_audit(user["organization_id"])

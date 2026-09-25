@@ -56,6 +56,37 @@
   color-scheme: light;
 }
 
+[data-theme='dark'] {
+  --bg-color: #0b1220;
+  --surface-base: #111827;
+  --surface-elevated: #172033;
+  --surface-card: #141d2e;
+  --surface-hover: #1e2b40;
+  --auth-background: #0b1220;
+  --auth-card-background: #141d2e;
+  --on-surface: #e5edf8;
+  --on-surface-variant: #b8c5d8;
+  --on-surface-muted: #91a1b8;
+  --border-subtle: #2a3950;
+  --border-hover: #405572;
+  --accent-primary: #5b8cff;
+  --accent-primary-hover: #79a2ff;
+  --accent-primary-soft: rgba(91, 140, 255, 0.18);
+  --accent-secondary: #4fd1c5;
+  --accent-secondary-hover: #77e1d8;
+  --accent-secondary-soft: rgba(79, 209, 197, 0.16);
+  --status-success: #4ade80;
+  --status-success-bg: rgba(74, 222, 128, 0.14);
+  --status-success-border: rgba(74, 222, 128, 0.35);
+  --status-error: #fb7185;
+  --status-error-bg: rgba(251, 113, 133, 0.14);
+  --status-error-border: rgba(251, 113, 133, 0.35);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(251, 191, 36, 0.14);
+  --status-warning-border: rgba(251, 191, 36, 0.35);
+  color-scheme: dark;
+}
+
 /* ── Base styles ──────────────────────────────────────── */
 html {
   scroll-behavior: smooth;

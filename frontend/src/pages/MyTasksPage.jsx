@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { fetchLogs, fetchTenantIdentities } from '../api.js';
 import { managementApi } from '../management-api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import LatestItems from '../components/LatestItems.jsx';
 
 const priorityStyle = {
   urgent: 'border-status-error-border bg-status-error-bg text-status-error',
@@ -137,8 +138,8 @@ export default function MyTasksPage() {
         {loading ? (
           <div className="flat-card p-lg" role="status">Loading your authorized task sources…</div>
         ) : tasks.length ? (
-          <ul className="space-y-sm">
-            {tasks.map((task) => (
+          <LatestItems items={tasks} noun="tasks" className="pt-sm">{visibleTasks => <ul className="space-y-sm">
+            {visibleTasks.map((task) => (
               <li key={task.id}>
                 <Link to={task.to} className={`flex min-h-[72px] items-start gap-md rounded-lg border p-md transition-colors hover:border-primary ${priorityStyle[task.priority]}`}>
                   {task.priority === 'urgent' ? <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /> : task.priority === 'attention' ? <ScanSearch className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" /> : <Bell className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />}
@@ -150,7 +151,7 @@ export default function MyTasksPage() {
                 </Link>
               </li>
             ))}
-          </ul>
+          </ul>}</LatestItems>
         ) : (
           <div className="flat-card p-xl text-center">
             <CheckCircle2 className="mx-auto h-8 w-8 text-status-success" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2, Wand2 } from 'lucide-react';
+import { Loader2, Wand2, ListChecks, CheckCircle2 } from 'lucide-react';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
 
@@ -7,6 +7,18 @@ const POLL_MS = 2000;
 
 export default function TimetableGenerator({ catalog, onGenerated }) {
   const [status, setStatus] = useState({ pending: false, error: '', success: '', warnings: [] });
+  const [showReadiness, setShowReadiness] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const activeSemesters = (catalog.semesters || []).filter((semester) => semester.isActive);
+
+  const requirements = [
+    ['Departments', (catalog.departments || []).length, 'Create every participating department.'],
+    ['Teachers', (catalog.teachers || []).length, 'Enroll teachers and assign their department.'],
+    ['Rooms', (catalog.rooms || []).length, 'Add rooms with valid department ownership.'],
+    ['Active semesters / batches', activeSemesters.length, 'Activate the semesters included in this timetable.'],
+    ['Courses', (catalog.courses || []).length, 'Register courses with credit hours and delivery type.'],
+  ];
+  const ready = requirements.every(([, count]) => count > 0);
 
   const buildPayload = () => ({
     config: {
@@ -20,7 +32,7 @@ export default function TimetableGenerator({ catalog, onGenerated }) {
     departments: (catalog.departments || []).map((d) => ({ id: d.id, name: d.name, x: 0, y: 0 })),
     teachers: (catalog.teachers || []).map((t) => ({ id: t.id, name: t.name, home_dept: t.departmentId, max_daily_ticks: 10 })),
     rooms: (catalog.rooms || []).map((r) => ({ id: r.id, dept: r.departmentId, type: 'lecture', capacity: 60 })),
-    batches: (catalog.semesters || []).map((s) => ({ id: s.id, dept: s.departmentId, semester: s.name, active_days: [0, 1, 2, 3, 4] })),
+    batches: activeSemesters.map((s) => ({ id: s.id, dept: s.departmentId, semester: s.name, active_days: [0, 1, 2, 3, 4] })),
     sections: [],
     courses: (catalog.courses || []).map((c) => ({
       id: c.id, name: c.title, batch: c.semesterId || '', credit_hours: c.creditHours || 3,
@@ -73,10 +85,11 @@ export default function TimetableGenerator({ catalog, onGenerated }) {
       {status.error && <StatusBanner type="error" message={status.error} onDismiss={() => setStatus((s) => ({ ...s, error: '' }))} />}
       {status.success && <StatusBanner type="success" message={status.success} onDismiss={() => setStatus((s) => ({ ...s, success: '' }))} />}
       {status.warnings.length > 0 && <StatusBanner type="info" message={status.warnings.join(' ')} />}
+      <div className="rounded-lg border border-border-subtle bg-surface-base p-md"><button type="button" onClick={() => setShowReadiness((value) => !value)} className="flex min-h-[44px] w-full items-center gap-sm text-left font-semibold"><ListChecks className="h-5 w-5 text-primary" aria-hidden="true" />Before generating: verify required resources<span className="ml-auto text-caption text-primary">{showReadiness ? 'Hide checklist' : 'Show checklist'}</span></button>{showReadiness && <div className="mt-md space-y-sm border-t border-border-subtle pt-md">{requirements.map(([label, count, help]) => <div key={label} className="flex items-start gap-sm text-body-sm"><CheckCircle2 className={`mt-0.5 h-4 w-4 ${count > 0 ? 'text-status-success' : 'text-status-error'}`} aria-hidden="true" /><div><span className="font-semibold">{label}: {count}</span><p className="text-caption text-on-surface-muted">{help}</p></div></div>)}<label className="mt-md flex items-start gap-sm border-t border-border-subtle pt-md text-body-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-4 w-4" /><span>I verified these resources and understand the generator will create timetable sessions from the current catalog.</span></label></div>}</div>
       <button
         type="button"
-        onClick={generate}
-        disabled={status.pending}
+        onClick={() => { if (!showReadiness) { setShowReadiness(true); return; } if (ready && confirmed) generate(); }}
+        disabled={status.pending || (showReadiness && (!ready || !confirmed))}
         className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center gap-sm disabled:opacity-50"
       >
         {status.pending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}

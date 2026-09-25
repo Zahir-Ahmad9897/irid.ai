@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useStickyState } from '../hooks/useStickyState.js';
-import { Loader2, ShieldCheck, Users } from 'lucide-react';
+import { Building2, ChevronDown, Loader2, ShieldCheck, Users } from 'lucide-react';
 import StatusBanner from '../components/StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
 import OrganizationDirectory from '../components/OrganizationDirectory.jsx';
@@ -66,6 +66,7 @@ function ProvisionForm({ kind, onCreated }) {
 export default function AdministrationPage() {
   const [context, setContext] = useState(null); const [error, setError] = useState('');
   const [directoryVersion, setDirectoryVersion] = useState(0);
+  const [departmentsExpanded, setDepartmentsExpanded] = useStickyState(false, 'department-admin-expanded');
   useEffect(() => { managementApi.context().then(setContext).catch((cause) => setError(cause.message)); }, []);
   if (error) return <StatusBanner type="error" message={error} />;
   if (!context) return <p role="status" className="text-body-sm text-on-surface-muted">Loading administration access…</p>;
@@ -78,8 +79,14 @@ export default function AdministrationPage() {
   return <div className="max-w-5xl mx-auto space-y-lg"><header className="flex items-start gap-md">
     <div className="w-11 h-11 rounded-lg bg-primary-subtle grid place-items-center"><ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" /></div>
     <div><h1 className="text-headline-lg text-on-surface">{departmentOnly ? 'Academic setup' : 'Administration'}</h1><p className="text-body-sm text-on-surface-muted mt-xs">{departmentOnly ? 'Manage teachers, rooms, semesters, courses and the weekly timetable for your assigned department.' : 'Provisioned accounts only. Access is enforced by the authentication service.'}</p></div></header>
-    {isSuperAdmin && <><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /></>}{isOrgAdmin && <><ProvisionForm kind="department" /><OrganizationDepartmentDirectory /></>}
-    {isDepartmentAdmin && <>{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
+    {isSuperAdmin && <><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /></>}{isOrgAdmin && <section className="space-y-md" aria-labelledby="department-administration-title">
+      <button type="button" onClick={() => setDepartmentsExpanded((current) => !current)} aria-expanded={departmentsExpanded} aria-controls="department-administration-content" className="flat-card flex w-full items-start justify-between gap-md p-lg text-left transition-colors hover:border-primary hover:bg-surface-hover">
+        <span className="flex items-start gap-md"><Building2 className="mt-xs h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span><span id="department-administration-title" className="block text-headline-md text-on-surface">Department administration</span><span className="mt-xs block text-body-sm text-on-surface-muted">Create departments and manage their administrators.</span></span></span>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-on-surface-muted transition-transform ${departmentsExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {departmentsExpanded && <div id="department-administration-content" className="space-y-md"><ProvisionForm kind="department" /><OrganizationDepartmentDirectory /></div>}
+    </section>}
+    {(isOrgAdmin || isDepartmentAdmin) && <>{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
     {(isOrgAdmin || isDepartmentAdmin) && cameraEnabled && <CameraAdministration />}
     {!isSuperAdmin && !isOrgAdmin && !isDepartmentAdmin && <div className="flat-card p-lg"><Users className="w-5 h-5 text-on-surface-muted" aria-hidden="true" /><h2 className="text-headline-md mt-sm">Department access</h2><p className="text-body-sm text-on-surface-muted mt-xs">No academic administration permission is assigned.</p></div>}
   </div>;

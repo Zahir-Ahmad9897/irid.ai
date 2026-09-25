@@ -20,8 +20,9 @@ test('different photos cannot silently merge into one batch identity',()=>{
 test('bulk candidates require type-specific academic metadata',()=>{
  const base={registrationNumber:'REG-01',name:'Student',departmentId:'d1',personType:'student'};
  assert.equal(validBulkCandidate({...base,semesterId:''}),false);
- assert.equal(validBulkCandidate({...base,semesterId:'s1'}),true);
- assert.equal(validBulkCandidate({...base,personType:'faculty',semesterId:''}),true);
+ assert.equal(validBulkCandidate({...base,semesterId:'s1'}),false);
+ assert.equal(validBulkCandidate({...base,semesterId:'s1',batchNumber:'2026',courseOfferingIds:['co1']}),true);
+ assert.equal(validBulkCandidate({...base,personType:'faculty',semesterId:'',email:'faculty@example.edu',password:'SecurePass123!',confirmPassword:'SecurePass123!'}),true);
  assert.equal(validBulkCandidate({...base,personType:'visitor',semesterId:'s1'}),false);
 });
 

@@ -46,6 +46,7 @@ class FaceRecognizer:
         liveness_detector: Optional[LivenessDetector] = None,
         temporal_liveness: Optional[TemporalLivenessAggregator] = None,
         vector_store: VectorStore | None = None,
+        active_identity_checker=None,
     ) -> None:
         self.onnx_model_path = Path(onnx_model_path)
         providers = providers or ["CPUExecutionProvider"]
@@ -75,12 +76,30 @@ class FaceRecognizer:
         self._liveness_initialized = liveness_detector is not None
         self._liveness_lock = threading.Lock()
         self._providers = providers
+        if os.getenv("PRELOAD_LIVENESS", "false").strip().lower() == "true":
+            self._ensure_liveness()
         self.temporal_liveness = temporal_liveness or TemporalLivenessAggregator(
             live_threshold=self.liveness_detector.live_threshold if self.liveness_detector else LIVENESS_LIVE_THRESHOLD,
             spoof_threshold=self.liveness_detector.spoof_threshold if self.liveness_detector else LIVENESS_SPOOF_THRESHOLD,
         )
         self.vector_store = vector_store or QdrantVectorStore()
+        if active_identity_checker is None:
+            from src.db import is_active_biometric_identity
+            active_identity_checker = is_active_biometric_identity
+        self.active_identity_checker = active_identity_checker
         self.model_version = ARCFACE_MODEL_VERSION
+        if os.getenv("WARMUP_MODELS", "false").strip().lower() == "true":
+            self.warmup()
+
+    def warmup(self) -> None:
+        """Pay one-time ONNX graph/setup cost before the first camera frame."""
+        detector_input = np.zeros((SCRFD_DET_SIZE[1], SCRFD_DET_SIZE[0], 3), dtype=np.uint8)
+        self.detect_faces(detector_input)
+        self.extract_embedding(np.zeros((112, 112, 3), dtype=np.uint8))
+        if self.liveness_detector is not None:
+            # Use a valid central crop only to initialize the PAD execution
+            # graph. Its classification is intentionally discarded.
+            self.liveness_detector.evaluate(detector_input, [240, 160, 400, 320])
 
     def extract_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
         """Preserve the existing ArcFace RGB, normalization, and L2 preprocessing."""
@@ -108,8 +127,14 @@ class FaceRecognizer:
             return {"status": "error", "message": "Face alignment failed."}
         return {"status": "success", "embedding": self.extract_embedding(aligned)}
 
-    def commit_enrollment(self, identity: VectorIdentity, embedding: np.ndarray) -> dict:
-        point_ids = self.vector_store.upsert_embeddings(identity, [embedding])
+    def commit_enrollment(self, identity: VectorIdentity, embedding: np.ndarray, *, point_id: str, idempotency_key: str) -> dict:
+        point_ids = self.vector_store.upsert_embeddings(
+            identity, [embedding], point_ids=[point_id], idempotency_key=idempotency_key,
+        )
+        if not self.vector_store.verify_enrollment(
+            identity.organization_id, identity.person_id, point_id, idempotency_key,
+        ):
+            raise VectorStoreError("Biometric vector verification failed.")
         samples = self.vector_store.count_person(identity.organization_id, identity.person_id) or 1
         return {
             "status": "success",
@@ -168,13 +193,18 @@ class FaceRecognizer:
 
     def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float, department_ids=None, person_ids=None) -> tuple[str, str | None, Optional[float], bool]:
         candidates = self.vector_store.search(
-            organization_id, embedding, model_version=self.model_version, limit=1,
+            organization_id, embedding, model_version=self.model_version, limit=20,
             **({"department_ids": department_ids} if department_ids is not None else {}),
             **({"person_ids": person_ids} if person_ids is not None else {}),
         )
         if not candidates:
             return "Unknown", None, 0.0, False
-        candidate = candidates[0]
+        candidate = next(
+            (item for item in candidates if self.active_identity_checker(organization_id, item.person_id)),
+            None,
+        )
+        if candidate is None:
+            return "Unknown", None, 0.0, False
         score = round(float(candidate.score), 4)
         if float(candidate.score) >= threshold:
             return candidate.display_name, candidate.person_id, score, True

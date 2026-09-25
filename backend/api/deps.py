@@ -1,7 +1,34 @@
 """FastAPI dependencies: auth guards and access to app-scoped resources."""
-from fastapi import Depends, HTTPException, Request
+import logging
+import ipaddress
+import os
+
+from fastapi import Depends, HTTPException, Request, status
 
 from api.security import require_module, require_role, require_user
+from src.rate_limit import BiometricRateLimiter, ConcurrencyLimitExceeded, RateLimitExceeded
+
+logger = logging.getLogger(__name__)
+_biometric_rate_limiter = BiometricRateLimiter()
+
+
+def _client_ip(request: Request) -> str:
+    candidate = request.client.host if request.client else "unknown"
+    if os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true":
+        candidate = request.headers.get("X-Real-IP", candidate)
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return "unknown"
+
+
+def _log_rate_limit_denial(user: dict, endpoint: str, exc: Exception) -> None:
+    """Log selected identifiers only; never serialize the request or claims."""
+    logger.warning(
+        "biometric_rate_limit_denied tenant=%s user=%s endpoint=%s scope=%s retry_after=%s",
+        user.get("organization_id"), user.get("sub"), endpoint,
+        getattr(exc, "scope", "tenant_concurrency"), getattr(exc, "retry_after", 1),
+    )
 
 
 async def require_security_user(user: dict = Depends(require_user)) -> dict:
@@ -45,3 +72,29 @@ def get_recognizer(request: Request):
 
 def get_capacity(request: Request):
     return request.app.state.inference_capacity
+
+
+def biometric_limit(policy_name: str):
+    """Enforce shared quotas after authentication but before image decoding/inference."""
+    def dependency(request: Request, user: dict = Depends(require_user)):
+        client_ip = _client_ip(request)
+        try:
+            permit = _biometric_rate_limiter.check(policy_name, user, client_ip)
+        except (RateLimitExceeded, ConcurrencyLimitExceeded) as exc:
+            _log_rate_limit_denial(user, request.url.path, exc)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Biometric request quota exceeded. Try again later.",
+                headers={"Retry-After": str(exc.retry_after)},
+            ) from exc
+        try:
+            yield permit
+        finally:
+            permit.release()
+    return dependency
+
+
+limit_recognition = biometric_limit("recognize")
+limit_recognition_base64 = biometric_limit("recognize_base64")
+limit_enrollment = biometric_limit("enroll")
+limit_attendance_recognition = biometric_limit("attendance")

@@ -36,7 +36,7 @@ class GenerateRequest(BaseModel):
     departments: list[dict]
     teachers: list[dict]
     rooms: list[dict]
-    batches: list[dict]
+    batches: list[dict] = Field(max_length=14)
     sections: list[dict]
     courses: list[dict]
 

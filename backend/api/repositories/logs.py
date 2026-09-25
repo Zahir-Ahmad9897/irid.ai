@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 
 from api.audit_queries import deletion_audit_query
-from src.db import get_db
+from src.db import get_db, get_tenant_db
 
 
 def search_logs(organization_id, department_ids, status, search, page, page_size):
@@ -46,5 +46,5 @@ def recognition_counts(organization_id, department_ids, report_date: date | None
 
 def deletion_audit(organization_id):
     query, params = deletion_audit_query(organization_id)
-    with get_db() as conn:
+    with get_tenant_db(organization_id) as conn:
         return conn.execute(query, params).fetchall()

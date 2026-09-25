@@ -4,7 +4,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, ScanFace, UserPlus, ScrollText, Users, Layers,
   Video, LogOut, Menu, X, ShieldCheck, CalendarDays, BookOpenCheck,
-  Megaphone, Building2, ClipboardCheck, ShieldAlert,
+  Megaphone, Building2, ClipboardCheck, ShieldAlert, CalendarRange,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLocale } from '../context/LocaleContext.jsx';
@@ -49,6 +49,7 @@ const NAV_GROUPS = [
   {
     label: 'Administration',
     items: [
+      { to: '/semester-scheduling', label: 'Semester scheduling', Icon: CalendarRange, roles: ['org_admin'], module: 'attendance_beta' },
       { to: '/administration', label: 'Administration', roleLabels: { department_admin: 'Academic setup' }, Icon: ShieldCheck, roles: ['super_admin', 'org_admin', 'department_admin'] },
     ],
   },
