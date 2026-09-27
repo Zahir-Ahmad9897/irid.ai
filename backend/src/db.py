@@ -88,6 +88,7 @@ def insert_biometric_identity(
     person_type: str = "student",
     semester_id: str | None = None,
     batch_number: str | None = None,
+    enrollment_year: int | None = None,
     course_offering_ids: list[str] | None = None,
     idempotency_key: str | None = None,
     request_fingerprint: str | None = None,
@@ -148,16 +149,16 @@ def insert_biometric_identity(
             if existing:
                 person_id = existing["id"]
                 conn.execute(
-                    "UPDATE people SET name=%s,enrolled_by_user_id=%s,semester_id=%s,batch_number=%s,updated_at=NOW() WHERE id=%s",
-                    (display_name, enrolled_by_user_id, semester_id, batch_number, person_id),
+                    "UPDATE people SET name=%s,enrolled_by_user_id=%s,semester_id=NULL,batch_number=%s,enrollment_year=%s,intake_term='fall',updated_at=NOW() WHERE id=%s",
+                    (display_name, enrolled_by_user_id, batch_number, enrollment_year, person_id),
                 )
             else:
                 person_id = str(uuid4())
                 conn.execute(
                     """INSERT INTO people
-                       (id,organization_id,department_id,person_type,registration_number,name,enrollment_status,enrolled_by_user_id,semester_id,batch_number)
-                       VALUES (%s,%s,%s,%s,%s,%s,'not_enrolled',%s,%s,%s)""",
-                    (person_id, organization_id, department_id, person_type, registration_number, display_name, enrolled_by_user_id, semester_id, batch_number),
+                       (id,organization_id,department_id,person_type,registration_number,name,enrollment_status,enrolled_by_user_id,semester_id,batch_number,enrollment_year,intake_term)
+                       VALUES (%s,%s,%s,%s,%s,%s,'not_enrolled',%s,NULL,%s,%s,'fall')""",
+                    (person_id, organization_id, department_id, person_type, registration_number, display_name, enrolled_by_user_id, batch_number, enrollment_year),
                 )
             for offering_id in course_offering_ids or []:
                 conn.execute(

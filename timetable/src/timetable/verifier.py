@@ -66,9 +66,18 @@ def verify(in_file, out_file):
         if cap is not None and ticks > cap:
             errors.append(f"Teacher {t} exceeds max_daily_ticks on day {day}: {ticks} > {cap}")
 
-    for (sec, day), count in sec_day_sessions.items():
-        if count > 0 and count < min_sess_per_day:
-            errors.append(f"Section {sec} has only {count} session(s) on day {day}, below min_sessions_per_active_day={min_sess_per_day}")
+    batch_by_section = {section['id']: section['batch_id'] for section in indata['sections']}
+    active_days_by_batch = {batch['id']: batch.get('active_days', list(range(len(cfg['working_days'])))) for batch in indata['batches']}
+    if min_sess_per_day >= 2:
+        for sec, batch in batch_by_section.items():
+            for day in active_days_by_batch[batch]:
+                count = sec_day_sessions.get((sec, day), 0)
+                if count < min_sess_per_day:
+                    errors.append(f"Section {sec} has only {count} session(s) on active day {day}, below min_sessions_per_active_day={min_sess_per_day}")
+    else:
+        for (sec, day), count in sec_day_sessions.items():
+            if count > 0 and count < min_sess_per_day:
+                errors.append(f"Section {sec} has only {count} session(s) on day {day}, below min_sessions_per_active_day={min_sess_per_day}")
 
     if errors:
         print("VERIFIER FAILED:")

@@ -38,7 +38,6 @@ def list_tenant_identities(user: dict = Depends(require_enrollment_user)):
 @router.delete("/tenant-identities/{identity_id}", summary="Delete one organization identity")
 def delete_tenant_identity(identity_id: str, user: dict = Depends(require_enrollment_user),
                            recognizer=Depends(get_recognizer)):
-    ensure_org_admin(user)
     return svc.delete_tenant_identity(recognizer, user, identity_id)
 
 

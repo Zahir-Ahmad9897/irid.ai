@@ -8,10 +8,13 @@ test('organization administrators can target only department administrators', ()
   assert.match(validateAnnouncementInput({ message: 'Hello', targetRole: 'teacher' }, 'org_admin').error, /only/);
 });
 
-test('department administrators can target only teachers', () => {
+test('department administrators default to teachers and may target students', () => {
   assert.equal(announcementAudienceFor('department_admin'), 'teacher');
   assert.deepEqual(validateAnnouncementInput({ message: '  Staff meeting  ' }, 'department_admin'), {
     message: 'Staff meeting', targetRole: 'teacher',
+  });
+  assert.deepEqual(validateAnnouncementInput({ message: 'Class update', targetRole: 'student' }, 'department_admin'), {
+    message: 'Class update', targetRole: 'student',
   });
 });
 

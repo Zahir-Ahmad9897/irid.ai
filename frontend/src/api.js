@@ -53,7 +53,7 @@ export async function enrollIdentity(imageFile, name, registrationNumber, option
   return request('/enroll/base64', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}) },
-    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, course_offering_ids: options.courseOfferingIds || [], consent_purpose: options.consentPurpose || 'biometric_identity_enrollment', consent_legal_basis: options.consentLegalBasis || 'consent', consent_policy_version: options.consentPolicyVersion || 'institution-biometric-notice-v1', consent_evidence_reference: options.consentEvidenceReference || undefined, ...image }),
+    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, enrollment_year: options.enrollmentYear || undefined, course_offering_ids: options.courseOfferingIds || [], consent_purpose: options.consentPurpose || 'biometric_identity_enrollment', consent_legal_basis: options.consentLegalBasis || 'consent', consent_policy_version: options.consentPolicyVersion || 'institution-biometric-notice-v1', consent_evidence_reference: options.consentEvidenceReference || undefined, ...image }),
   });
 }
 
@@ -187,6 +187,7 @@ export async function enrollIdentityWithProgress(file, name, onProgress, options
       person_type: options.personType || 'student',
       semester_id: options.personType !== 'faculty' ? options.semesterId || undefined : undefined,
       batch_number: options.personType !== 'faculty' ? options.batchNumber || undefined : undefined,
+      enrollment_year: options.personType !== 'faculty' ? options.enrollmentYear || undefined : undefined,
       course_offering_ids: options.courseOfferingIds || [],
       consent_purpose: options.consentPurpose || 'biometric_identity_enrollment',
       consent_legal_basis: options.consentLegalBasis || 'consent',

@@ -19,6 +19,16 @@ test('department semester view omits the direct creation form', () => {
   assert.match(component, /role === 'department_admin'.*Request date change/);
 });
 
+test('admin navigation places automatic timetable generation after semester scheduling', () => {
+  const schedulingIndex = sidebar.indexOf("to: '/semester-scheduling'");
+  const generatorIndex = sidebar.indexOf("to: '/timetable', label: 'Auto-generate timetable'", schedulingIndex);
+  const administrationIndex = sidebar.indexOf("to: '/administration'", schedulingIndex);
+  assert.ok(schedulingIndex >= 0);
+  assert.ok(generatorIndex > schedulingIndex);
+  assert.ok(administrationIndex > generatorIndex);
+  assert.match(sidebar.slice(generatorIndex, administrationIndex), /roles: \['org_admin', 'department_admin'\], module: 'timetable'/);
+});
+
 test('semester scheduling supports individual and select-all department checkboxes', () => {
   assert.match(component, /function DepartmentMultiSelect/);
   assert.match(component, /Select all departments/);

@@ -259,6 +259,17 @@ class QdrantVectorStore:
             self._call(lambda: self.client.delete(collection_name=self.collection_name, points_selector=query_filter, wait=True))
         return count
 
+    def delete_department(self, organization_id: str, department_id: str) -> int:
+        """Delete every vector in one tenant department without crossing tenant scope."""
+        query_filter = self._tenant_filter(
+            organization_id,
+            models.FieldCondition(key="department_id", match=models.MatchValue(value=_required(department_id, "department_id"))),
+        )
+        count = self._count(query_filter)
+        if count:
+            self._call(lambda: self.client.delete(collection_name=self.collection_name, points_selector=query_filter, wait=True))
+        return count
+
     def delete_identity_reference(self, organization_id: str, reference: str) -> int:
         """Delete a legacy identity using tenant scope plus its historical reference."""
         clean_reference = _required(reference, "identity reference")

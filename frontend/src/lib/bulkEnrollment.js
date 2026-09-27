@@ -8,14 +8,14 @@ export function identityFromFilename(filename) {
 }
 
 export function validBulkIdentity(item) {
-  return /^[A-Z0-9][A-Z0-9_/-]{1,79}$/.test(item.registrationNumber || '') && Boolean(item.name?.trim());
+  const identifier = String(item.registrationNumber || '').trim();
+  return (!identifier || /^[A-Z0-9][A-Z0-9_/-]{1,79}$/.test(identifier)) && Boolean(item.name?.trim());
 }
 
 export function validBulkCandidate(item) {
-  const facultyCredentialsValid = item.personType !== 'faculty' || (
-    Boolean(item.email?.trim()) &&
-    (item.password || '').length >= 12 &&
-    item.password === item.confirmPassword
+  const hasFacultyCredentials = Boolean(item.email?.trim() || item.password || item.confirmPassword);
+  const facultyCredentialsValid = item.personType !== 'faculty' || !hasFacultyCredentials || (
+    Boolean(item.email?.trim()) && (item.password || '').length >= 12 && item.password === item.confirmPassword
   );
   
   return (

@@ -2,7 +2,7 @@ export const MAX_ACTIVE_SEMESTERS = 14;
 
 export function canManageAcademicScheduling(membership) {
   return ['owner', 'org_admin', 'department_admin'].includes(membership?.role)
-    && membership.attendanceEnabled === true;
+    && (membership.attendanceEnabled === true || membership.timetableEnabled === true);
 }
 
 export function canActivateSemester(activeCount, currentlyActive, requestedActive) {
@@ -18,6 +18,22 @@ export function canScheduleSemester(membership, organizationId) {
 
 export function semesterTypeForLevel(level) {
   const academicLevel = Number(level);
-  if (!Number.isInteger(academicLevel) || academicLevel < 1 || academicLevel > 8) return null;
+  if (!Number.isInteger(academicLevel) || academicLevel < 1 || academicLevel > 14) return null;
   return academicLevel % 2 === 1 ? 'fall' : 'spring';
+}
+
+export function validateCourseCustomization(input) {
+  const code = String(input?.code || '').trim().toUpperCase();
+  const title = String(input?.title || '').trim();
+  const deliveryType = input?.deliveryType === 'lab' ? 'lab' : input?.deliveryType === 'lecture' ? 'lecture' : null;
+  const creditHours = deliveryType === 'lab' ? 1 : Number(input?.creditHours);
+  const sessionHours = deliveryType === 'lab' ? 3 : Number(input?.sessionHours || (creditHours === 3 ? 1.5 : creditHours));
+  const sessionsPerWeek = deliveryType === 'lab' ? 1 : Number(input?.sessionsPerWeek || (creditHours === 3 ? 2 : 1));
+  if (!/^[A-Z0-9][A-Z0-9_-]{1,15}$/.test(code)) return { error: 'Course code must contain 2 to 16 letters, numbers, underscores, or hyphens.' };
+  if (!title || title.length > 200) return { error: 'Course name is required and must not exceed 200 characters.' };
+  if (!deliveryType) return { error: 'Course type must be lecture or lab.' };
+  if (!Number.isFinite(creditHours) || creditHours <= 0 || creditHours > 12) return { error: 'Credit hours must be greater than 0 and no more than 12.' };
+  if (![0.5,1,1.5,2,2.5,3].includes(sessionHours)) return { error: 'Session hours must use a 30-minute step from 0.5 to 3 hours.' };
+  if (!Number.isInteger(sessionsPerWeek) || sessionsPerWeek < 1 || sessionsPerWeek > 5) return { error: 'Sessions per week must be from 1 to 5.' };
+  return { value: { code, title, deliveryType, creditHours, sessionHours, sessionsPerWeek } };
 }

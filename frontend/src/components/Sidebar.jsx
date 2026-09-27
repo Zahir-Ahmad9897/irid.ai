@@ -13,10 +13,11 @@ const NAV_GROUPS = [
   {
     label: 'Home',
     items: [
+      { to: '/timetable', label: 'Auto-generate timetable', Icon: CalendarRange, roles: ['external_user'], module: 'timetable' },
       { to: '/tasks', label: 'My tasks', Icon: ClipboardCheck, roles: ['org_admin', 'department_admin', 'teacher', 'log_viewer'] },
       { to: '/dashboard', label: 'Overview', Icon: LayoutDashboard, roles: ['org_admin', 'department_admin'], anyModule: true },
       { to: '/teaching', label: 'My teaching schedule', Icon: CalendarDays, roles: ['teacher'], module: 'attendance_beta' },
-      { to: '/announcements', label: 'Announcements', Icon: Megaphone, roles: ['org_admin', 'department_admin', 'teacher'] },
+      { to: '/announcements', label: 'Announcements', Icon: Megaphone, roles: ['org_admin', 'department_admin', 'teacher', 'student'] },
     ],
   },
   {
@@ -50,6 +51,7 @@ const NAV_GROUPS = [
     label: 'Administration',
     items: [
       { to: '/semester-scheduling', label: 'Semester scheduling', Icon: CalendarRange, roles: ['org_admin'], module: 'attendance_beta' },
+      { to: '/timetable', label: 'Auto-generate timetable', Icon: CalendarRange, roles: ['org_admin', 'department_admin'], module: 'timetable' },
       { to: '/administration', label: 'Administration', roleLabels: { department_admin: 'Academic setup' }, Icon: ShieldCheck, roles: ['super_admin', 'org_admin', 'department_admin'] },
     ],
   },
@@ -98,7 +100,7 @@ function Navigation({ onNavigate }) {
         </div>
       </div>
 
-      {role !== 'super_admin' && (
+      {!['super_admin', 'external_user'].includes(role) && (
         <div className="border-b border-border-subtle p-md">
           <div className="mb-xs flex items-center gap-xs text-caption font-semibold uppercase tracking-wide text-on-surface-muted">
             <Building2 aria-hidden="true" className="h-3.5 w-3.5" />

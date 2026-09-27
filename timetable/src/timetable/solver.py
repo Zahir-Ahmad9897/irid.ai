@@ -1,9 +1,10 @@
 import json
 import sys
 import math
+import random
 from ortools.sat.python import cp_model
 
-LAB_TICKS = 4  # must match LAB_TICKS in preflight.py
+LAB_TICKS = 6  # one three-hour lab at 30-minute resolution
 
 
 def get_dist(d1, d2, depts):
@@ -52,6 +53,7 @@ def solve(data):
     depts = {d['id']: d for d in data['departments']}
     rooms = {r['id']: r for r in data['rooms']}
     batch_home = {b['id']: b['dept'] for b in data['batches']}
+    batch_active_days = {b['id']: b.get('active_days', list(range(num_days))) for b in data['batches']}
     section_sizes = {s['id']: s.get('student_count') for s in data['sections']}
 
     # ------------------------------------------------------------------
@@ -63,17 +65,30 @@ def solve(data):
         sections_by_batch.setdefault(sec['batch_id'], []).append(sec['id'])
 
     def course_len(c):
+        if c.get('session_hours') is not None:
+            return int(round(float(c['session_hours']) * 60 / tick_min))
+        if c['req_room_type'] == 'lab':
+            return LAB_TICKS
         if c['credit_hours'] == 3:
             return 3
         if c['credit_hours'] == 2:
             return 4
-        return LAB_TICKS
+        return 2
 
     sid = 0
     for c in data['courses']:
         c_len = course_len(c)
-        num_sess = 2 if c['credit_hours'] == 3 else 1
+        num_sess = int(c.get('sessions_per_week') or (2 if c['req_room_type'] != 'lab' and c['credit_hours'] == 3 else 1))
         batch_secs = sections_by_batch.get(c['batch'], [])
+        requested_secs = c.get('sections')
+        if requested_secs is not None:
+            batch_sec_ids = set(batch_secs)
+            unknown = set(requested_secs) - batch_sec_ids
+            if unknown:
+                raise ValueError(
+                    f"Course {c['id']} references sections outside its batch: {sorted(unknown)}"
+                )
+            batch_secs = requested_secs
         sec_groups = [batch_secs] if c.get('is_merged') else [[sec] for sec in batch_secs]
 
         for s_group in sec_groups:
@@ -85,9 +100,8 @@ def solve(data):
                 sessions.append(sess)
                 c_sessions.append(sid)
                 sid += 1
-            if num_sess == 2:
-                sessions[c_sessions[0]]['sibling'] = c_sessions[1]
-                sessions[c_sessions[1]]['sibling'] = c_sessions[0]
+            for first in c_sessions:
+                sessions[first]['siblings'] = [other for other in c_sessions if other != first]
 
     def allowed_starts(length):
         valid = []
@@ -101,12 +115,23 @@ def solve(data):
     day_var = {}
     teacher_sessions = {}
     section_sessions = {}
+    variation_penalties = []
+    section_compactness_penalties = []
+    variation_seed = int(config.get('generation_seed', 0))
+    variation_rng = random.Random(variation_seed)
 
     for s in sessions:
         dom = allowed_starts(s['len'])
         global_start[s['id']] = model.NewIntVarFromDomain(cp_model.Domain.FromValues(dom), f"start_{s['id']}")
         day_var[s['id']] = model.NewIntVar(0, num_days - 1, f"day_{s['id']}")
         model.AddDivisionEquality(day_var[s['id']], global_start[s['id']], ticks_per_day)
+        model.AddAllowedAssignments([day_var[s['id']]], [[day] for day in batch_active_days[s['batch']]])
+        active_dom = [value for value in dom if value // ticks_per_day in batch_active_days[s['batch']]]
+        if active_dom:
+            preferred = variation_rng.choice(active_dom)
+            distance = model.NewIntVar(0, num_days * ticks_per_day, f"variation_{s['id']}")
+            model.AddAbsEquality(distance, global_start[s['id']] - preferred)
+            variation_penalties.append(distance)
 
         teacher_sessions.setdefault(s['teacher'], []).append(s['id'])
         for sec in s['sections']:
@@ -121,8 +146,29 @@ def solve(data):
 
     # Sibling sessions of the same course must fall on different days
     for s in sessions:
-        if 'sibling' in s and s['id'] < s['sibling']:
-            model.Add(day_var[s['id']] != day_var[s['sibling']])
+        for sibling in s.get('siblings', []):
+            if s['id'] < sibling:
+                model.Add(day_var[s['id']] != day_var[sibling])
+
+    # A teacher may meet a given section at most once per day. This prevents
+    # consecutive lecture blocks (including different courses) from turning
+    # into an unintended two-, three-, or longer-hour teaching session. A lab
+    # remains one session whose duration is explicitly three hours.
+    teacher_section_sessions = {}
+    for s in sessions:
+        for sec in s['sections']:
+            teacher_section_sessions.setdefault((s['teacher'], sec), []).append(s['id'])
+    for (teacher, section), grouped_sessions in teacher_section_sessions.items():
+        if len(grouped_sessions) < 2:
+            continue
+        for day in range(num_days):
+            on_day = []
+            for session_id in grouped_sessions:
+                assigned = model.NewBoolVar(f"teacher_{teacher}_section_{section}_session_{session_id}_day_{day}")
+                model.Add(day_var[session_id] == day).OnlyEnforceIf(assigned)
+                model.Add(day_var[session_id] != day).OnlyEnforceIf(assigned.Not())
+                on_day.append(assigned)
+            model.Add(sum(on_day) <= 1)
 
     # ------------------------------------------------------------------
     # Room allocation & mutual exclusion
@@ -185,8 +231,19 @@ def solve(data):
     gap_vals = sorted({g for (_, g) in gaps})
 
     obj_vars, obj_coeffs = [], []
+    teacher_gap_weight = config['weights'].get('teacher_gaps', 0)
 
     for t, t_sess in teacher_sessions.items():
+        teacher_intervals = [
+            model.NewIntervalVar(
+                global_start[s], sessions[s]['len'],
+                global_start[s] + sessions[s]['len'], ''
+            )
+            for s in t_sess
+        ]
+        model.AddNoOverlap(teacher_intervals)
+        if not gap_vals and teacher_gap_weight <= 0:
+            continue
         for i in range(len(t_sess)):
             for j in range(i + 1, len(t_sess)):
                 s1, s2 = t_sess[i], t_sess[j]
@@ -201,13 +258,16 @@ def solve(data):
                 model.Add(day_var[s1] == day_var[s2]).OnlyEnforceIf(same_day)
                 model.Add(day_var[s1] != day_var[s2]).OnlyEnforceIf(same_day.Not())
 
-                # Soft penalty: idle gap between s1 and s2 when on the same day
-                gap_var = model.NewIntVar(0, ticks_per_day, '')
-                model.Add(gap_var >= global_start[s2] - global_start[s1] - sessions[s1]['len']).OnlyEnforceIf([same_day, s1_first])
-                model.Add(gap_var >= global_start[s1] - global_start[s2] - sessions[s2]['len']).OnlyEnforceIf([same_day, s2_first])
-                model.Add(gap_var == 0).OnlyEnforceIf(same_day.Not())
-                obj_vars.append(gap_var)
-                obj_coeffs.append(config['weights']['teacher_gaps'])
+                # The optional idle-gap preference is intentionally disabled for
+                # large zero-distance snapshots; AddNoOverlap above is the hard
+                # correctness rule and avoids a quadratic objective model.
+                if teacher_gap_weight > 0:
+                    gap_var = model.NewIntVar(0, ticks_per_day, '')
+                    model.Add(gap_var >= global_start[s2] - global_start[s1] - sessions[s1]['len']).OnlyEnforceIf([same_day, s1_first])
+                    model.Add(gap_var >= global_start[s1] - global_start[s2] - sessions[s2]['len']).OnlyEnforceIf([same_day, s2_first])
+                    model.Add(gap_var == 0).OnlyEnforceIf(same_day.Not())
+                    obj_vars.append(gap_var)
+                    obj_coeffs.append(teacher_gap_weight)
 
                 # Travel gap: one bool per distinct gap value instead of one per dept pair
                 need = {}
@@ -219,7 +279,9 @@ def solve(data):
                     model.Add(sum(s_dept_vars[s2, d2] for d2 in far) == 0).OnlyEnforceIf([s_dept_vars[s1, d1], need[g].Not()])
 
     # ------------------------------------------------------------------
-    # Section overlap & min sessions per active day
+    # Section overlap and useful teaching days. Every configured active day
+    # must contain at least two sessions, avoiding one-class travel days.
+    # Three sessions is preferred whenever the weekly load permits it.
     # ------------------------------------------------------------------
     for sec, sec_sess in section_sessions.items():
         sec_ivs = []
@@ -228,7 +290,8 @@ def solve(data):
                                                 global_start[s] + sessions[s]['len'], ''))
         model.AddNoOverlap(sec_ivs)
 
-        for d in range(num_days):
+        active_days = batch_active_days[sessions[sec_sess[0]]['batch']]
+        for d in active_days:
             is_on_day = []
             for s in sec_sess:
                 b = model.NewBoolVar('')
@@ -236,10 +299,19 @@ def solve(data):
                 model.Add(day_var[s] != d).OnlyEnforceIf(b.Not())
                 is_on_day.append(b)
 
-            day_active = model.NewBoolVar('')
-            model.Add(sum(is_on_day) > 0).OnlyEnforceIf(day_active)
-            model.Add(sum(is_on_day) == 0).OnlyEnforceIf(day_active.Not())
-            model.Add(sum(is_on_day) >= config['min_sessions_per_active_day']).OnlyEnforceIf(day_active)
+            minimum = int(config['min_sessions_per_active_day'])
+            if minimum >= 2:
+                model.Add(sum(is_on_day) >= minimum)
+            else:
+                day_active = model.NewBoolVar(f"section_{sec}_day_{d}_active")
+                model.Add(sum(is_on_day) > 0).OnlyEnforceIf(day_active)
+                model.Add(sum(is_on_day) == 0).OnlyEnforceIf(day_active.Not())
+                model.Add(sum(is_on_day) >= minimum).OnlyEnforceIf(day_active)
+            preferred = int(config.get('preferred_sessions_per_active_day', 3))
+            if minimum >= 2 and preferred > minimum:
+                shortfall = model.NewIntVar(0, preferred, f"section_{sec}_day_{d}_compactness")
+                model.Add(shortfall >= preferred - sum(is_on_day))
+                section_compactness_penalties.append(shortfall)
 
     # ------------------------------------------------------------------
     # Teacher max daily ticks (hard cap)
@@ -278,10 +350,14 @@ def solve(data):
     # Lexicographic scalarization: one fewer borrowed room beats every possible
     # travel/idle improvement. Distance zero must not make foreign rooms free.
     max_soft_cost = sum(abs(c) * max(ticks_per_day, 1) for c in obj_coeffs)
+    max_variation_cost = len(variation_penalties) * num_days * ticks_per_day
+    compactness_weight = max_variation_cost + max_soft_cost + 1
     borrowed = [var for (sid, rid), var in room_alloc.items()
                 if rooms[rid]['dept'] != batch_home[sessions[sid]['batch']]]
-    model.Minimize((max_soft_cost + 1) * sum(borrowed)
-                   + sum(v * c for v, c in zip(obj_vars, obj_coeffs)))
+    model.Minimize((max_soft_cost + max_variation_cost + 1) * sum(borrowed)
+                   + compactness_weight * sum(section_compactness_penalties)
+                   + sum(v * c for v, c in zip(obj_vars, obj_coeffs))
+                   + sum(variation_penalties))
 
     # ------------------------------------------------------------------
     # Solve
@@ -289,9 +365,9 @@ def solve(data):
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(config['time_limit_sec'])
     solver.parameters.num_search_workers = int(config['num_workers'])
+    solver.parameters.random_seed = variation_seed
+    solver.parameters.randomize_search = True
     solver.parameters.log_search_progress = False
-    solver.parameters.cp_model_probing_level = 0
-    solver.parameters.symmetry_level = 0
 
     print(f"Model built! Launching CP-SAT solver for {len(sessions)} unique sessions...")
     status = solver.Solve(model)

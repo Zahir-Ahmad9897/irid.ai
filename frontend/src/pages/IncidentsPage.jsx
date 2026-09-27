@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2, Plus, ShieldAlert } from 'lucide-react';
 import { managementApi } from '../management-api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBanner from '../components/StatusBanner.jsx';
+import { DEFAULT_PREVIEW_COUNT, LOAD_MORE_COUNT } from '../lib/latestItems.js';
 
 const EMPTY = { title: '', description: '', severity: 'medium', departmentId: '', recognitionLogId: '' };
 const STATUSES = ['all', 'open', 'investigating', 'resolved', 'closed'];
@@ -13,29 +14,43 @@ export default function IncidentsPage() {
   const [incidents, setIncidents] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [filter, setFilter] = useState('all');
-  const [page, setPage] = useState(1);
-  const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
+  const [visibleCount, setVisibleCount] = useState(DEFAULT_PREVIEW_COUNT);
+  const [total, setTotal] = useState(0);
+  const pageCache = useRef({ filter: '', pages: new Map() });
+  const loadSequence = useRef(0);
   const [form, setForm] = useState(EMPTY);
   const [showCreate, setShowCreate] = useState(false);
   const [pending, setPending] = useState(false);
   const [banner, setBanner] = useState(null);
 
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setPending(true);
     try {
-      const [data, catalog] = await Promise.all([
-        managementApi.incidents(page, filter),
+      if (pageCache.current.filter !== filter) pageCache.current = { filter, pages: new Map() };
+      const cache = pageCache.current.pages;
+      const pagesNeeded = Math.ceil(visibleCount / LOAD_MORE_COUNT);
+      const [pages, catalog] = await Promise.all([
+        Promise.all(Array.from({ length: pagesNeeded }, async (_, index) => {
+          const page = index + 1;
+          if (cache.has(page)) return cache.get(page);
+          const data = await managementApi.incidents(page, filter, LOAD_MORE_COUNT);
+          cache.set(page, data);
+          return data;
+        })),
         canManage ? managementApi.academicCatalog().catch(() => ({ departments: [] })) : Promise.resolve({ departments: [] }),
       ]);
-      setIncidents(data.incidents || []);
-      setMeta({ total: data.total || 0, totalPages: data.totalPages || 1 });
-      setDepartments(catalog.departments || []);
+      if (sequence === loadSequence.current) {
+        setIncidents(pages.flatMap((data) => data.incidents || []));
+        setTotal(pages[0]?.total || 0);
+        setDepartments(catalog.departments || []);
+      }
     } catch (error) {
-      setBanner({ type: 'error', message: error.message });
+      if (sequence === loadSequence.current) setBanner({ type: 'error', message: error.message });
     } finally {
-      setPending(false);
+      if (sequence === loadSequence.current) setPending(false);
     }
-  }, [page, filter, canManage]);
+  }, [visibleCount, filter, canManage]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -50,6 +65,7 @@ export default function IncidentsPage() {
       });
       setForm(EMPTY);
       setShowCreate(false);
+      pageCache.current.pages.clear();
       setBanner({ type: 'success', message: 'Incident created with an auditable open state.' });
       await load();
     } catch (error) {
@@ -65,6 +81,7 @@ export default function IncidentsPage() {
     setPending(true);
     try {
       await managementApi.updateIncidentStatus(incident.id, { status, note });
+      pageCache.current.pages.clear();
       setBanner({ type: 'success', message: `Incident moved to ${status}.` });
       await load();
     } catch (error) {
@@ -97,13 +114,13 @@ export default function IncidentsPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-sm">
-        <label className="text-body-sm">Status <select value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} className="input-flat ml-sm min-h-[44px] px-md">{STATUSES.map((status) => <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}</select></label>
-        <p className="text-caption text-on-surface-muted">{meta.total} incidents in this scope</p>
+        <label className="text-body-sm">Status <select value={filter} onChange={(e) => { setFilter(e.target.value); setVisibleCount(DEFAULT_PREVIEW_COUNT); }} className="input-flat ml-sm min-h-[44px] px-md">{STATUSES.map((status) => <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}</select></label>
+        <p className="text-caption text-on-surface-muted">{total} incidents in this scope</p>
       </div>
 
       {pending && !incidents.length ? <p role="status" className="flat-card p-lg">Loading incidents…</p> : incidents.length ? (
         <ul className="space-y-sm">
-          {incidents.map((incident) => (
+          {incidents.slice(0, visibleCount).map((incident) => (
             <li key={incident.id} className="flat-card p-md">
               <div className="flex flex-wrap items-start justify-between gap-md">
                 <div className="min-w-0">
@@ -124,7 +141,7 @@ export default function IncidentsPage() {
         </ul>
       ) : <div className="flat-card p-xl text-center"><CheckCircle2 className="mx-auto h-8 w-8 text-status-success" aria-hidden="true" /><p className="mt-sm text-body-md font-semibold">No incidents found</p><p className="mt-xs text-body-sm text-on-surface-muted">No incident matches this status in your authorized scope.</p></div>}
 
-      {meta.totalPages > 1 && <div className="flex items-center justify-between"><button type="button" disabled={page === 1} onClick={() => setPage((value) => value - 1)} className="min-h-[44px] rounded-md border px-md disabled:opacity-40">Previous</button><span className="text-caption">Page {page} of {meta.totalPages}</span><button type="button" disabled={page === meta.totalPages} onClick={() => setPage((value) => value + 1)} className="min-h-[44px] rounded-md border px-md disabled:opacity-40">Next</button></div>}
+      {visibleCount < total && <div className="flex justify-center"><button type="button" disabled={pending} onClick={() => setVisibleCount((count) => count + LOAD_MORE_COUNT)} className="btn-secondary min-h-[44px] rounded-md px-lg">See more incidents ({Math.min(LOAD_MORE_COUNT, total - visibleCount)} of {total - visibleCount} remaining)</button></div>}
     </div>
   );
 }

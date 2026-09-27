@@ -13,28 +13,30 @@ const inputClass = 'input-flat mt-xs min-h-[44px] w-full rounded-md px-sm';
 function SelectField({ label, children, ...props }) { return <label className="block text-body-sm"><span className="font-semibold">{label}</span><select className={inputClass} {...props}>{children}</select></label>; }
 function TextField({ label, ...props }) { return <label className="block text-body-sm"><span className="font-semibold">{label}</span><input className={inputClass} {...props} /></label>; }
 
-function CandidateEditor({ draft, setDraft, departments, semesters, offerings, onSave, onClose }) {
+function CandidateEditor({ draft, setDraft, departments, semesters, offerings, onPicturesChange, onSave, onClose }) {
+  const pictureInputRef = useRef(null);
   if (!draft) return null;
   const choices = semestersForDepartment(semesters, draft.departmentId);
   const changeDepartment = (departmentId) => setDraft({ ...draft, departmentId, semesterId: semestersForDepartment(semesters, departmentId).some((item) => item.id === draft.semesterId) ? draft.semesterId : '', courseOfferingIds: [] });
   return <Modal open onClose={onClose} title={`Edit ${draft.personType === 'faculty' ? 'faculty' : 'student'} details`} footer={<><button type="button" className="btn-secondary min-h-[44px] px-md rounded-md" onClick={onClose}>Cancel</button><button type="button" className="btn-primary min-h-[44px] px-md rounded-md" disabled={!validBulkCandidate(draft)} onClick={onSave}>Save details</button></>}>
     <div className="grid gap-md sm:grid-cols-[120px_1fr]">
-      <div><img src={draft.previewUrl} alt="Selected passport-size candidate preview" className="h-40 w-28 rounded-md border border-border-subtle object-cover" /><p className="mt-xs text-center text-caption text-on-surface-muted">{draft.files?.length || 1} sample image{(draft.files?.length || 1) === 1 ? '' : 's'}</p></div>
+      <div className="space-y-sm"><img src={draft.previewUrl} alt="Selected passport-size candidate preview" className="h-40 w-28 rounded-md border border-border-subtle object-cover" /><p className="text-center text-caption text-on-surface-muted">{draft.files?.length || 1} sample image{(draft.files?.length || 1) === 1 ? '' : 's'}</p><div role="button" tabIndex={0} onClick={() => pictureInputRef.current?.click()} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') pictureInputRef.current?.click(); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); onPicturesChange(event.dataTransfer.files); }} className="rounded-md border-2 border-dashed border-border-subtle p-sm text-center text-caption text-on-surface-muted hover:bg-surface-hover"><input ref={pictureInputRef} type="file" multiple accept="image/jpeg,image/jpg,image/png" className="hidden" onChange={(event) => { onPicturesChange(event.target.files); event.target.value = ''; }} />Drag or choose pictures (optional)</div></div>
       <div className="space-y-md">
         <SelectField label="Person type" value={draft.personType} onChange={(event) => setDraft({ ...draft, personType: event.target.value, semesterId: event.target.value === 'faculty' ? '' : draft.semesterId, courseOfferingIds: [] })}><option value="student">Student</option><option value="faculty">Faculty / staff</option></SelectField>
         <TextField label="Full name" value={draft.name} maxLength={200} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-        <TextField label={draft.personType === 'faculty' ? 'Staff / employee ID' : 'Registration number'} value={draft.registrationNumber} maxLength={80} onChange={(event) => setDraft({ ...draft, registrationNumber: event.target.value.toUpperCase() })} />
+        <TextField label={draft.personType === 'faculty' ? 'Staff / employee ID (optional)' : 'Registration number (optional)'} value={draft.registrationNumber} maxLength={80} onChange={(event) => setDraft({ ...draft, registrationNumber: event.target.value.toUpperCase() })} />
         <SelectField label="Department" value={draft.departmentId} onChange={(event) => changeDepartment(event.target.value)}><option value="">Select department…</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</SelectField>
         {draft.personType === 'student' && <><SelectField label="Semester" value={draft.semesterId} onChange={(event) => setDraft({ ...draft, semesterId: event.target.value, courseOfferingIds: [] })}><option value="">Select semester…</option>{choices.map((item) => <option key={item.id} value={item.id}>{item.name}{item.semesterType ? ` — ${item.semesterType}` : ''}</option>)}</SelectField><TextField label="Batch number (optional)" value={draft.batchNumber} maxLength={80} onChange={(event) => setDraft({ ...draft, batchNumber: event.target.value })} /></>}
         {draft.personType === 'faculty' && <>
-          <TextField label="Login email" type="email" autoComplete="off" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
-          <CredentialPasswordField id={`bulk-password-${draft.id}`} label="Initial password (12+ characters)" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} minLength={12} />
-          <CredentialPasswordField id={`bulk-confirm-password-${draft.id}`} label="Confirm password" value={draft.confirmPassword} onChange={(event) => setDraft({ ...draft, confirmPassword: event.target.value })} minLength={12} invalid={draft.password && draft.confirmPassword && draft.password !== draft.confirmPassword} />
+          <TextField label="Login email (optional)" type="email" autoComplete="off" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
+          <CredentialPasswordField id={`bulk-password-${draft.id}`} label="Initial password (optional; 12+ characters)" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} minLength={12} required={false} />
+          <CredentialPasswordField id={`bulk-confirm-password-${draft.id}`} label="Confirm password (optional)" value={draft.confirmPassword} onChange={(event) => setDraft({ ...draft, confirmPassword: event.target.value })} minLength={12} required={false} invalid={draft.password && draft.confirmPassword && draft.password !== draft.confirmPassword} />
+          <p className="text-caption text-on-surface-muted">Leave email and password empty for a scheduling-only faculty record. If either is entered, both are required.</p>
           {draft.password && draft.confirmPassword && draft.password !== draft.confirmPassword && <p role="alert" className="text-body-sm text-status-error">Passwords do not match.</p>}
         </>}
       </div>
     </div>
-    {!validBulkCandidate(draft) && <p role="alert" className="mt-md text-body-sm text-status-error">Complete the name, unique ID, department, and student semester or faculty login credentials before saving.</p>}
+    {!validBulkCandidate(draft) && <p role="alert" className="mt-md text-body-sm text-status-error">Complete the name, department, and student academic details. Faculty login fields may be empty, but must be complete when used.</p>}
   </Modal>;
 }
 
@@ -76,6 +78,28 @@ export default function BulkEnrollPage() {
   }, [defaultDepartmentId, defaultPersonType, items, toast]);
 
   const updateItem = (id, patch) => setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...patch } : item));
+  const replaceDraftPictures = (fileList) => {
+    const pictures = Array.from(fileList || []);
+    if (!pictures.length) return;
+    if (pictures.some((file) => !/^image\/(jpeg|jpg|png)$/.test(file.type) || file.size > 10 * 1024 * 1024)) {
+      toast.error('Use JPG/PNG pictures up to 10 MB each.');
+      return;
+    }
+    if (editDraft.replacementPreviewUrl) {
+      URL.revokeObjectURL(editDraft.replacementPreviewUrl);
+      previewUrls.current.delete(editDraft.replacementPreviewUrl);
+    }
+    const replacementPreviewUrl = URL.createObjectURL(pictures[0]);
+    previewUrls.current.add(replacementPreviewUrl);
+    setEditDraft({ ...editDraft, file: pictures[0], files: pictures, previewUrl: replacementPreviewUrl, replacementPreviewUrl });
+  };
+  const closeEditor = () => {
+    if (editDraft?.replacementPreviewUrl) {
+      URL.revokeObjectURL(editDraft.replacementPreviewUrl);
+      previewUrls.current.delete(editDraft.replacementPreviewUrl);
+    }
+    setEditDraft(null);
+  };
   const removeItem = (id) => setItems((previous) => { const target = previous.find((item) => item.id === id); if (target) { URL.revokeObjectURL(target.previewUrl); previewUrls.current.delete(target.previewUrl); } return previous.filter((item) => item.id !== id); });
   const runEnrollment = async () => {
     const pending = items.filter((item) => item.status === 'pending' || item.status === 'error'); let failed = 0;
@@ -89,7 +113,8 @@ export default function BulkEnrollPage() {
           result = await enrollIdentityWithProgress(files[index], item.name, (progress) => updateItem(item.id, { progress: Math.round(((index + progress / 100) / files.length) * 100) }), { registrationNumber: item.registrationNumber, departmentId: item.departmentId, personType: item.personType, semesterId: item.semesterId, batchNumber: item.batchNumber, idempotencyKey: `bulk-${item.id}-${index}-${files[index].lastModified}` });
         }
         if (item.personType === 'faculty') {
-          await managementApi.createTeacher({ personId: result.person_id, name: item.name.trim(), specialization: '', email: item.email.trim(), password: item.password, departmentId: item.departmentId });
+          const createLogin = Boolean(item.email.trim() && item.password);
+          await managementApi.createTeacher({ personId: result.person_id, name: item.name.trim(), specialization: '', email: createLogin ? item.email.trim() : undefined, password: createLogin ? item.password : undefined, departmentId: item.departmentId, schedulingOnly: !createLogin });
         }
         updateItem(item.id, { status: 'done', progress: 100 });
       }
@@ -111,6 +136,6 @@ export default function BulkEnrollPage() {
     <div onClick={() => inputRef.current?.click()} onDragOver={(event) => { event.preventDefault(); setIsDragActive(true); }} onDragLeave={() => setIsDragActive(false)} onDrop={(event) => { event.preventDefault(); setIsDragActive(false); addFiles(event.dataTransfer.files); }} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inputRef.current?.click(); } }} className={`flex flex-col items-center justify-center w-full min-h-[180px] border-2 border-dashed rounded-xl cursor-pointer transition-colors ${isDragActive ? 'border-accent-cyan bg-primary-soft' : 'border-border-subtle-light bg-surface-base hover:bg-surface-hover'}`}><input ref={inputRef} type="file" multiple webkitdirectory="true" directory="true" accept="image/jpeg,image/jpg,image/png" className="hidden" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} /><UploadCloud className="w-8 h-8 text-on-surface-variant mb-sm" /><p className="font-medium">Choose a batch folder or multiple photos</p><p className="text-body-sm text-on-surface-muted">Recommended: Batch 6 / Student Name / 5–10 JPG or PNG images · 10 MB maximum each</p></div>
     {items.length > 0 && <div className="mt-lg grid gap-md sm:grid-cols-2 lg:grid-cols-3">{items.map((item) => { const duplicate = duplicateIds.has(item.registrationNumber.trim().toUpperCase()); return <article key={item.id} className="flat-card p-md"><div className="flex gap-md"><img src={item.previewUrl} alt={`Passport preview for ${item.name || item.file.name}`} className="h-32 w-24 shrink-0 rounded-md border border-border-subtle object-cover" /><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-xs"><div><p className="font-semibold break-words">{item.name || 'Name required'}</p><p className="text-caption text-on-surface-muted break-all">{item.registrationNumber || 'ID required'}</p></div>{item.status === 'done' ? <CheckCircle2 className="w-5 h-5 text-status-success" /> : item.status === 'error' ? <XCircle className="w-5 h-5 text-status-error" /> : item.status === 'encoding' ? <Loader2 className="w-5 h-5 text-primary animate-spin" /> : null}</div><p className="text-caption mt-xs capitalize">{item.personType}</p><p className={`text-caption mt-xs ${validBulkCandidate(item) && !duplicate ? 'text-status-success' : 'text-status-error'}`}>{duplicate ? 'Duplicate ID in this batch' : validBulkCandidate(item) ? 'Details complete' : 'Edit required fields'}</p></div></div><div className="mt-sm h-1.5 rounded-full bg-surface-hover overflow-hidden"><div className={`h-full ${item.status === 'error' ? 'bg-status-error' : 'bg-primary'}`} style={{ width: `${item.progress}%` }} /></div>{item.error && <p role="alert" className="text-caption text-status-error mt-xs">{item.error}</p>}<div className="mt-sm flex justify-between"><button type="button" className="btn-secondary min-h-[44px] px-sm rounded-md inline-flex items-center gap-xs" disabled={item.status === 'encoding' || item.status === 'done'} onClick={() => setEditDraft({ ...item })}><Pencil className="w-4 h-4" />Edit</button><button type="button" onClick={() => removeItem(item.id)} disabled={item.status === 'encoding'} className="min-h-[44px] min-w-[44px] rounded-md text-on-surface-muted hover:bg-surface-hover disabled:opacity-30" aria-label={`Remove ${item.name || item.file.name}`}><X className="w-4 h-4 mx-auto" /></button></div></article>; })}</div>}
     {items.length > 0 && <div className="mt-md flex items-center justify-between gap-md"><p className="text-body-sm">{doneCount} of {items.length} enrolled</p><button type="button" onClick={runEnrollment} disabled={!canRun || isRunning} className="btn-primary min-h-[44px] px-lg rounded-lg disabled:opacity-40">{isRunning ? 'Enrolling…' : 'Enroll valid batch'}</button></div>}
-    <CandidateEditor draft={editDraft} setDraft={setEditDraft} departments={catalog.departments} semesters={catalog.semesters} onClose={() => setEditDraft(null)} onSave={() => { updateItem(editDraft.id, { name: editDraft.name.trim(), registrationNumber: editDraft.registrationNumber.trim().toUpperCase(), personType: editDraft.personType, departmentId: editDraft.departmentId, semesterId: editDraft.personType === 'student' ? editDraft.semesterId : '', batchNumber: editDraft.personType === 'student' ? editDraft.batchNumber.trim() : '', email: editDraft.personType === 'faculty' ? editDraft.email.trim() : '', password: editDraft.personType === 'faculty' ? editDraft.password : '', confirmPassword: editDraft.personType === 'faculty' ? editDraft.confirmPassword : '' }); setEditDraft(null); }} />
+    <CandidateEditor draft={editDraft} setDraft={setEditDraft} departments={catalog.departments} semesters={catalog.semesters} onPicturesChange={replaceDraftPictures} onClose={closeEditor} onSave={() => { const current = items.find((item) => item.id === editDraft.id); if (editDraft.replacementPreviewUrl && current?.previewUrl) { URL.revokeObjectURL(current.previewUrl); previewUrls.current.delete(current.previewUrl); } updateItem(editDraft.id, { file: editDraft.file, files: editDraft.files, previewUrl: editDraft.previewUrl, name: editDraft.name.trim(), registrationNumber: editDraft.registrationNumber.trim().toUpperCase(), personType: editDraft.personType, departmentId: editDraft.departmentId, semesterId: editDraft.personType === 'student' ? editDraft.semesterId : '', batchNumber: editDraft.personType === 'student' ? editDraft.batchNumber.trim() : '', email: editDraft.personType === 'faculty' ? editDraft.email.trim() : '', password: editDraft.personType === 'faculty' ? editDraft.password : '', confirmPassword: editDraft.personType === 'faculty' ? editDraft.confirmPassword : '' }); setEditDraft(null); }} />
   </div>;
 }

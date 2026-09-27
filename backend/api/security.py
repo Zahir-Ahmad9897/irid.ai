@@ -67,6 +67,15 @@ def require_user(request: Request) -> dict:
         if claims.get("role") == "super_admin":
             return claims
         with get_db() as conn:
+            if claims.get("account_type") == "external_user":
+                external = conn.execute(
+                    "SELECT status FROM external_timetable_subscriptions WHERE user_id=%s",
+                    (claims["sub"],),
+                ).fetchone()
+                if not external or external["status"] != "active":
+                    raise HTTPException(status_code=403, detail="Timetable subscription is no longer active.")
+                claims.update(modules=["timetable"], organization_role=None, department_ids=[])
+                return claims
             member = conn.execute(
                 'SELECT m.id, m.role, '
                 'ARRAY(SELECT module_key FROM organization_entitlements WHERE organization_id=%s AND status=\'active\' AND starts_at<=NOW() AND (ends_at IS NULL OR ends_at>NOW())) as modules, '
@@ -96,7 +105,7 @@ def require_module(user: dict, module: str) -> None:
     """Fail closed unless the tenant token explicitly grants the module."""
     if user.get("role") == "super_admin":
         raise HTTPException(status_code=403, detail="Platform owners cannot access tenant biometric data.")
-    if not user.get("organization_id"):
+    if not user.get("organization_id") and not (user.get("account_type") == "external_user" and module == "timetable"):
         raise HTTPException(status_code=403, detail="Organization context required.")
     if module not in (user.get("modules") or []):
         raise HTTPException(status_code=403, detail=f"{module} module is not active.")

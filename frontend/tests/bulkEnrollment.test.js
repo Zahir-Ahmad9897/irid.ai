@@ -22,7 +22,10 @@ test('bulk candidates require type-specific academic metadata',()=>{
  assert.equal(validBulkCandidate({...base,semesterId:''}),false);
  assert.equal(validBulkCandidate({...base,semesterId:'s1'}),false);
  assert.equal(validBulkCandidate({...base,semesterId:'s1',batchNumber:'2026',courseOfferingIds:['co1']}),true);
+ assert.equal(validBulkCandidate({...base,registrationNumber:'',semesterId:'s1',batchNumber:'2026',courseOfferingIds:['co1']}),true);
+ assert.equal(validBulkCandidate({...base,personType:'faculty',registrationNumber:'',semesterId:'',email:'',password:'',confirmPassword:''}),true);
  assert.equal(validBulkCandidate({...base,personType:'faculty',semesterId:'',email:'faculty@example.edu',password:'SecurePass123!',confirmPassword:'SecurePass123!'}),true);
+ assert.equal(validBulkCandidate({...base,personType:'faculty',semesterId:'',email:'faculty@example.edu',password:'',confirmPassword:''}),false);
  assert.equal(validBulkCandidate({...base,personType:'visitor',semesterId:'s1'}),false);
 });
 
@@ -34,8 +37,8 @@ test('semester choices cannot cross departments and duplicate files have stable 
  assert.notEqual(candidateKey(file),candidateKey({...file,size:43}));
 });
 
-test('bulk identity rejects filename-only names and unsafe identifiers',()=>{
- assert.equal(validBulkIdentity(identityFromFilename('student.jpg')),false);
+test('bulk identity permits a missing optional ID but rejects unsafe identifiers',()=>{
+ assert.equal(validBulkIdentity({registrationNumber:'',name:'Student'}),true);
  assert.equal(validBulkIdentity({registrationNumber:'../../x',name:'Student'}),false);
  assert.equal(validBulkIdentity({registrationNumber:'REG/01',name:'Student'}),true);
 });

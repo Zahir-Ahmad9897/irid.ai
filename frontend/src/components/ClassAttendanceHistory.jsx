@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import LatestItems from './LatestItems.jsx';
 
 const countLabel = (session) => {
   if (session.state === "active") return "In progress";
@@ -15,8 +16,8 @@ export default function ClassAttendanceHistory({ sessions, onReview, pending }) 
   }
 
   return (
-    <ol className="divide-y divide-border-subtle border border-border-subtle rounded-md">
-      {sessions.map((session) => {
+    <LatestItems items={[...sessions].sort((a, b) => new Date(b.actualStart || b.scheduledStart) - new Date(a.actualStart || a.scheduledStart))} noun="classes" className="mt-sm">{visible => <ol className="divide-y divide-border-subtle border border-border-subtle rounded-md">
+      {visible.map((session) => {
         const open = expanded === session.sessionId;
         return (
           <li key={session.sessionId}>
@@ -57,7 +58,6 @@ export default function ClassAttendanceHistory({ sessions, onReview, pending }) 
           </li>
         );
       })}
-    </ol>
+    </ol>}</LatestItems>
   );
 }
-

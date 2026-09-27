@@ -19,6 +19,7 @@ async def enroll_face(
     person_type: str = Form("student", pattern="^(student|faculty)$"),
     semester_id: str | None = Form(None),
     batch_number: str | None = Form(None, max_length=80),
+    enrollment_year: int | None = Form(None, ge=2000, le=2100),
     idempotency_key: str | None = Header(None, alias="Idempotency-Key", min_length=8, max_length=128),
     consent_purpose: str | None = Form(None, max_length=160),
     consent_legal_basis: str | None = Form(None, pattern="^(consent|legitimate_interest|legal_obligation|contract)$"),
@@ -33,7 +34,7 @@ async def enroll_face(
     file_bytes = await file.read(MAX_UPLOAD_BYTES + 1)
     cmd = EnrollmentCommand(
         name=name, registration_number=registration_number, department_id=department_id,
-        person_type=person_type, semester_id=semester_id, batch_number=batch_number,
+        person_type=person_type, semester_id=semester_id, batch_number=batch_number, enrollment_year=enrollment_year,
         idempotency_key=idempotency_key,
         consent_purpose=consent_purpose, consent_legal_basis=consent_legal_basis,
         consent_policy_version=consent_policy_version, consent_evidence_reference=consent_evidence_reference,
@@ -56,7 +57,7 @@ async def enroll_face_base64(
     cmd = EnrollmentCommand(
         name=payload.name, registration_number=payload.registration_number,
         department_id=payload.department_id, person_type=payload.person_type,
-        semester_id=payload.semester_id, batch_number=payload.batch_number,
+        semester_id=payload.semester_id, batch_number=payload.batch_number, enrollment_year=payload.enrollment_year,
         course_offering_ids=payload.course_offering_ids, require_class_metadata=True,
         idempotency_key=idempotency_key,
         consent_purpose=payload.consent_purpose, consent_legal_basis=payload.consent_legal_basis,

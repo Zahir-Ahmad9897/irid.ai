@@ -8,16 +8,22 @@ single FastAPI deployment proxies the small control-plane requests to loopback.
 from __future__ import annotations
 
 import os
+import json
+from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from api.core.errors import DomainError
+from api.security import require_module, require_role, require_user
 
 
 router = APIRouter()
-_client: httpx.AsyncClient | None = None
+_gateway_ready = False
+
+_CLIENT_TIMEOUT = httpx.Timeout(connect=2.0, read=65.0, write=10.0, pool=2.0)
+_CLIENT_LIMITS = httpx.Limits(max_connections=100, max_keepalive_connections=20)
 
 _HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -26,22 +32,24 @@ _HOP_BY_HOP = {
 
 
 async def start_gateway() -> None:
-    global _client
-    _client = httpx.AsyncClient(
-        timeout=httpx.Timeout(connect=2.0, read=65.0, write=10.0, pool=2.0),
-        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
-    )
+    global _gateway_ready
+    _gateway_ready = True
 
 
 async def close_gateway() -> None:
-    global _client
-    if _client is not None:
-        await _client.aclose()
-        _client = None
+    global _gateway_ready
+    _gateway_ready = False
+
+
+def _new_gateway_client() -> httpx.AsyncClient:
+    # A client cookie jar must never be shared across public requests. Better
+    # Auth sets session cookies, and a shared AsyncClient would replay one
+    # user's cookie into later requests from a different browser.
+    return httpx.AsyncClient(timeout=_CLIENT_TIMEOUT, limits=_CLIENT_LIMITS)
 
 
 async def _proxy(request: Request, upstream: str, path: str) -> Response:
-    if _client is None:
+    if not _gateway_ready:
         raise DomainError(503, "The platform gateway is not ready.")
     url = f"{upstream.rstrip('/')}/{path.lstrip('/')}"
     headers = {
@@ -51,13 +59,14 @@ async def _proxy(request: Request, upstream: str, path: str) -> Response:
     headers["x-forwarded-host"] = request.headers.get("host", "")
     headers["x-forwarded-proto"] = request.url.scheme
     try:
-        upstream_response = await _client.request(
-            request.method,
-            url,
-            params=request.query_params,
-            content=await request.body(),
-            headers=headers,
-        )
+        async with _new_gateway_client() as client:
+            upstream_response = await client.request(
+                request.method,
+                url,
+                params=request.query_params,
+                content=await request.body(),
+                headers=headers,
+            )
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.PoolTimeout) as exc:
         raise DomainError(503, "A required backend module is temporarily unavailable.") from exc
 
@@ -82,6 +91,178 @@ async def management_gateway(request: Request, path: str) -> Response:
     return await _proxy(request, AUTH_UPSTREAM, f"api/management/{path}")
 
 
+@router.api_route("/api/public/{path:path}", methods=["POST", "OPTIONS"])
+async def public_auth_gateway(request: Request, path: str) -> Response:
+    return await _proxy(request, AUTH_UPSTREAM, f"api/public/{path}")
+
+
+def _validate_timetable_scope(payload: dict, user: dict) -> None:
+    require_module(user, "timetable")
+    data_source = payload.get("data_source")
+    if user.get("account_type") == "external_user" and data_source != "manual":
+        raise HTTPException(status_code=403, detail="External timetable accounts can generate only from their manual workspace.")
+    if data_source == "manual":
+        collections = {key: payload.get(key) for key in ("departments", "teachers", "rooms", "batches", "sections", "courses")}
+        limits = {"departments": 50, "teachers": 2000, "rooms": 2000, "batches": 700, "sections": 1400, "courses": 10000}
+        if any(not isinstance(value, list) or len(value) > limits[key] for key, value in collections.items()):
+            raise HTTPException(status_code=400, detail="Manual timetable resources are missing or exceed the subscription limits.")
+        if not collections["departments"] or not collections["batches"] or not collections["courses"]:
+            raise HTTPException(status_code=400, detail="Add departments, active semesters, and assigned courses before generating.")
+        config = payload.get("config") or {}
+        for field in ("day_start_time", "day_end_time", "break_start_time", "break_end_time"):
+            if not isinstance(config.get(field), str):
+                raise HTTPException(status_code=400, detail="Complete the timetable day settings before generating.")
+        def minute(value: str) -> int:
+            try:
+                hour, minute_value = (int(part) for part in value.split(":"))
+            except (AttributeError, TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="Timetable times must use 24-hour HH:MM values.") from None
+            if hour not in range(24) or minute_value not in (0, 30):
+                raise HTTPException(status_code=400, detail="Timetable times must use valid 30-minute boundaries.")
+            return hour * 60 + minute_value
+        start = minute(config["day_start_time"]); end = minute(config["day_end_time"])
+        break_start = minute(config["break_start_time"]); break_end = minute(config["break_end_time"])
+        if not start < break_start < break_end < end:
+            raise HTTPException(status_code=400, detail="The break must be entirely inside the teaching day.")
+        department_ids = {str(item.get("id")) for item in collections["departments"] if item.get("id")}
+        teacher_by_id = {str(item.get("id")): item for item in collections["teachers"] if item.get("id")}
+        batch_by_id = {str(item.get("id")): item for item in collections["batches"] if item.get("id")}
+        section_by_id = {str(item.get("id")): item for item in collections["sections"] if item.get("id")}
+        if len(department_ids) != len(collections["departments"]) or len(teacher_by_id) != len(collections["teachers"]) or len(batch_by_id) != len(collections["batches"]):
+            raise HTTPException(status_code=400, detail="Manual timetable records require unique non-empty identifiers.")
+        if any(str(item.get("home_dept")) not in department_ids for item in collections["teachers"]):
+            raise HTTPException(status_code=400, detail="Every teacher must belong to a registered department.")
+        if any(str(item.get("dept")) not in department_ids for item in collections["rooms"] + collections["batches"]):
+            raise HTTPException(status_code=400, detail="Every room, lab, and semester must belong to a registered department.")
+        if len(section_by_id) != len(collections["sections"]):
+            raise HTTPException(status_code=400, detail="Manual timetable sections require unique non-empty identifiers.")
+        for section in collections["sections"]:
+            try:
+                student_count = int(section.get("student_count"))
+            except (TypeError, ValueError):
+                student_count = 0
+            if str(section.get("batch_id")) not in batch_by_id or not str(section.get("name") or "").strip() or student_count < 1:
+                raise HTTPException(status_code=400, detail="Every section requires a registered semester, name, and positive student count.")
+        for room in collections["rooms"]:
+            allowed = room.get("allowed_departments") or []
+            if not isinstance(allowed, list) or any(str(department_id) not in department_ids or str(department_id) == str(room.get("dept")) for department_id in allowed):
+                raise HTTPException(status_code=400, detail="A room can be shared only with other registered departments.")
+        for batch in collections["batches"]:
+            days = batch.get("active_days")
+            if not isinstance(days, list) or not days or len(set(days)) != len(days) or any(day not in range(5) for day in days):
+                raise HTTPException(status_code=400, detail="Each semester requires unique active weekdays from Monday through Friday.")
+        for course in collections["courses"]:
+            teacher = teacher_by_id.get(str(course.get("teacher"))); batch = batch_by_id.get(str(course.get("batch")))
+            try:
+                session_hours = float(course.get("session_hours")); sessions_per_week = int(course.get("sessions_per_week"))
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="Every course requires session hours and sessions per week.") from None
+            if not teacher or not batch or session_hours < .5 or session_hours > 3 or session_hours * 2 % 1 or sessions_per_week not in range(1, 6):
+                raise HTTPException(status_code=400, detail="A course has invalid teacher, semester, duration, or weekly frequency data.")
+            if str(course.get("owner_department")) not in department_ids:
+                raise HTTPException(status_code=400, detail="Every course must belong to a registered department.")
+            section_ids = course.get("sections") or []
+            if not isinstance(section_ids, list) or any(str(section_id) not in section_by_id or str(section_by_id[str(section_id)].get("batch_id")) != str(course.get("batch")) for section_id in section_ids):
+                raise HTTPException(status_code=400, detail="A course can use only sections from its selected semester.")
+            if course.get("req_room_type") == "lab" and (session_hours != 3 or sessions_per_week != 1):
+                raise HTTPException(status_code=400, detail="A lab must use one three-hour session per week.")
+            cross_department = str(teacher.get("home_dept")) != str(batch.get("dept"))
+            borrowed_course = bool(course.get("owner_department")) and str(course.get("owner_department")) != str(batch.get("dept"))
+            if cross_department and (teacher.get("scheduling_type") != "secondary-capable" or course.get("assignment_role") != "secondary"):
+                raise HTTPException(status_code=400, detail="Cross-department courses require a secondary-capable teacher and a secondary assignment.")
+            if course.get("assignment_role") == "primary" and (cross_department or borrowed_course):
+                raise HTTPException(status_code=400, detail="A primary assignment must use a home teacher and home-department course.")
+            if course.get("assignment_role") == "secondary" and not (cross_department or borrowed_course):
+                raise HTTPException(status_code=400, detail="A secondary assignment must borrow a teacher, offer another department course, or both.")
+        return
+    if user.get("account_type") == "external_user":
+        raise HTTPException(status_code=403, detail="External timetable accounts cannot use institution system data.")
+    require_role(user, "owner", "org_admin", "department_admin")
+    resource_departments = {str(item.get("id")) for item in payload.get("departments", []) if item.get("id")}
+    target_departments = {str(item.get("dept")) for item in payload.get("batches", []) if item.get("dept")}
+    if not target_departments:
+        target_departments = set(resource_departments)
+    if not target_departments:
+        raise HTTPException(status_code=400, detail="Select at least one department.")
+    assigned = set(user.get("department_ids") or [])
+    if user.get("organization_role") == "department_admin" and target_departments != assigned:
+        raise HTTPException(status_code=403, detail="Department administrators can generate only their assigned department timetable.")
+    config = payload.get("config") or {}
+    from src.db import get_db
+    with get_db() as conn:
+        settings_row = conn.execute(
+            """SELECT day_start::text,day_end::text,break_start::text,
+                      (break_start + make_interval(mins => break_duration_minutes))::time::text AS break_end
+                 FROM organization_settings WHERE organization_id=%s""",
+            (user["organization_id"],),
+        ).fetchone()
+        expected_settings = settings_row or {"day_start": "08:00:00", "day_end": "17:00:00", "break_start": "13:00:00", "break_end": "14:00:00"}
+        submitted_settings = (config.get("day_start_time"), config.get("day_end_time"), config.get("break_start_time"), config.get("break_end_time"))
+        authoritative_settings = tuple(str(expected_settings[key])[:5] for key in ("day_start", "day_end", "break_start", "break_end"))
+        if submitted_settings != authoritative_settings:
+            raise HTTPException(status_code=409, detail="Institution day settings changed. Refresh the catalog and generate again.")
+        rows = conn.execute(
+            "SELECT id::text FROM departments WHERE organization_id=%s AND id=ANY(%s::uuid[]) AND archived_at IS NULL",
+            (user["organization_id"], list(resource_departments)),
+        ).fetchall()
+        if {row["id"] for row in rows} != resource_departments:
+            raise HTTPException(status_code=403, detail="One or more selected departments are outside your organization scope.")
+
+        batches = {str(item.get("id")): item for item in payload.get("batches", []) if item.get("id")}
+        if batches:
+            semester_rows = conn.execute(
+                """SELECT id::text,department_id::text,active_weekdays FROM academic_semesters
+                   WHERE organization_id=%s AND id=ANY(%s::uuid[]) AND is_active AND archived_at IS NULL""",
+                (user["organization_id"], list(batches)),
+            ).fetchall()
+            authoritative = {row["id"]: row for row in semester_rows}
+            for semester_id, submitted in batches.items():
+                row = authoritative.get(semester_id)
+                expected_days = [int(day) - 1 for day in row["active_weekdays"]] if row else []
+                if (not row or str(submitted.get("dept")) != row["department_id"]
+                        or submitted.get("active_days") != expected_days):
+                    raise HTTPException(status_code=409, detail="Semester active-day settings changed. Refresh the catalog and generate again.")
+
+        submitted_pairs = set()
+        for course in payload.get("courses", []):
+            try:
+                course_id = str(UUID(str(course.get("id", "")).split(":", 1)[0]))
+                teacher_id = str(UUID(str(course.get("teacher", ""))))
+            except ValueError:
+                raise HTTPException(status_code=400, detail="A timetable course or teacher identifier is invalid.") from None
+            submitted_pairs.add((course_id, teacher_id))
+        if submitted_pairs:
+            qualified_rows = conn.execute(
+                """SELECT qualification.course_id::text,qualification.teacher_id::text
+                   FROM teacher_course_qualifications qualification
+                   JOIN courses course ON course.id=qualification.course_id AND course.archived_at IS NULL
+                   JOIN teachers teacher ON teacher.id=qualification.teacher_id AND teacher.archived_at IS NULL
+                   WHERE course.organization_id=%s
+                     AND qualification.course_id=ANY(%s::uuid[])
+                     AND qualification.teacher_id=ANY(%s::uuid[])""",
+                (user["organization_id"], [pair[0] for pair in submitted_pairs], [pair[1] for pair in submitted_pairs]),
+            ).fetchall()
+            qualified_pairs = {(row["course_id"], row["teacher_id"]) for row in qualified_rows}
+            if not submitted_pairs.issubset(qualified_pairs):
+                raise HTTPException(status_code=409, detail="Teacher-course assignments changed. Refresh the catalog and generate again.")
+    referenced = {
+        str(item.get(key))
+        for collection, key in (("teachers", "home_dept"), ("rooms", "dept"), ("batches", "dept"))
+        for item in payload.get(collection, []) if item.get(key)
+    }
+    if not referenced.issubset(resource_departments):
+        raise HTTPException(status_code=403, detail="Timetable resources contain a department outside the selected scope.")
+
+
 @router.api_route("/timetable/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
-async def timetable_gateway(request: Request, path: str) -> Response:
+async def timetable_gateway(request: Request, path: str, user: dict = Depends(require_user)) -> Response:
+    require_module(user, "timetable")
+    if user.get("account_type") != "external_user":
+        require_role(user, "owner", "org_admin", "department_admin")
+    if request.method == "POST" and path == "generate":
+        try:
+            payload = json.loads(await request.body())
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(status_code=400, detail="Invalid timetable request.") from None
+        _validate_timetable_scope(payload, user)
     return await _proxy(request, TIMETABLE_UPSTREAM, f"timetable/{path}")

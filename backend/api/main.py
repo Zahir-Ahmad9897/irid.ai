@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from api.core.errors import DomainError
 from api.routers import attendance, enrollment, health, identities, logs, platform_gateway, recognition
 from api.services.biometric_deletion import recover_biometric_deletions
+from api.services.department_purge import department_purge_worker, recover_department_purges
 from api.services.enrollment_reconciliation import (enrollment_reconciliation_worker,
                                                      reconcile_biometric_enrollments)
 from api.services.retention_worker import retention_worker
@@ -83,8 +84,10 @@ async def lifespan(app: FastAPI):
         app.state.recognizer = FaceRecognizer()
         reconcile_biometric_enrollments(app.state.recognizer)
         recover_biometric_deletions(app.state.recognizer)
+        recover_department_purges(app.state.recognizer)
         reconciliation_task = asyncio.create_task(enrollment_reconciliation_worker(app.state.recognizer))
         retention_task = asyncio.create_task(retention_worker())
+        department_purge_task = asyncio.create_task(department_purge_worker(app.state.recognizer))
         logger.info("FaceRecognizer ready.")
         yield
     finally:
@@ -96,6 +99,10 @@ async def lifespan(app: FastAPI):
             retention_task.cancel()
             with suppress(asyncio.CancelledError):
                 await retention_task
+        if "department_purge_task" in locals():
+            department_purge_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await department_purge_task
         app.state.inference_capacity.close()
         await platform_gateway.close_gateway()
         close_db()

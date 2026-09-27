@@ -5,14 +5,19 @@ import { fetchTenantIdentities, deleteTenantIdentity, reviewIdentityDeletion, de
 import { ConfirmModal, SkeletonCard, useToast } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import DepartmentEnrollmentDirectory from '../components/DepartmentEnrollmentDirectory.jsx';
+import LatestItems from '../components/LatestItems.jsx';
+import { managementApi } from '../management-api.js';
+import { combineIdentityDirectory } from '../lib/identityDirectory.js';
 
 export default function EntitiesPage() {
   const { role } = useAuth();
-  if (role === 'department_admin') return <DepartmentEnrollmentDirectory />;
-  return <OrganizationIdentityManagement />;
+  return <>
+    <DepartmentEnrollmentDirectory organizationWide={role !== 'department_admin'} />
+    {role !== 'department_admin' && <OrganizationIdentityManagement governanceOnly />}
+  </>;
 }
 
-function OrganizationIdentityManagement() {
+function OrganizationIdentityManagement({ governanceOnly = false }) {
   const toast = useToast();
   const [identities, setIdentities] = useState([]);
   const [auditLog, setAuditLog] = useState([]);
@@ -38,8 +43,8 @@ function OrganizationIdentityManagement() {
     setLoading(true);
     setLoadError('');
     try {
-      const data = await fetchTenantIdentities();
-      setIdentities(data.identities || []);
+      const [data, catalog] = await Promise.all([fetchTenantIdentities(), managementApi.academicCatalog()]);
+      setIdentities(combineIdentityDirectory(data.identities || [], catalog.teachers || []));
       setAuditLog(data.deletions || []);
       setRequests(data.deletion_requests || []);
     } catch (err) {
@@ -61,8 +66,8 @@ function OrganizationIdentityManagement() {
     setDeleting(true);
     try {
       await deleteTenantIdentity(target.id);
-      const data = await fetchTenantIdentities();
-      setIdentities(data.identities || []);
+      const [data, catalog] = await Promise.all([fetchTenantIdentities(), managementApi.academicCatalog()]);
+      setIdentities(combineIdentityDirectory(data.identities || [], catalog.teachers || []));
       setAuditLog(data.deletions || []);
       toast.success(`Deleted identity "${target.name}".`);
     } catch (err) {
@@ -75,14 +80,15 @@ function OrganizationIdentityManagement() {
 
   return (
     <div className="max-w-4xl animate-slide-up">
+      {!governanceOnly && <>
       <header className="flex flex-col gap-md border-b border-border-subtle pb-lg sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-label-sm uppercase tracking-wider text-on-surface-muted">People / Directory</p>
-          <h1 className="text-headline-lg text-on-surface">Students</h1>
+          <h1 className="text-headline-lg text-on-surface">Students &amp; faculty</h1>
           <p className="mt-xs text-body-sm text-on-surface-variant">Find enrolled students and faculty in your organization.</p>
         </div>
         <Link to="/enroll" className="btn-primary inline-flex min-h-[44px] items-center justify-center gap-sm rounded-lg px-md text-body-sm">
-          <GraduationCap className="h-4 w-4" aria-hidden="true" /> Enroll student
+          <GraduationCap className="h-4 w-4" aria-hidden="true" /> Enroll identity
         </Link>
       </header>
 
@@ -137,31 +143,39 @@ function OrganizationIdentityManagement() {
         </div>
       ) : loadError ? null : selectedIdentities.length === 0 ? (
         <div className="flat-card p-lg text-center text-body-sm text-on-surface-muted">
-          {query ? 'No matching records. Try another name or registration number.' : 'No enrolled records yet. Use Enroll student to add the first identity.'}
+          {query
+            ? 'No matching records. Try another name or registration number.'
+            : directoryType === 'faculty'
+              ? 'No faculty records yet. Register faculty in Academic administration or use Enroll identity to add biometric enrollment.'
+              : 'No enrolled students yet. Use Enroll identity to add the first student.'}
         </div>
       ) : (
-        <ul className="flat-card divide-y divide-border-subtle overflow-hidden">
-          {selectedIdentities.map((identity) => (
+        <LatestItems items={selectedIdentities} noun={directoryType === 'faculty' ? 'faculty members' : 'students'} className="pt-md">
+          {(visibleIdentities) => <ul className="flat-card divide-y divide-border-subtle overflow-hidden">
+          {visibleIdentities.map((identity) => (
             <li key={identity.id || identity.name} className="flex items-center justify-between gap-md px-md py-sm">
               <div className="min-w-0">
                 <p className="text-body-sm font-medium text-on-surface truncate">{identity.name}</p>
-                <p className="text-caption text-on-surface-muted">{identity.registration_number || identity.person_type || 'Biometric identity'}{identity.department ? ` · ${identity.department}` : ''}</p>
+                <p className="text-caption text-on-surface-muted">{identity.registration_number || identity.department_code || identity.person_type || 'Identity'}{identity.department ? ` · ${identity.department}` : ''}</p>
+                {identity.person_type === 'faculty' && <p className={`mt-xs text-caption font-medium ${identity.biometric_enrolled ? 'text-status-success' : 'text-status-warning'}`}>{identity.biometric_enrolled ? 'Biometric enrollment complete' : 'Registered faculty · biometric enrollment pending'}</p>}
               </div>
-              <button
+              {identity.biometric_enrolled && <button
                 type="button"
                 onClick={() => setTarget(identity)}
                 className="shrink-0 inline-flex items-center gap-xs min-h-[40px] px-md py-2 rounded-lg text-body-sm font-medium text-status-error border border-status-error-border hover:bg-status-error-bg transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 Delete
-              </button>
+              </button>}
             </li>
           ))}
-        </ul>
+        </ul>}
+        </LatestItems>
       )}
 
+      </>}
       {/* Audit log (read-only) */}
-      <section className="mt-xl space-y-md" aria-labelledby="pending-deletions-title"><div><h2 id="pending-deletions-title" className="text-headline-md">Pending deletion requests</h2><p className="text-body-sm text-on-surface-muted">Department requests require your review before biometric data is removed.</p></div>{!requests.filter((item)=>item.status==='pending').length?<p className="flat-card p-md text-body-sm text-on-surface-muted">No pending requests.</p>:<ul className="flat-card divide-y divide-border-subtle">{requests.filter((item)=>item.status==='pending').map((item)=><li key={item.id} className="flex flex-wrap items-center justify-between gap-md p-md"><div><p className="font-semibold">{item.name}</p><p className="text-body-sm text-on-surface-muted">{item.reason}</p></div><button type="button" onClick={()=>{setReview(item);setReviewReason('');}} className="btn-primary min-h-[40px] rounded-md px-md">Review</button></li>)}</ul>}</section>
+      <section className="mt-xl space-y-md" aria-labelledby="pending-deletions-title"><div><h2 id="pending-deletions-title" className="text-headline-md">Pending deletion requests</h2><p className="text-body-sm text-on-surface-muted">Department requests require your review before biometric data is removed.</p></div>{!requests.filter((item)=>item.status==='pending').length?<p className="flat-card p-md text-body-sm text-on-surface-muted">No pending requests.</p>:<LatestItems items={requests.filter((item)=>item.status==='pending')} noun="deletion requests">{visible => <ul className="flat-card divide-y divide-border-subtle">{visible.map((item)=><li key={item.id} className="flex flex-wrap items-center justify-between gap-md p-md"><div><p className="font-semibold">{item.name}</p><p className="text-body-sm text-on-surface-muted">{item.reason}</p></div><button type="button" onClick={()=>{setReview(item);setReviewReason('');}} className="btn-primary min-h-[40px] rounded-md px-md">Review</button></li>)}</ul>}</LatestItems>}</section>
       <div className="flex items-center gap-md mt-xl mb-md">
         <div className="w-10 h-10 rounded-lg bg-primary-soft flex items-center justify-center">
           <ScrollText className="w-5 h-5 text-primary" />
@@ -177,8 +191,8 @@ function OrganizationIdentityManagement() {
       ) : loadError ? null : auditLog.length === 0 ? (
         <div className="flat-card p-lg text-center text-body-sm text-on-surface-muted">No deletions recorded.</div>
       ) : (
-        <ul className="flat-card divide-y divide-border-subtle overflow-hidden">
-          {auditLog.map((entry) => (
+        <LatestItems items={auditLog} noun="audit entries">{visible => <ul className="flat-card divide-y divide-border-subtle overflow-hidden">
+          {visible.map((entry) => (
             <li key={entry.id} className="px-md py-sm">
               <p className="text-body-sm text-on-surface">
                 Identity <span className="font-medium text-status-error">{entry.target}</span> was intentionally deleted by an organization administrator.
@@ -186,7 +200,7 @@ function OrganizationIdentityManagement() {
               <p className="text-caption text-on-surface-muted">{new Date(entry.timestamp).toLocaleString()}</p>
             </li>
           ))}
-        </ul>
+        </ul>}</LatestItems>
       )}
 
       <ConfirmModal

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, Video } from 'lucide-react';
 import { managementApi } from '../management-api.js';
+import LatestItems from '../components/LatestItems.jsx';
 
 export default function AttendancePage() {
   const [state, setState] = useState({ loading: true, error: '', cameras: [] });
@@ -26,7 +27,7 @@ export default function AttendancePage() {
       {state.loading ? <p role="status" className="p-lg text-body-sm">Loading cameras…</p>
         : state.error ? <div role="alert" className="p-lg text-body-sm text-status-error"><p>{state.error}</p><button type="button" onClick={load} className="mt-sm min-h-[40px] underline">Try again</button></div>
           : !state.cameras.length ? <p className="p-lg text-body-sm text-on-surface-muted">No attendance cameras configured. Set one up in Administration.</p>
-            : <ul className="divide-y divide-border-subtle">{state.cameras.map((camera) => <li key={camera.id} className="flex flex-wrap items-center justify-between gap-sm px-md py-sm"><div><p className="text-body-sm font-medium">{camera.name}</p><p className="text-caption text-on-surface-muted">{camera.location || 'Location not specified'}</p></div><span className="text-caption text-on-surface-variant">{camera.enabled ? 'Enabled' : 'Disabled'}</span></li>)}</ul>}
+            : <LatestItems items={[...state.cameras].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))} noun="cameras" className="p-md">{visible => <ul className="divide-y divide-border-subtle">{visible.map((camera) => <li key={camera.id} className="flex flex-wrap items-center justify-between gap-sm px-md py-sm"><div><p className="text-body-sm font-medium">{camera.name}</p><p className="text-caption text-on-surface-muted">{camera.location || 'Location not specified'}</p></div><span className="text-caption text-on-surface-variant">{camera.enabled ? 'Enabled' : 'Disabled'}</span></li>)}</ul>}</LatestItems>}
     </section>
     <section aria-labelledby="attendance-workflow" className="rounded-xl border border-border-subtle bg-surface-base p-lg">
       <h2 id="attendance-workflow" className="text-headline-md">Class attendance workflow</h2>

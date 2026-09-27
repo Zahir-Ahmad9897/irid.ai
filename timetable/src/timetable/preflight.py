@@ -1,7 +1,14 @@
 import json
+import math
 import sys
 
-LAB_TICKS = 4  # must match the lab length used in solver.py
+LAB_TICKS = 6  # one three-hour lab at 30-minute resolution
+
+
+def _hours(ticks, tick_minutes):
+    """Return a compact, user-facing duration instead of solver ticks."""
+    value = ticks * tick_minutes / 60
+    return f"{value:g} hour{'s' if value != 1 else ''}"
 
 
 def preflight(input_file):
@@ -30,39 +37,117 @@ def preflight(input_file):
     brk_start = to_ticks(cfg['break_start_time'])
     brk_end   = to_ticks(cfg['break_end_time'])
 
+    if tick_min != 30:
+        errors.append('[GLOBAL] Timetable generation currently requires 30-minute slots.')
+    if not day_start < brk_start < brk_end < day_end:
+        errors.append('[GLOBAL] Daily times must follow start < break start < break end < end.')
+    if cfg['break_start_time'] != '13:00' or cfg['break_end_time'] != '14:00':
+        errors.append('[GLOBAL] The required daily break is fixed at 13:00-14:00.')
+
     morning_block   = brk_start - day_start
     afternoon_block = day_end - brk_end
     num_days = len(cfg['working_days'])
 
     # ---- lookups ----
+    department_names = {d['id']: d.get('name') or d.get('code') or d['id'] for d in data['departments']}
     batch_dept = {b['id']: b['dept'] for b in data['batches']}
+    batch_names = {b['id']: b.get('semester') or b.get('name') or b['id'] for b in data['batches']}
+    batch_active_days = {b['id']: b.get('active_days', list(range(num_days))) for b in data['batches']}
     secs_per_batch = {}
     for s in data['sections']:
         secs_per_batch[s['batch_id']] = secs_per_batch.get(s['batch_id'], 0) + 1
 
     def sess_len(c):
+        if c.get('session_hours') is not None:
+            return int(round(float(c['session_hours']) * 60 / tick_min))
+        if c['req_room_type'] == 'lab':
+            return LAB_TICKS
         if c['credit_hours'] == 3:
             return 3
         if c['credit_hours'] == 2:
             return 4
-        return LAB_TICKS
+        return 2
 
     # ---- demand ----
     need = {}   # (dept, room_type) -> ticks
     lens = {}   # room_type -> set of session lengths
+    section_need = {}
+    section_names = {s['id']: s.get('name') or s.get('code') or s['id'] for s in data['sections']}
+    teacher_need = {}
+    teacher_available_days = {}
+    teacher_section_sessions = {}
     for c in data['courses']:
         L = sess_len(c)
-        n = 2 if c['credit_hours'] == 3 else 1
-        secs = 1 if c.get('is_merged') else secs_per_batch.get(c['batch'], 0)
+        n = int(c.get('sessions_per_week') or (2 if c['req_room_type'] != 'lab' and c['credit_hours'] == 3 else 1))
+        batch_sections = [s['id'] for s in data['sections'] if s['batch_id'] == c['batch']]
+        course_sections = c.get('sections')
+        if course_sections is None:
+            course_sections = batch_sections
+        unknown_sections = set(course_sections) - set(batch_sections)
+        if unknown_sections:
+            errors.append(
+                f"Course {c['id']} references sections outside its batch: {sorted(unknown_sections)}"
+            )
+        secs = 1 if c.get('is_merged') else len(course_sections)
         t = c['req_room_type']
 
+        course_name = c.get('name') or c.get('code') or c['id']
         if L > max(morning_block, afternoon_block):
-            errors.append(f"Course {c['id']} needs {L} contiguous ticks but no block "
-                          f"(morning={morning_block}, afternoon={afternoon_block}) is large enough")
+            errors.append(
+                f"[COURSE] {course_name} needs one uninterrupted {_hours(L, tick_min)} session, "
+                f"but the longest block before or after the break is "
+                f"{_hours(max(morning_block, afternoon_block), tick_min)}. Change the day start/end, "
+                "break, or session duration."
+            )
 
         key = (batch_dept[c['batch']], t)
-        need[key] = need.get(key, 0) + L * n * secs
+        course_ticks = L * n
+        need[key] = need.get(key, 0) + course_ticks * secs
+        teacher_need[c['teacher']] = teacher_need.get(c['teacher'], 0) + course_ticks * secs
+        teacher_available_days.setdefault(c['teacher'], set()).update(batch_active_days.get(c['batch'], range(num_days)))
+        for section_id in course_sections:
+            section_need[section_id] = section_need.get(section_id, 0) + course_ticks
+            teacher_section_sessions[(c['teacher'], section_id)] = teacher_section_sessions.get((c['teacher'], section_id), 0) + n
         lens.setdefault(t, set()).add(L)
+
+    weekly_ticks = (morning_block + afternoon_block) * num_days
+    for section_id, required in sorted(section_need.items()):
+        section_batch = next((s['batch_id'] for s in data['sections'] if s['id'] == section_id), None)
+        section_weekly_ticks = (morning_block + afternoon_block) * len(batch_active_days.get(section_batch, range(num_days)))
+        if required > section_weekly_ticks:
+            dept_name = department_names.get(batch_dept.get(section_batch), batch_dept.get(section_batch, 'Unknown department'))
+            errors.append(
+                f"[SECTION] {dept_name}, {batch_names.get(section_batch, section_batch)}, "
+                f"section {section_names.get(section_id, section_id)} needs {_hours(required, tick_min)} per week, "
+                f"but its {len(batch_active_days.get(section_batch, range(num_days)))} active day(s) provide only "
+                f"{_hours(section_weekly_ticks, tick_min)} around the break. Add active days, extend the teaching day, "
+                "or reduce course sessions."
+            )
+
+    teacher_names = {t['id']: t.get('name', t['id']) for t in data['teachers']}
+    teacher_daily_caps = {t['id']: t.get('max_daily_ticks') for t in data['teachers']}
+    for teacher_id, required in sorted(teacher_need.items()):
+        daily_cap = teacher_daily_caps.get(teacher_id)
+        available_day_count = len(teacher_available_days.get(teacher_id, range(num_days)))
+        available_week_ticks = (morning_block + afternoon_block) * available_day_count
+        usable = min(available_week_ticks, int(daily_cap) * available_day_count) if daily_cap is not None else available_week_ticks
+        if required > usable:
+            errors.append(
+                f"[TEACHER] {teacher_names.get(teacher_id, teacher_id)} is assigned {_hours(required, tick_min)} per week, "
+                f"but can teach at most {_hours(usable, tick_min)} under the current daily limit and "
+                f"{available_day_count} available day(s). "
+                "Reassign one or more courses or increase the teacher's permitted teaching time."
+            )
+
+    for (teacher_id, section_id), session_count in sorted(teacher_section_sessions.items()):
+        section_batch = next((s['batch_id'] for s in data['sections'] if s['id'] == section_id), None)
+        active_day_count = len(batch_active_days.get(section_batch, range(num_days)))
+        if session_count > active_day_count:
+            errors.append(
+                f"[TEACHER] {teacher_names.get(teacher_id, teacher_id)} has {session_count} weekly sessions with "
+                f"section {section_names.get(section_id, section_id)}, but that section has only {active_day_count} active day(s). "
+                "A teacher may meet the same section only once per day; add active days or reassign a course."
+            )
 
     # ---- supply (block-packing aware) ----
     # A room can host floor(block / L) sessions per block; sessions cannot cross the break.
@@ -71,26 +156,81 @@ def preflight(input_file):
         return min((morning_block // L) * L + (afternoon_block // L) * L for L in lens[t])
 
     cap = {}
+    usable_by_room = {}
     for r in data['rooms']:
         if r['type'] not in lens:
             continue
         k = (r['dept'], r['type'])
-        cap[k] = cap.get(k, 0) + usable_per_day(r['type']) * num_days
+        room_capacity = usable_per_day(r['type']) * num_days
+        usable_by_room[r['id']] = room_capacity
+        cap[k] = cap.get(k, 0) + room_capacity
+
+    departments = {d['id']: d for d in data['departments']}
+    max_distance = float(cfg.get('max_borrow_distance_m', float('inf')))
+
+    def room_is_accessible(room, department_id):
+        if room['dept'] != department_id and department_id not in room.get('allowed_departments', []):
+            return False
+        home = departments.get(department_id, {})
+        owner = departments.get(room['dept'], {})
+        distance = math.hypot(float(home.get('x', 0)) - float(owner.get('x', 0)),
+                              float(home.get('y', 0)) - float(owner.get('y', 0)))
+        return distance <= max_distance
+
+    section_sizes = {s['id']: s.get('student_count') for s in data['sections']}
+    for c in data['courses']:
+        department_id = batch_dept[c['batch']]
+        batch_sections = [s['id'] for s in data['sections'] if s['batch_id'] == c['batch']]
+        course_sections = c.get('sections') if c.get('sections') is not None else batch_sections
+        groups = [course_sections] if c.get('is_merged') else [[section] for section in course_sections]
+        for group in groups:
+            sizes = [section_sizes.get(section) for section in group]
+            required_capacity = sum(sizes) if sizes and all(size is not None for size in sizes) else None
+            if required_capacity is None:
+                continue
+            suitable = [r for r in data['rooms'] if r['type'] == c['req_room_type']
+                        and room_is_accessible(r, department_id)
+                        and r.get('capacity') is not None and int(r['capacity']) >= required_capacity]
+            if not suitable:
+                course_name = c.get('name') or c.get('code') or c['id']
+                section_label = ', '.join(section_names.get(section, section) for section in group)
+                errors.append(
+                    f"[ROOM] {course_name}, section {section_label}, has {required_capacity} students, but no owned or "
+                    f"approved borrowable {c['req_room_type']} within the distance limit has enough seats. "
+                    "Increase room capacity, share a larger room, or reduce the section size."
+                )
 
     # per-department shortfall: warning only (borrowing may fix it)
     for k, req in sorted(need.items()):
         avail = cap.get(k, 0)
         if req > avail:
-            warnings.append(f"[CAPACITY] {k[0]} {k[1]} needs {req} ticks, has {avail} natively. "
-                            f"Will attempt cross-department borrowing.")
+            department_name = department_names.get(k[0], k[0])
+            accessible_rooms = [r for r in data['rooms'] if r['type'] == k[1] and room_is_accessible(r, k[0])]
+            reachable = sum(usable_by_room.get(r['id'], 0) for r in accessible_rooms)
+            if req > reachable:
+                errors.append(
+                    f"[ROOM] {department_name} needs {_hours(req, tick_min)} of {k[1]} space per week, "
+                    f"but its owned and approved borrowable {k[1]}s provide only {_hours(reachable, tick_min)}. "
+                    f"Add or share {k[1]} capacity, extend the day, add active days, or reduce sessions."
+                )
+            else:
+                borrowed = reachable - avail
+                warnings.append(
+                    f"[CAPACITY] {department_name} needs {_hours(req, tick_min)} of {k[1]} space per week; "
+                    f"home {k[1]}s provide {_hours(avail, tick_min)}. The generator may borrow up to "
+                    f"{_hours(borrowed, tick_min)} from approved departments."
+                )
 
     # global shortfall: hard error (borrowing cannot fix it)
     for t in lens:
         total_need = sum(v for (d, tt), v in need.items() if tt == t)
         total_cap  = sum(v for (d, tt), v in cap.items() if tt == t)
         if total_need > total_cap:
-            errors.append(f"[GLOBAL] {t}: needs {total_need} ticks, max usable {total_cap} "
-                          f"even with full borrowing")
+            errors.append(
+                f"[GLOBAL] All selected departments need {_hours(total_need, tick_min)} of {t} space per week, "
+                f"but all available {t}s provide only {_hours(total_cap, tick_min)}, even with borrowing. "
+                f"Add {t}s, extend the teaching day, or reduce sessions."
+            )
         else:
             print(f"[OK] {t}: demand {total_need} ticks <= global usable {total_cap}")
 

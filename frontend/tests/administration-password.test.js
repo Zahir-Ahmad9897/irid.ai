@@ -15,6 +15,8 @@ test('administrator provisioning requires matching password confirmation', () =>
 test('organization administrators can expand department administration', () => {
   assert.match(source, /useStickyState\(false, 'department-admin-expanded'\)/);
   assert.match(source, /aria-controls="department-administration-content"/);
-  assert.match(source, /departmentsExpanded && <div[^>]+><ProvisionForm kind="department" \/><OrganizationDepartmentDirectory \/><\/div>/);
+  assert.match(source, />Enroll department</);
+  assert.match(source, /departmentsExpanded && <div[^>]+><ProvisionForm kind="department" onCreated=/);
+  assert.match(source, /<OrganizationDepartmentDirectory refreshKey=\{departmentDirectoryVersion\} \/>/);
   assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\).*attendanceEnabled \? <AcademicAdministration \/>/);
 });

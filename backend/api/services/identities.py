@@ -21,10 +21,14 @@ def tenant_overview(user):
 
 
 def delete_tenant_identity(recognizer, user, identity_id: str) -> dict:
-    record = repo.get_active_record(identity_id, user["organization_id"])
+    is_department_admin = user.get("organization_role") == "department_admin"
+    record = (repo.get_active_record_in_departments(
+        identity_id, user["organization_id"], user.get("department_ids") or []
+    ) if is_department_admin else repo.get_active_record(identity_id, user["organization_id"]))
     if not record:
-        raise DomainError(404, "Identity not found in your organization.")
-    reason = ("Confirmed by organization administrator" if record["person_id"]
+        raise DomainError(404, "Identity not found in your administration scope.")
+    reason = ("Confirmed by department administrator" if is_department_admin
+              else "Confirmed by organization administrator" if record["person_id"]
               else "Confirmed legacy cleanup by organization administrator")
     result = delete_any(recognizer, record, user, reason)
     return {"deleted": True, "id": identity_id, "name": record["display_name"],

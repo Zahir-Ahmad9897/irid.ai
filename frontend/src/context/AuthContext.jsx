@@ -73,6 +73,7 @@ export function AuthProvider({ children }) {
     assessments: accessContext?.memberships?.some(m => m.assessmentsEnabled) || false,
     obe: accessContext?.memberships?.some(m => m.obeEnabled) || false,
     attendance_beta: accessContext?.memberships?.some((membership) => membership.attendanceEnabled) || false,
+    timetable: accessContext?.externalTimetable?.enabled || accessContext?.memberships?.some((membership) => membership.timetableEnabled) || false,
   }), [accessContext]);
 
   const value = useMemo(() => ({

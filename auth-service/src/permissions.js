@@ -50,6 +50,14 @@ export const teacher = organizationAccessControl.newRole({
   customField: [],
 });
 
+export const student = organizationAccessControl.newRole({
+  department: ['read'],
+  student: ['read'],
+  biometric: [],
+  securityLog: [],
+  customField: [],
+});
+
 export const logViewer = organizationAccessControl.newRole({
   department: ['read'],
   securityLog: ['read'],

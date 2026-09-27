@@ -10,6 +10,7 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.hypothesis/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -29,9 +30,21 @@ dist/
 *.sqlite3
 data/
 outputs/
+output/
+exports/
 checkpoints/
 *.log
 *.tmp
+*.pid
+*.pid.lock
+
+# Generated solver snapshots and spreadsheet exports
+input.json
+output.json
+input-*.json
+output-*.json
+*.xlsx
+*.xls
 
 # Model weights
 *.onnx

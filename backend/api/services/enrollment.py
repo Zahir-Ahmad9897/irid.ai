@@ -27,6 +27,7 @@ class EnrollmentCommand:
     person_type: str = "student"
     semester_id: str | None = None
     batch_number: str | None = None
+    enrollment_year: int | None = None
     course_offering_ids: list[str] = field(default_factory=list)
     require_class_metadata: bool = False
     idempotency_key: str | None = None
@@ -58,9 +59,11 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
         raise DomainError(400, "Department is required for organization enrollment.")
     if cmd.person_type == "student" and not registration:
         raise DomainError(400, "Registration number is required for student enrollment.")
-    if (cmd.person_type == "student" and cmd.require_class_metadata
-            and (not cmd.semester_id or not (cmd.batch_number or "").strip() or not cmd.course_offering_ids)):
-        raise DomainError(400, "Semester, batch number, and at least one class course are required.")
+    if cmd.person_type == "student" and cmd.require_class_metadata:
+        if not (cmd.batch_number or "").strip() or cmd.enrollment_year is None:
+            raise DomainError(400, "Batch number and enrollment year are required.")
+        if cmd.enrollment_year < 2000 or cmd.enrollment_year > 2100:
+            raise DomainError(400, "Enrollment year must be between 2000 and 2100.")
 
     if not departments.get_active_department(selected_department, org_id):
         raise DomainError(403, "Department is outside your organization scope.")
@@ -82,6 +85,7 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
         "department_id": str(selected_department), "person_type": cmd.person_type,
         "semester_id": cmd.semester_id if is_student else None,
         "batch_number": (cmd.batch_number or "").strip() if is_student else None,
+        "enrollment_year": cmd.enrollment_year if is_student else None,
         "course_offering_ids": sorted(set(cmd.course_offering_ids if is_student else [])),
         "model_version": ARCFACE_MODEL_VERSION,
     }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -93,6 +97,7 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
             registration_number=registration, person_type=cmd.person_type,
             semester_id=cmd.semester_id if is_student else None,
             batch_number=(cmd.batch_number or "").strip() if is_student else None,
+            enrollment_year=cmd.enrollment_year if is_student else None,
             course_offering_ids=cmd.course_offering_ids if is_student else [],
             idempotency_key=idempotency_key, request_fingerprint=fingerprint,
             vector_point_id=vector_point_id,

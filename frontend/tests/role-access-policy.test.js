@@ -19,11 +19,9 @@ test('department administrator opens the scoped institutional overview', () => {
   assert.equal(roleHomePath('department_admin'), '/dashboard');
 });
 
-test('teacher home follows subscribed work priority', () => {
-  assert.equal(roleHomePath('teacher', { attendance_beta: true, obe: true, assessments: true }), '/teaching');
-  assert.equal(roleHomePath('teacher', { obe: true, assessments: true }), '/obe');
-  assert.equal(roleHomePath('teacher', { assessments: true }), '/gradebook');
-  assert.equal(roleHomePath('teacher', {}), '/announcements');
+test('teacher opens My tasks regardless of subscribed academic modules', () => {
+  assert.equal(roleHomePath('teacher'), '/tasks');
+  assert.equal(roleHomePath('teacher', { attendance_beta: true, obe: true, assessments: true }), '/tasks');
 });
 
 test('security reviewer and platform administrator open their authorized workspaces', () => {
@@ -31,9 +29,10 @@ test('security reviewer and platform administrator open their authorized workspa
   assert.equal(roleHomePath('super_admin'), '/administration');
 });
 
-test('student records do not accidentally become authenticated operator roles', () => {
+test('provisioned student membership opens the announcements inbox', () => {
   assert.equal(
     resolveEffectiveRole({ user: { role: 'user' } }, { memberships: [{ role: 'student' }] }),
-    null,
+    'student',
   );
+  assert.equal(roleHomePath('student'), '/announcements');
 });

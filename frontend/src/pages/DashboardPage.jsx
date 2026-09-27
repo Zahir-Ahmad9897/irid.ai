@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ScanFace, UserPlus, Video, Layers, Users, AlertTriangle, ArrowRight, Activity, Clock, CheckCircle2, RefreshCw, Settings, BookOpen } from 'lucide-react';
+import { ScanFace, UserPlus, Video, Layers, Users, AlertTriangle, ArrowRight, Activity, Clock, CheckCircle2, RefreshCw, Settings, CalendarRange } from 'lucide-react';
 import { listIdentities, fetchLogs } from '../api.js';
 import { SkeletonCard } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const TASKS = [
+  { to: '/timetable', Icon: CalendarRange, label: 'Generate timetable', desc: 'Use current system resources or build a custom scheduling workspace.' },
   { to: '/live', Icon: Video, label: 'Camera check-in', desc: 'Use a connected camera for continuous matching.' },
   { to: '/recognize', Icon: ScanFace, label: 'Verify an image', desc: 'Check faces in one locally prepared image.' },
   { to: '/enroll', Icon: UserPlus, label: 'Enroll one identity', desc: 'Add a consented subject with a clear photograph.' },

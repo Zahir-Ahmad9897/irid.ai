@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Fingerprint, Loader2, LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBanner from '../components/StatusBanner.jsx';
@@ -8,7 +8,7 @@ export default function LoginPage() {
   const { login, loginError, loggingIn, isAuthenticated, sessionExpired, clearSessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(location.state?.signupEmail || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [touched, setTouched] = useState({ email: false, password: false });
@@ -40,6 +40,7 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="auth-card flat-card p-lg space-y-md">
           {sessionExpired && <StatusBanner type="info" message="You were signed out after 15 minutes of inactivity." onDismiss={clearSessionExpired} />}
+          {location.state?.signupComplete && <StatusBanner type="success" message="Account created. Sign in to continue." />}
           {loginError && <StatusBanner type="error" message={loginError} />}
           <div className="space-y-xs">
             <label htmlFor="email" className="block text-label-md text-on-surface">Email address</label>
@@ -67,7 +68,7 @@ export default function LoginPage() {
             {loggingIn ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : <LogIn className="w-5 h-5" aria-hidden="true" />}
             {loggingIn ? 'Signing in…' : 'Sign in'}
           </button>
-          <p className="text-caption text-on-surface-muted text-center">Accounts are issued by an authorized administrator. Public registration is disabled.</p>
+          <p className="text-caption text-on-surface-muted text-center">Need an account? <Link to="/signup" className="text-primary underline">Sign up as an organization admin or timetable user</Link>.</p>
         </form>
       </div>
     </div>

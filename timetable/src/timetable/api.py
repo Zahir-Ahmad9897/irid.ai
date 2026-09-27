@@ -7,9 +7,11 @@ instead of holding one HTTP request open.
 from __future__ import annotations
 
 import json
+import io
 import tempfile
 import threading
 import uuid
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any, Literal, Optional
 
@@ -17,7 +19,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 
 from timetable import preflight as preflight_module
-from timetable import solver as solver_module
+from timetable.home_priority import generate_home_first
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
 
@@ -36,7 +38,10 @@ class GenerateRequest(BaseModel):
     departments: list[dict]
     teachers: list[dict]
     rooms: list[dict]
-    batches: list[dict] = Field(max_length=14)
+    # Organization-wide generation can legitimately include every active
+    # semester across all departments. Keep a bounded input without imposing
+    # the former single-department limit.
+    batches: list[dict] = Field(max_length=64)
     sections: list[dict]
     courses: list[dict]
 
@@ -67,30 +72,33 @@ def _run_job(job_id: str, payload: dict) -> None:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             input_path = Path(tmp) / "input.json"
-            output_path = Path(tmp) / "output.json"
             input_path.write_text(json.dumps(payload))
 
             # Preflight raises SystemExit(1) on hard errors via sys.exit; capture that.
             warnings: list[str] = []
+            preflight_output = io.StringIO()
             try:
-                preflight_module.preflight(str(input_path))
+                with redirect_stdout(preflight_output):
+                    preflight_module.preflight(str(input_path))
             except SystemExit as exc:
                 if exc.code:
+                    reasons = [line for line in preflight_output.getvalue().splitlines()
+                               if line.startswith(('[SECTION]', '[TEACHER]', '[COURSE]', '[ROOM]', '[GLOBAL]'))
+                               or 'references missing teacher' in line]
                     _set_job(job_id, status="failed",
-                              error="Preflight validation failed. Check department/course/room capacity.")
+                              error=" ".join(reasons[:5]) if reasons else
+                              "Preflight validation failed. Check department/course/room capacity.")
                     return
-
-            solver_module.sys.argv = ["solver.py", str(input_path), str(output_path)]
-            solver_module.main()
-
-            result = json.loads(output_path.read_text())
+            warnings = [line for line in preflight_output.getvalue().splitlines() if line.startswith('[CAPACITY]')]
+            result = generate_home_first(payload)
 
         if result["status"] not in ("OPTIMAL", "FEASIBLE"):
             _set_job(
                 job_id, status="completed", solver_status=result["status"],
                 sessions=[], warnings=warnings,
-                error="No feasible timetable was found with the given constraints. "
-                      "Try relaxing room/teacher capacity or borrowing distance.",
+                error=result.get("error") or
+                      "No feasible timetable could be built. Check each semester's active days, teacher workload, "
+                      "room/lab sharing permissions, room capacity, and the configured teaching-day length.",
             )
             return
 
@@ -99,8 +107,10 @@ def _run_job(job_id: str, payload: dict) -> None:
             objective=result.get("objective"), wall_time=result.get("wall_time"),
             sessions=result.get("sessions", []), warnings=warnings,
         )
-    except Exception as exc:  # noqa: BLE001 — surface safely to the job record, not the client stack
-        _set_job(job_id, status="failed", error=f"Timetable generation failed: {exc}")
+    except KeyError:
+        _set_job(job_id, status="failed", error="Timetable generation failed because a course references an inactive or missing academic resource.")
+    except Exception:  # noqa: BLE001 — never expose internal identifiers or stack details
+        _set_job(job_id, status="failed", error="Timetable generation failed unexpectedly. Review the selected academic resources.")
 
 
 @router.post("/generate", response_model=GenerateAccepted, status_code=202,

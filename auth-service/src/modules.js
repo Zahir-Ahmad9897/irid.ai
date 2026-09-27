@@ -3,6 +3,7 @@ export const MODULES = Object.freeze([
   "attendance_beta",
   "assessments",
   "obe",
+  "timetable",
 ]);
 export const ACADEMIC_MODULES = Object.freeze([
   "attendance_beta",

@@ -26,6 +26,8 @@ import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import { roleHomePath } from './role-access-policy.js';
+import SignupPage from './pages/SignupPage.jsx';
+import TimetableProductPage from './pages/TimetableProductPage.jsx';
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
@@ -38,6 +40,7 @@ const PAGE_TITLES = {
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Assessments', '/obe': 'Outcome based education', '/attendance-reports': 'Attendance reports',
   '/announcements': 'Announcements',
+  '/signup': 'Create account', '/timetable': 'Auto timetable generator',
 };
 
 function RouteMetadata() {
@@ -47,10 +50,10 @@ function RouteMetadata() {
 }
 
 function RoleHome() {
-  const { isPending, isAuthenticated, role, entitlements } = useAuth();
+  const { isPending, isAuthenticated, role } = useAuth();
   if (isPending) return <p role="status" className="p-lg text-body-sm text-on-surface-muted">Checking your access…</p>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={roleHomePath(role, entitlements)} replace />;
+  return <Navigate to={roleHomePath(role)} replace />;
 }
 
 function AppShell() {
@@ -66,6 +69,7 @@ function AppShell() {
       <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-64 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
           <Route path="/" element={<RoleHome />} />
           <Route path="/tasks" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher', 'log_viewer']}><MyTasksPage /></ProtectedRoute>} />
           <Route
@@ -123,9 +127,10 @@ function AppShell() {
           <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />
           <Route path="/obe" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="obe"><AcademicWorkspace module="obe" /></ProtectedRoute>} />
           <Route path="/attendance-reports" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="attendance_beta"><AcademicWorkspace module="attendance" /></ProtectedRoute>} />
-          <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher']}><AnnouncementsPage /></ProtectedRoute>} />
+          <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher', 'student']}><AnnouncementsPage /></ProtectedRoute>} />
           <Route path="/attendance" element={<ProtectedRoute roles={['org_admin', 'department_admin']} module="attendance_beta"><AttendancePage /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security"><ReportsPage /></ProtectedRoute>} />
+          <Route path="/timetable" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'external_user']} module="timetable"><TimetableProductPage /></ProtectedRoute>} />
           <Route
             path="/entities"
             element={
@@ -134,7 +139,7 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       {isAuthenticated && <AppFooter />}

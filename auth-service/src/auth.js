@@ -11,6 +11,7 @@ import {
   organizationAdmin,
   superAdmin,
   teacher,
+  student,
   userAc,
 } from './permissions.js';
 
@@ -54,11 +55,13 @@ export const auth = betterAuth({
                SELECT 1 FROM member m
                JOIN organization o ON o.id=m."organizationId" AND o.lifecycle_status='active'
                WHERE m."userId" = $1
-                 AND m.role IN ('owner', 'org_admin', 'department_admin', 'teacher', 'log_viewer')
+                 AND m.role IN ('owner', 'org_admin', 'department_admin', 'teacher', 'student', 'log_viewer')
              ) AS allowed`,
             [session.userId],
           );
-          return access.rows[0]?.allowed === true;
+          if (access.rows[0]?.allowed === true) return true;
+          const external = await db.query(`SELECT 1 FROM external_timetable_subscriptions WHERE user_id=$1 AND status='active'`, [session.userId]);
+          return external.rowCount === 1;
         },
       },
     },
@@ -76,6 +79,7 @@ export const auth = betterAuth({
         org_admin: organizationAdmin,
         department_admin: departmentAdmin,
         teacher,
+        student,
         log_viewer: logViewer,
       },
       creatorRole: 'owner',
@@ -109,13 +113,15 @@ export const auth = betterAuth({
             [user.id],
           );
           const tenant = access.rows[0] || {};
+          const external = tenant.organization_id ? null : (await db.query(`SELECT status FROM external_timetable_subscriptions WHERE user_id=$1`, [user.id])).rows[0];
           return {
             sub: user.id, email: user.email, name: user.name,
             role: user.role || 'user',
             organization_id: tenant.organization_id || null,
             organization_role: tenant.organization_role || null,
             department_ids: tenant.department_ids || [],
-            modules: tenant.modules || [],
+            modules: tenant.modules?.length ? tenant.modules : (external?.status === 'active' ? ['timetable'] : []),
+            account_type: external ? 'external_user' : 'organization',
           };
         },
       },

@@ -41,6 +41,7 @@ export default function DataGrid({
   exportFilename = 'export.csv',
   serverPagination,
   onExport,
+  showPagination = true,
 }) {
   const [page, setPage] = useState(1);
   const searchId = useId();
@@ -48,8 +49,8 @@ export default function DataGrid({
   const totalPages = serverPagination?.totalPages || Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const totalResults = serverPagination?.total ?? rows.length;
   const paged = useMemo(
-    () => serverPagination ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [rows, page, serverPagination]
+    () => !showPagination || serverPagination ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [rows, page, serverPagination, showPagination]
   );
 
   const goToPage = (nextPage) => {
@@ -150,7 +151,7 @@ export default function DataGrid({
       </div>
 
       {/* Pagination — large tap targets per Fitts's Law */}
-      {!loading && rows.length > 0 && (
+      {showPagination && !loading && rows.length > 0 && (
         <div className="flex flex-col gap-sm border-t border-border-subtle px-md py-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-caption text-on-surface-muted">
             Page {activePage} of {totalPages} &middot; {totalResults} total results

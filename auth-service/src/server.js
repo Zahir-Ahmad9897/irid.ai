@@ -9,6 +9,7 @@ import { getMigrations } from 'better-auth/db/migration';
 import { auth } from './auth.js';
 import { createManagementRouter } from './management.js';
 import { startClassSessionExpiryWorker } from './session-expiry.js';
+import { createPublicSignupRouter } from './public-signup.js';
 
 if (process.env.RUN_MIGRATIONS === 'true') {
   // Backend replicas may start concurrently. Only one process may mutate the
@@ -36,9 +37,11 @@ app.use(cors({ origin: origins, credentials: true }));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false });
 const signInLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
 const managementLimiter = rateLimit({ windowMs: 60 * 1000, limit: 300, standardHeaders: 'draft-8', legacyHeaders: false });
+const signupLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
 app.post('/api/auth/sign-in/email', signInLimiter);
 app.all('/api/auth/*', authLimiter, toNodeHandler(auth));
 app.use(express.json({ limit: '2mb' }));
+app.use('/api/public', signupLimiter, createPublicSignupRouter());
 app.use('/api/management', managementLimiter, createManagementRouter());
 app.use((error, _request, response, _next) => { response.status(error.status || 500).json({ error: { message: error.status === 413 ? 'Request is too large.' : 'Request could not be completed.' } }); });
 app.get('/health', (_request, response) => response.json({ status: 'healthy' }));

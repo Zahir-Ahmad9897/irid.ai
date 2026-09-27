@@ -1,3 +1,19 @@
+import { getApiAccessToken } from './auth-client.js';
+
+function apiErrorMessage(data, fallback) {
+  const detail = data?.error?.message || data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail.map((item) => {
+      const location = Array.isArray(item?.loc) ? item.loc.filter((part) => part !== 'body').join(' → ') : '';
+      return `${location ? `${location}: ` : ''}${item?.msg || 'Invalid value'}`;
+    }).filter(Boolean);
+    if (messages.length) return messages.join(' ');
+  }
+  if (detail && typeof detail === 'object' && typeof detail.message === 'string') return detail.message;
+  return fallback;
+}
+
 async function request(path, options = {}) {
   let response;
   try {
@@ -20,15 +36,37 @@ async function request(path, options = {}) {
         : response.status >= 500
           ? 'The service is temporarily unavailable. Your changes were not saved; please try again.'
           : 'The request could not be completed. Check the entered information and try again.';
-    throw new Error(data?.error?.message || data?.detail || fallback);
+    throw new Error(apiErrorMessage(data, fallback));
   }
+  return data;
+}
+
+async function timetableRequest(path, options = {}) {
+  let response;
+  try {
+    const token = await getApiAccessToken();
+    response = await fetch(`/api/timetable${path}`, {
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers || {}) },
+      ...options,
+    });
+  } catch {
+    throw new Error('The timetable service could not be reached. Check that the local services are running.');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(apiErrorMessage(data, 'The timetable request could not be completed.'));
   return data;
 }
 
 export const managementApi = {
   context: () => request('/context'),
-  listDepartmentEnrollments: (query = '', type = 'student') => request(`/department-enrollments?query=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}`),
-  listOrganizations: (query = '') => request(`/organizations?query=${encodeURIComponent(query)}`),
+  timetableWorkspace: () => request('/timetable/workspace'),
+  saveTimetableWorkspace: (workspace) => request('/timetable/workspace', { method: 'PUT', body: JSON.stringify({ workspace }) }),
+  externalTimetableClients: () => request('/external-timetable-clients'),
+  updateExternalTimetableSubscription: (userId, input) => request(`/external-timetable-clients/${encodeURIComponent(userId)}/subscription`, { method: 'PUT', body: JSON.stringify(input) }),
+  listDepartmentEnrollments: (query = '', type = 'student', page = 1, pageSize = 10, departmentId = '', enrollmentYear = '') => request(`/department-enrollments?query=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}&page=${encodeURIComponent(page)}&pageSize=${encodeURIComponent(pageSize)}&departmentId=${encodeURIComponent(departmentId)}&enrollmentYear=${encodeURIComponent(enrollmentYear)}`),
+  updatePerson: (personId, input) => request(`/people/${encodeURIComponent(personId)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  archivePerson: (personId, reason) => request(`/people/${encodeURIComponent(personId)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
+  listOrganizations: (query = '', page = 1, pageSize = 10) => request(`/organizations?query=${encodeURIComponent(query)}&page=${encodeURIComponent(page)}&pageSize=${encodeURIComponent(pageSize)}`),
   createOrganization: (input) => request('/organizations', { method: 'POST', body: JSON.stringify(input) }),
   suspendOrganization: (organizationId, input) => request(`/organizations/${encodeURIComponent(organizationId)}/suspension`, { method: 'POST', body: JSON.stringify(input) }),
   setEntitlement: (organizationId, moduleKey, status) => request(`/organizations/${encodeURIComponent(organizationId)}/entitlements/${encodeURIComponent(moduleKey)}`, {
@@ -37,11 +75,19 @@ export const managementApi = {
   createDepartment: (input) => request('/departments', { method: 'POST', body: JSON.stringify(input) }),
   academicCatalog: () => request('/academic/catalog'),
   createTeacher: (input) => request('/academic/teachers', { method: 'POST', body: JSON.stringify(input) }),
+  createStudent: (input) => request('/academic/students', { method: 'POST', body: JSON.stringify(input) }),
   updateTeacher: (teacherId, input) => request(`/academic/teachers/${encodeURIComponent(teacherId)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  resourceSharing: () => request('/academic/resource-sharing'),
+  requestSchedulingResource: (input) => request('/academic/resource-sharing/requests', { method: 'POST', body: JSON.stringify(input) }),
+  reviewSchedulingResource: (requestId, input) => request(`/academic/resource-sharing/requests/${encodeURIComponent(requestId)}/review`, { method: 'POST', body: JSON.stringify(input) }),
+  updateRoom: (roomId, input) => request(`/academic/rooms/${encodeURIComponent(roomId)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  updateCourse: (courseId, input) => request(`/academic/courses/${encodeURIComponent(courseId)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   createAcademicResource: (input) => request('/academic/resources', { method: 'POST', body: JSON.stringify(input) }),
   updateSemester: (semesterId, input) => request(`/academic/semesters/${encodeURIComponent(semesterId)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   removeSemester: (semesterId, reason) => request(`/academic/semesters/${encodeURIComponent(semesterId)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
-  setSemesterActive: (semesterId, active) => request(`/academic/semesters/${encodeURIComponent(semesterId)}/active`, { method: 'PATCH', body: JSON.stringify({ active }) }),
+  setSemesterActive: (semesterId, active, departmentIds = []) => request(`/academic/semesters/${encodeURIComponent(semesterId)}/active`, { method: 'PATCH', body: JSON.stringify({ active, departmentIds }) }),
+  setSemesterActiveDays: (semesterId, activeDays, activeWeekdays) => request(`/academic/semesters/${encodeURIComponent(semesterId)}/active-days`, { method: 'PATCH', body: JSON.stringify({ activeDays, activeWeekdays }) }),
+  updateDaySettings: (input) => request('/academic/day-settings', { method: 'PUT', body: JSON.stringify(input) }),
   createAcademicSection: (input) => request('/academic/sections', { method: 'POST', body: JSON.stringify(input) }),
   semesterChangeRequests: () => request('/academic/semester-change-requests'),
   requestSemesterChange: (semesterId, input) => request(`/academic/semesters/${encodeURIComponent(semesterId)}/change-request`, { method: 'POST', body: JSON.stringify(input) }),
@@ -52,7 +98,7 @@ export const managementApi = {
   teacherGradebook: (offeringId) => request(`/teacher/gradebook/${encodeURIComponent(offeringId)}`),
   saveTeacherScore: (offeringId, input) => request(`/teacher/gradebook/${encodeURIComponent(offeringId)}/scores`, { method: 'PUT', body: JSON.stringify(input) }),
   submitTeacherGradebook: (offeringId) => request(`/teacher/gradebook/${encodeURIComponent(offeringId)}/submit`, { method: 'POST' }),
-  incidents: (page = 1, status = 'all') => request(`/incidents?page=${encodeURIComponent(page)}&status=${encodeURIComponent(status)}`),
+  incidents: (page = 1, status = 'all', pageSize = 25) => request(`/incidents?page=${encodeURIComponent(page)}&pageSize=${encodeURIComponent(pageSize)}&status=${encodeURIComponent(status)}`),
   createIncident: (input) => request('/incidents', { method: 'POST', body: JSON.stringify(input) }),
   updateIncidentStatus: (id, input) => request(`/incidents/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify(input) }),
   notifications: () => request('/notifications'),
@@ -69,12 +115,16 @@ export const managementApi = {
   archiveCamera: (cameraId) => request(`/cameras/${encodeURIComponent(cameraId)}`, { method: 'DELETE' }),
   organizationDepartments: () => request('/organization/departments'),
   removeDepartment: (id, reason) => request(`/organization/departments/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
+  restoreDepartment: (id, reason) => request(`/organization/departments/${encodeURIComponent(id)}/restore`, { method: 'PATCH', body: JSON.stringify({ reason }) }),
+  requestDepartmentDeletion: (id, reason) => request(`/organization/departments/${encodeURIComponent(id)}/deletion-request`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  departmentDeletionRequests: () => request('/organization/department-deletion-requests'),
+  reviewDepartmentDeletion: (id, decision, reason) => request(`/organization/department-deletion-requests/${encodeURIComponent(id)}/review`, { method: 'POST', body: JSON.stringify({ decision, reason }) }),
   removeDepartmentAdmin: (id, reason) => request(`/organization/department-admins/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
   replaceDepartmentAdmin: (departmentId, input) => request(`/organization/departments/${encodeURIComponent(departmentId)}/administrator`, { method: 'POST', body: JSON.stringify(input) }),
   createAnnouncement: (input) => request('/announcements', { method: 'POST', body: JSON.stringify(input) }),
   adminSaveScore: (offeringId, input) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}/scores`, { method: 'PUT', body: JSON.stringify(input) }),
   adminGradebook: (offeringId) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}`),
   adminReviewAttendance: (sessionId, input) => request(`/academic/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'PUT', body: JSON.stringify(input) }),
-  generateTimetable: (payload) => request('/timetable/generate', { method: 'POST', body: JSON.stringify(payload) }),
-  timetableJob: (jobId) => request(`/timetable/jobs/${encodeURIComponent(jobId)}`),
+  generateTimetable: (payload) => timetableRequest('/generate', { method: 'POST', body: JSON.stringify(payload) }),
+  timetableJob: (jobId) => timetableRequest(`/jobs/${encodeURIComponent(jobId)}`),
 };

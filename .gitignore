@@ -12,8 +12,10 @@ desktop.ini
 
 .vscode/
 .idea/
+.fleet/
 *.swp
 *.swo
+*~
 *.sublime-workspace
 *.sublime-project
 
@@ -29,10 +31,14 @@ desktop.ini
 backend/.env
 frontend/.env
 secrets.json
+secrets.*.json
 *.pem
 *.key
 *.p12
 *.pfx
+*.crt
+*.cer
+*.jks
 
 # ==============================================================================
 # Backend (Python / FastAPI)
@@ -71,6 +77,12 @@ venv.bak/
 
 # Testing / Logs
 .pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.pyright/
+.tox/
+.nox/
 .coverage
 .coverage.*
 htmlcov/
@@ -85,17 +97,18 @@ pip-delete-this-directory.txt
 # Jupyter Notebooks
 .ipynb_checkpoints/
 
-# UV
-uv.lock
-
 # ==============================================================================
 # Models, Caches & Data (Do Not Track)
 # ==============================================================================
 # ONNX model weights (auto-downloaded)
 backend/models/*.onnx
+backend/models/*.bin
+backend/models/*.engine
 *.pt
 *.pth
 *.h5
+*.ckpt
+*.safetensors
 
 # Application Data (Volumes)
 backend/data/*.json
@@ -103,6 +116,8 @@ backend/data/*.npy
 backend/data/*.faiss
 backend/data/*.bak
 backend/data/local/
+backend/data/uploads/
+backend/data/exports/
 !backend/data/.gitkeep
 
 # Vite may leave timestamped configuration bundles after interrupted runs.
@@ -117,6 +132,8 @@ huggingface_cache/
 .uv-cache/
 qdrant_storage/
 qdrant-storage/
+qdrant_data/
+qdrant_snapshots/
 
 # ==============================================================================
 # Frontend (Node / React)
@@ -130,6 +147,7 @@ frontend/.vite/
 frontend/coverage/
 frontend/.eslintcache
 auth-service/coverage/
+.npm/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -144,11 +162,25 @@ pnpm-debug.log*
 *.tar.gz
 *.rar
 *.7z
+
+# Generated reports and timetable exports. Source/reference documents belong
+# under a deliberately unignored documentation or fixture path.
+*.xlsx
+*.xls
+*.csv.tmp
+/timetable/output/
+/timetable/outputs/
+/timetable/exports/
+/timetable/input.json
+/timetable/output.json
+/timetable/input-*.json
+/timetable/output-*.json
 # ==============================================================================
 # Docker
 # ==============================================================================
 docker-compose.override.yml
 *.pid
+*.pid.lock
 
 # ==============================================================================
 # Databases (if any local testing DB is used)
@@ -158,6 +190,8 @@ docker-compose.override.yml
 *.sqlite3
 *.db-journal
 *.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
 
 # ==============================================================================
 # Temporary / Agent Files
@@ -168,6 +202,7 @@ update.txt
 update_gradebook.py
 update_management.py
 .codex/
+.agents/
 
 # Local task notes and source/reference material
 changes_fix.txt
@@ -179,6 +214,14 @@ Uetmardan_timetable/
 *.bak
 *.orig
 *.rej
+*.stackdump
+
+# Local runtime scratch directories
+tmp/
+temp/
+.tmp/
+.temp/
+uploads/
 
 # Runtime vector-store data
 /backend/qdrant_data/

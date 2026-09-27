@@ -9,6 +9,7 @@ export default defineConfig({
     proxy: {
       '/api/auth': { target: 'http://127.0.0.1:8000', changeOrigin: true },
       '/api/management': { target: 'http://127.0.0.1:8000', changeOrigin: true },
+      '/api/public': { target: 'http://127.0.0.1:8000', changeOrigin: true },
       '/api/timetable': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,

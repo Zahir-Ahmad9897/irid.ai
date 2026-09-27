@@ -12,12 +12,12 @@ class DuplicateDeletionRequest(Exception):
 def list_active_identities(organization_id):
     with get_db() as conn:
         return conn.execute(
-            """SELECT b.id::text,b.display_name AS name,p.registration_number AS registration_number,
+            """SELECT b.id::text,b.person_id::text AS person_id,b.display_name AS name,p.registration_number AS registration_number,
                       p.person_type,d.name AS department,b.enrolled_at
                  FROM biometric_identity_records b
-                 LEFT JOIN people p ON p.id=b.person_id LEFT JOIN departments d ON d.id=b.department_id
+                LEFT JOIN people p ON p.id=b.person_id LEFT JOIN departments d ON d.id=b.department_id
                 WHERE b.organization_id=%s AND b.archived_at IS NULL AND b.enrollment_state='active'
-                ORDER BY b.enrolled_at DESC LIMIT 500""",
+                ORDER BY b.enrolled_at DESC""",
             (organization_id,),
         ).fetchall()
 
@@ -69,7 +69,7 @@ def get_active_record_by_name(organization_id, name):
 def get_active_record_in_departments(identity_id, organization_id, department_ids):
     with get_db() as conn:
         return conn.execute(
-            """SELECT b.id,b.person_id,b.department_id FROM biometric_identity_records b
+            """SELECT b.id,b.person_id,b.department_id,b.display_name,b.gallery_name,b.enrollment_state FROM biometric_identity_records b
                 WHERE (b.id::text=%s OR b.person_id::text=%s)
                   AND b.organization_id::text=%s
                   AND b.department_id::text = ANY(%s::text[])
