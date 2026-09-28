@@ -21,6 +21,9 @@ class RateLimitPolicy:
     ip_limit: int
     window_seconds: int
     subscription_key: str
+    counts_as_image: bool = True
+    concurrency_key: str = "biometric_inference"
+    concurrency_subscription_key: str = "biometricConcurrentJobs"
 
 
 POLICIES = {
@@ -29,6 +32,12 @@ POLICIES = {
     # Both enrollment transports intentionally consume the same quota.
     "enroll": RateLimitPolicy("enrollment", 10, 5, 10, 3600, "enrollmentPerHour"),
     "attendance": RateLimitPolicy("attendance_recognition", 240, 120, 240, 60, "attendanceRecognitionPerMinute"),
+    "identity_delete": RateLimitPolicy(
+        "identity_deletion", 20, 10, 20, 3600, "identityDeletionPerHour",
+        counts_as_image=False,
+        concurrency_key="identity_mutation",
+        concurrency_subscription_key="identityConcurrentMutations",
+    ),
 }
 
 
@@ -176,9 +185,12 @@ class BiometricRateLimiter:
             # consume another tenant's allowance. A gateway should also apply a
             # global pre-authentication IP limit.
             ("ip", f"{organization_id}:{client_ip}", policy.quota_key, policy.ip_limit, policy.window_seconds),
-            ("tenant", organization_id, "biometric_daily", daily_limit, 86400),
         ]
+        if policy.counts_as_image:
+            checks.append(("tenant", organization_id, "biometric_daily", daily_limit, 86400))
         self.store.consume(checks)
-        concurrent = configured.get("biometricConcurrentJobs", 2)
-        lease_id = self.store.acquire(organization_id, "biometric_inference", concurrent)
+        concurrent = configured.get(
+            policy.concurrency_subscription_key, 1 if not policy.counts_as_image else 2
+        )
+        lease_id = self.store.acquire(organization_id, policy.concurrency_key, concurrent)
         return RateLimitPermit(self.store, organization_id, lease_id)

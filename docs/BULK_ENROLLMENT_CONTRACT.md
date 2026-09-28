@@ -32,4 +32,3 @@ Bulk enrollment is a reviewed batch workflow, not a filename-only import.
   separate reviewed roster action.
 - Passport dimensions are presented consistently, but face quality and one-face
   requirements are validated by the biometric enrollment service.
-

@@ -17,7 +17,7 @@ export function validBulkCandidate(item) {
   const facultyCredentialsValid = item.personType !== 'faculty' || !hasFacultyCredentials || (
     Boolean(item.email?.trim()) && (item.password || '').length >= 12 && item.password === item.confirmPassword
   );
-  
+
   return (
     validBulkIdentity(item) &&
     ['student', 'faculty'].includes(item.personType) &&

@@ -18,4 +18,13 @@
 - Authorization: owner, organization-admin, and permitted department-admin rules remain authoritative.
 - Acceptance: changing transport cannot bypass the enrollment limit; denial logs contain no image data or embeddings.
 
-Subscription limit keys are `recognitionPerMinute`, `recognitionBase64PerMinute`, `enrollmentPerHour`, `attendanceRecognitionPerMinute`, `biometricImagesPerDay`, and `biometricConcurrentJobs`.
+## FR-IDENTITY-002 — Shared destructive-operation quotas
+
+- Goal: prevent compromised or abusive accounts from issuing unbounded identity-deletion operations.
+- Preconditions: the JWT is verified and contains authoritative user and organization identifiers.
+- Expected behavior: PostgreSQL atomically enforces hourly tenant, user, and tenant-scoped IP quotas plus a dedicated tenant mutation-concurrency limit.
+- Failure behavior: return `429 Too Many Requests` with `Retry-After` before any database, vector-index, or audit mutation.
+- Authorization: throttling supplements and does not replace the stricter organization-admin and department-admin rules on each route.
+- Acceptance: counters are shared across replicas; deletion traffic does not consume biometric image or inference allowances; tenant entitlement values can lower or raise the defaults.
+
+Subscription limit keys are `recognitionPerMinute`, `recognitionBase64PerMinute`, `enrollmentPerHour`, `attendanceRecognitionPerMinute`, `identityDeletionPerHour`, `biometricImagesPerDay`, `biometricConcurrentJobs`, and `identityConcurrentMutations`.

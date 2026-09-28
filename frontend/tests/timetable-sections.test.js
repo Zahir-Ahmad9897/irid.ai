@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const administration = readFileSync(new URL('../src/components/AcademicAdministration.jsx', import.meta.url), 'utf8');
 const generator = readFileSync(new URL('../src/components/TimetableGenerator.jsx', import.meta.url), 'utf8');
+const timetableProduct = readFileSync(new URL('../src/pages/TimetableProductPage.jsx', import.meta.url), 'utf8');
 
 test('manual timetable sections are filtered by the selected semester', () => {
   assert.match(administration, /section\.semesterId === form\.semesterId/);
@@ -42,9 +43,8 @@ test('generated timetable can be edited and uses stable light subject colors', (
   assert.match(generator, /subjectColor\(item\.course\)\.excel/);
 });
 
-test('successful generation refreshes the catalog without unmounting its result panel', () => {
-  assert.match(administration, /const silent = options\?\.silent === true/);
-  assert.match(administration, /onGenerated=\{\(\) => load\(\{ silent: true \}\)\}/);
+test('successful generation refreshes the timetable product catalog without unmounting its result panel', () => {
+  assert.match(timetableProduct, /onGenerated=\{\(\)=>managementApi\.academicCatalog\(\)\.then\(setCatalog\)\}/);
   assert.match(generator, /success: `Timetable generated \(\$\{job\.sessions\.length\} session\(s\)\)\.`/);
 });
 

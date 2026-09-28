@@ -1,6 +1,6 @@
 # irid.ai modular architecture
 
-Status: authoritative target and migration guide  
+Status: authoritative target and migration guide
 Last reviewed: 2026-09-19
 
 ## Architectural objective

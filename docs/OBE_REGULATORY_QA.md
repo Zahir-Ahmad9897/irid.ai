@@ -49,4 +49,3 @@ evidence. The Kroolo article is product-comparison context, not an authority.
 These items should be implemented from institution-approved templates and the
 currently applicable PEC manual, then validated by the university's OBE/QA
 committee before pilot use.
-

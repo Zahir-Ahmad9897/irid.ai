@@ -1,6 +1,17 @@
 """Imports the real API module without loading models or opening the DB pool."""
 import os
-os.environ.setdefault('DATABASE_URL','postgresql://test:test@localhost/test')
+from pathlib import Path
+
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost/test")
+
+
+def test_main_remains_a_small_composition_root():
+    source = (Path(__file__).parents[1] / "api" / "main.py").read_text(encoding="utf-8")
+    assert len(source.splitlines()) < 100
+    assert "app.include_router" in source
+    assert "def lifespan" not in source
+    assert "def parse_cors_origins" not in source
+
 
 def test_api_imports_and_routes_exist():
     from api.main import app

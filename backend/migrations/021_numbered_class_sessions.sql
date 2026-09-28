@@ -30,4 +30,3 @@ ALTER TABLE class_sessions
   ADD CONSTRAINT class_sessions_class_number_positive CHECK (class_number > 0);
 CREATE UNIQUE INDEX IF NOT EXISTS class_sessions_offering_class_number_idx
   ON class_sessions (offering_id, class_number);
-

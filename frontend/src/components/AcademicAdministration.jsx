@@ -181,7 +181,7 @@ export default function AcademicAdministration({ semesterOnly = false }) {
   const activeSemesters = scoped(catalog.semesters).filter((semester) => semester.isActive);
   const timetableSections = (catalog.sections || []).filter((section) => section.semesterId === form.semesterId);
   const registerCount = kind === 'teacher' ? scoped(catalog.teachers).length : kind === 'room' ? scoped(catalog.rooms).length : kind === 'course' ? scoped(catalog.courses).length : kind === 'semester' ? scoped(catalog.semesters).length : kind === 'section' ? activeSemesters.length : kind === 'timetable' ? (catalog.timetable || []).length : 0;
- 
+
   const resourceKinds = role === 'org_admin' ? ['teacher', 'room', 'section', 'course', 'timetable'] : ['teacher', 'room', 'resource sharing', 'semester', 'section', 'course', 'timetable'];
   return <section className="flat-card" aria-labelledby="academic-title">
     {!semesterOnly && <button type="button" onClick={() => setExpanded(!expanded)} className="w-full flex items-start justify-between gap-md p-lg text-left hover:bg-surface-hover transition-colors rounded-t-xl" aria-expanded={expanded}>

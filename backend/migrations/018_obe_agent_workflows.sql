@@ -20,4 +20,3 @@ CREATE TABLE obe_agent_workflows (
 );
 CREATE INDEX obe_agent_workflow_scope_idx
  ON obe_agent_workflows(organization_id, offering_id, created_at DESC);
-

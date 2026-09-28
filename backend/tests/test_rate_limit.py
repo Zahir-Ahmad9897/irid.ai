@@ -81,6 +81,19 @@ class TestBiometricRateLimiter(unittest.TestCase):
         with self.assertRaises(RateLimitExceeded):
             base64_replica.check("enroll", user("tenant-a"), "192.0.2.1")
 
+    def test_identity_deletions_are_limited_across_replicas(self):
+        store = SharedMemoryStore()
+        store.limits["tenant-a"] = {"identityDeletionPerHour": 1}
+        first_replica = BiometricRateLimiter(store)
+        second_replica = BiometricRateLimiter(store)
+
+        permit = first_replica.check("identity_delete", user("tenant-a"), "192.0.2.4")
+        self.assertNotIn(("tenant", "tenant-a", "biometric_daily"), store.counts)
+        self.assertEqual(store.leases[permit.lease_id], ("tenant-a", "identity_mutation"))
+        permit.release()
+        with self.assertRaises(RateLimitExceeded):
+            second_replica.check("identity_delete", user("tenant-a"), "192.0.2.5")
+
     def test_denial_log_excludes_biometric_payloads(self):
         claims = {
             "organization_id": "tenant-a", "sub": "user-1",

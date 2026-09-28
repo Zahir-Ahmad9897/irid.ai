@@ -111,7 +111,7 @@ class QdrantVectorStore:
             )
         if ensure_collection:
             self._ensure_collection()
-    
+
 
     @staticmethod
     def _tenant_filter(organization_id: str, *conditions: models.Condition) -> models.Filter:

@@ -1,0 +1,63 @@
+"""Application startup and shutdown orchestration."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
+
+from fastapi import FastAPI
+
+from api.routers import platform_gateway
+from api.services.biometric_deletion import recover_biometric_deletions
+from api.services.department_purge import department_purge_worker, recover_department_purges
+from api.services.enrollment_reconciliation import (
+    enrollment_reconciliation_worker,
+    reconcile_biometric_enrollments,
+)
+from api.services.retention_worker import retention_worker
+from src.capacity import InferenceCapacity
+from src.db import close_db, init_db
+from src.recognizer import FaceRecognizer
+
+logger = logging.getLogger(__name__)
+
+
+async def _cancel(task: asyncio.Task | None) -> None:
+    if task is None:
+        return
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialize heavy resources at startup and release them on shutdown."""
+    logger.info("Initializing PostgreSQL database...")
+    init_db()
+    await platform_gateway.start_gateway()
+    app.state.inference_capacity = InferenceCapacity()
+    background_tasks: list[asyncio.Task] = []
+    try:
+        logger.info("Loading FaceRecognizer model...")
+        app.state.recognizer = FaceRecognizer()
+        reconcile_biometric_enrollments(app.state.recognizer)
+        recover_biometric_deletions(app.state.recognizer)
+        recover_department_purges(app.state.recognizer)
+        background_tasks.extend(
+            [
+                asyncio.create_task(enrollment_reconciliation_worker(app.state.recognizer)),
+                asyncio.create_task(retention_worker()),
+                asyncio.create_task(department_purge_worker(app.state.recognizer)),
+            ]
+        )
+        logger.info("FaceRecognizer ready.")
+        yield
+    finally:
+        for task in background_tasks:
+            await _cancel(task)
+        app.state.inference_capacity.close()
+        await platform_gateway.close_gateway()
+        close_db()
+        logger.info("Shutting down.")
