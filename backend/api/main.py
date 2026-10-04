@@ -16,6 +16,7 @@ from api.core.errors import DomainError
 from api.core.http_security import add_security_headers, parse_cors_origins, security_headers
 from api.core.lifecycle import lifespan
 from api.routers import attendance, enrollment, health, identities, logs, platform_gateway, recognition
+from src.db import DatabaseUnavailableError
 from src.runtime_config import assert_production_security_config
 
 assert_production_security_config(os.environ)
@@ -49,6 +50,15 @@ app.middleware("http")(add_security_headers)
 @app.exception_handler(DomainError)
 async def domain_error_handler(_: Request, exc: DomainError) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+@app.exception_handler(DatabaseUnavailableError)
+async def database_unavailable_handler(_: Request, __: DatabaseUnavailableError) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database temporarily unavailable; please retry."},
+        headers={"Retry-After": "5"},
+    )
 
 
 for module in (health, enrollment, recognition, attendance, identities, logs):

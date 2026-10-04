@@ -13,7 +13,8 @@ test('department admins are fixed to their catalog department and organization a
   assert.match(generator, /departments: \(catalog\.allDepartments \|\| departments\)\.map/);
   assert.match(generator, /activeSemesterByDepartmentLevel/);
   assert.match(generator, /allowedDepartmentIds/);
-  assert.match(generator, /r\.borrowable && organizationAdmin.*r\.allowedDepartmentIds \|\| \[\]/);
+  assert.match(generator, /allowed_departments: r\.allowedDepartmentIds \|\| \[\]/);
+  assert.match(generator, /time_limit_sec: Math\.min\(300, Math\.max\(60, selectedDepartmentIds\.length \* 60\)\)/);
   assert.match(generator, /enforce_ownership: true/);
   assert.match(generator, /approvedCourseIds.*some\(\(courseId\) => scopedCourseIds\.has\(courseId\)\)/s);
   assert.match(generator, /Registered active courses/);

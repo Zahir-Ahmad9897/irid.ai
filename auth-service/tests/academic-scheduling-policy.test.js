@@ -40,11 +40,12 @@ test('semester activation stops at fourteen active timetable batches', () => {
 
 test('department course customizations normalize valid fields and reject unsafe values', () => {
   assert.deepEqual(validateCourseCustomization({ code: ' eng-101 ', title: ' Technical English ', deliveryType: 'lecture', creditHours: '3' }), {
-    value: { code: 'ENG-101', title: 'Technical English', deliveryType: 'lecture', creditHours: 3, sessionHours: 1.5, sessionsPerWeek: 2 },
+    value: { code: 'ENG-101', title: 'Technical English', deliveryType: 'lecture', schedulingMode: 'timetabled', creditHours: 3, sessionHours: 1.5, sessionsPerWeek: 2 },
   });
   assert.deepEqual(validateCourseCustomization({ code: 'ENG-101', title: 'English Lab', deliveryType: 'lab', creditHours: 4 }).value, {
-    code: 'ENG-101', title: 'English Lab', deliveryType: 'lab', creditHours: 1, sessionHours: 3, sessionsPerWeek: 1,
+    code: 'ENG-101', title: 'English Lab', deliveryType: 'lab', schedulingMode: 'timetabled', creditHours: 1, sessionHours: 3, sessionsPerWeek: 1,
   });
+  assert.equal(validateCourseCustomization({ code: 'FYP-401', title: 'General Project', deliveryType: 'lecture', schedulingMode: 'supervised', creditHours: 3 }).value.schedulingMode, 'supervised');
   assert.equal(validateCourseCustomization({ code: 'ENG-101', title: 'English', deliveryType: 'lecture', creditHours: 2, sessionHours: 1, sessionsPerWeek: 2 }).value.sessionsPerWeek, 2);
   assert.match(validateCourseCustomization({ code: '!', title: 'English', deliveryType: 'lecture', creditHours: 3 }).error, /Course code/);
   assert.match(validateCourseCustomization({ code: 'ENG-101', title: '', deliveryType: 'lecture', creditHours: 3 }).error, /Course name/);

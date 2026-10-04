@@ -3,6 +3,7 @@ import { Shield, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import UploadZone from '../components/UploadZone.jsx';
 import StatusBanner from '../components/StatusBanner.jsx';
 import BoundingBoxOverlay from '../components/BoundingBoxOverlay.jsx';
+import { BiometricRecoveryPanel, RecognitionProgress } from '../components/BiometricFeedback.jsx';
 import { recognizeFaces } from '../api.js';
 
 export default function RecognizePage() {
@@ -12,6 +13,7 @@ export default function RecognizePage() {
   const [results, setResults] = useState([]);
   const [imageDims, setImageDims] = useState({ w: 0, h: 0 });
   const [banner, setBanner] = useState(null);
+  const [failure, setFailure] = useState('');
 
   useEffect(() => {
     return () => {
@@ -25,6 +27,7 @@ export default function RecognizePage() {
     setPreviewUrl(URL.createObjectURL(selected));
     setResults([]);
     setBanner(null);
+    setFailure('');
   };
 
   const clearSelection = () => {
@@ -32,10 +35,10 @@ export default function RecognizePage() {
     setFile(null);
     setPreviewUrl(null);
     setResults([]);
+    setFailure('');
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const runRecognition = async () => {
     if (!file) {
       setBanner({ type: 'error', message: 'Please upload an image to recognize.' });
       return;
@@ -43,6 +46,7 @@ export default function RecognizePage() {
 
     setLoading(true);
     setBanner(null);
+    setFailure('');
     setResults([]);
     try {
       const { data, imageDims: coordinateSpace } = await recognizeFaces(file, 0.4);
@@ -50,13 +54,18 @@ export default function RecognizePage() {
       setImageDims(coordinateSpace);
       setResults(faces);
       if (faces.length === 0) {
-        setBanner({ type: 'info', message: 'No faces detected in the image.' });
+        setFailure('No face detected in the image.');
       }
     } catch (err) {
-      setBanner({ type: 'error', message: err.message || 'Recognition failed. Please try again.' });
+      setFailure(err.message || 'Recognition failed. Please try again.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    runRecognition();
   };
 
   return (
@@ -75,6 +84,7 @@ export default function RecognizePage() {
           {banner && (
             <StatusBanner type={banner.type} message={banner.message} onDismiss={() => setBanner(null)} />
           )}
+          {failure && <BiometricRecoveryPanel message={failure} onRetry={runRecognition} onReset={clearSelection} />}
 
           <div className="flat-card p-sm bg-surface-base">
             <UploadZone
@@ -88,7 +98,7 @@ export default function RecognizePage() {
             />
           </div>
 
-          <form onSubmit={handleSubmit} className="flat-card p-lg space-y-lg">
+          <form onSubmit={handleSubmit} className="flat-card p-lg space-y-lg" aria-busy={loading}>
             <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-md text-body-sm"><p className="font-semibold text-on-surface">Human review required</p><p className="mt-xs text-on-surface-variant">Confirm the person and operational context through an approved secondary method before taking a consequential action. Use the manual verification process when biometric verification is unavailable or inappropriate.</p></div>
             <p className="text-body-sm text-on-surface-muted">The match threshold is controlled by the server's calibrated security policy and cannot be lowered here.</p>
 
@@ -97,8 +107,8 @@ export default function RecognizePage() {
               disabled={loading || !file}
               className="w-full btn-primary py-sm px-md rounded-lg flex items-center justify-center gap-sm text-body-md h-[44px]"
             >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Shield className="w-5 h-5" />}
-              {loading ? 'Processing...' : 'Identify Faces'}
+              {loading ? <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Shield className="w-5 h-5" aria-hidden="true" />}
+              {loading ? 'Analyzing face…' : 'Identify Faces'}
             </button>
           </form>
         </div>
@@ -106,8 +116,8 @@ export default function RecognizePage() {
         {/* Right: results panel */}
         <div className="space-y-sm">
           <h2 className="text-label-md text-on-surface-muted uppercase tracking-wider mb-xs">Match Results</h2>
-          <div className="flat-card p-md min-h-[300px]">
-            {results.length === 0 ? (
+          <div className="flat-card p-md min-h-[300px]" aria-live="polite" aria-busy={loading}>
+            {loading ? <RecognitionProgress /> : results.length === 0 ? (
               <div className="flex h-full items-center justify-center text-center">
                 <p className="text-body-sm text-on-surface-muted">
                   Results will appear here after verification.

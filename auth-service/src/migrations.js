@@ -20,6 +20,34 @@ const compatibleAppliedMigrations = {
   },
 };
 
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function normalizeLineEndings(sql) {
+  return sql.replace(/\r\n?/g, "\n");
+}
+
+// Git may check the same SQL out with LF or CRLF line endings. Historical
+// migrations also included an extra blank line at EOF in some revisions. Those
+// byte-only differences must not make an already-applied migration appear to
+// have changed, while every non-trailing SQL character remains protected.
+export function isFormattingEquivalentAppliedMigration(applied, sql) {
+  const lf = normalizeLineEndings(sql);
+  const body = lf.replace(/[\t \n]+$/g, "");
+  const lfVariants = [lf, body, `${body}\n`, `${body}\n\n`];
+  const candidates = new Set();
+  for (const variant of lfVariants) {
+    candidates.add(variant);
+    candidates.add(variant.replace(/\n/g, "\r\n"));
+  }
+  return [...candidates].some((candidate) => sha256(candidate) === applied);
+}
+
+export function migrationChecksum(sql) {
+  return sha256(normalizeLineEndings(sql));
+}
+
 export async function isCompatibleAppliedMigration(client, name, applied, current) {
   const known = compatibleAppliedMigrations[name];
   if (!known || known.applied !== applied || known.current !== current) return false;
@@ -56,13 +84,16 @@ export async function migrateApplication(
       .filter((x) => /^\d+.*\.sql$/.test(x))
       .sort()) {
       const sql = await readFile(`${directory}/${name}`, "utf8");
-      const checksum = createHash("sha256").update(sql).digest("hex");
+      // Canonical LF checksums make new ledger entries independent of the OS
+      // and Git's core.autocrlf setting.
+      const checksum = migrationChecksum(sql);
       const existing = await client.query(
         "SELECT checksum FROM application_migrations WHERE name=$1",
         [name],
       );
       if (existing.rowCount) {
         if (existing.rows[0].checksum !== checksum &&
+            !isFormattingEquivalentAppliedMigration(existing.rows[0].checksum, sql) &&
             !(await isCompatibleAppliedMigration(client, name, existing.rows[0].checksum, checksum)))
           throw new Error(`Applied migration changed: ${name}`);
         continue;

@@ -7,7 +7,7 @@ import numpy as np
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost:5432/iridai_test")
 
 from api.core.errors import DomainError
-from api.services.enrollment import EnrollmentCommand, enroll_person
+from api.services.enrollment import EnrollmentCommand, append_person_sample, enroll_person
 from api.services.enrollment_reconciliation import reconcile_biometric_enrollments
 
 
@@ -60,6 +60,30 @@ class EnrollmentStateTests(unittest.TestCase):
         self.assertEqual(calls[0].kwargs["point_id"], calls[1].kwargs["point_id"])
         self.assertEqual(calls[0].kwargs["idempotency_key"], "request-fixed-1")
 
+    def test_append_sample_uses_existing_scoped_person(self):
+        recognizer = self.recognizer()
+        record = {
+            "person_id": "person-a", "department_id": "department-a",
+            "display_name": "Alice", "person_type": "student",
+        }
+        user = {**USER, "organization_role": "department_admin", "department_ids": ["department-a"]}
+        with patch("api.services.enrollment.identities.get_active_person_for_sample", return_value=record) as lookup, \
+             patch("api.services.enrollment.identities.record_sample_added") as audit:
+            result = append_person_sample(
+                recognizer, user, "person-a", np.zeros((2, 2, 3)), "sample-request-1"
+            )
+        lookup.assert_called_once_with("person-a", "org-a", ["department-a"])
+        audit.assert_called_once_with("org-a", "department-a", "person-a", "admin-a", 1)
+        self.assertEqual(result.person_id, "person-a")
+
+    def test_append_sample_rejects_person_outside_scope(self):
+        recognizer = self.recognizer()
+        with patch("api.services.enrollment.identities.get_active_person_for_sample", return_value=None):
+            with self.assertRaises(DomainError) as caught:
+                append_person_sample(recognizer, USER, "person-b", np.zeros((2, 2, 3)))
+        self.assertEqual(caught.exception.status_code, 404)
+        recognizer.prepare_enrollment.assert_not_called()
+
     def test_process_termination_pending_record_without_vector_is_failed(self):
         store = MagicMock()
         store.verify_enrollment.return_value = False
@@ -99,10 +123,39 @@ class EnrollmentStateTests(unittest.TestCase):
         scope = [{"organization_id": "org-a", "person_id": "missing", "enrollment_state": "active"}]
         with patch("api.services.enrollment_reconciliation.list_incomplete_enrollments", return_value=[]), \
              patch("api.services.enrollment_reconciliation.list_enrollment_reconciliation_scope", return_value=scope), \
+             patch("api.services.enrollment_reconciliation.has_current_biometric_identity", return_value=False), \
              patch("api.services.enrollment_reconciliation.mark_active_enrollment_inconsistent") as inconsistent:
             reconcile_biometric_enrollments(recognizer)
         store.delete_person.assert_called_once_with("org-a", "orphan")
         inconsistent.assert_called_once_with("org-a", "missing")
+
+    def test_reconciliation_never_deletes_pending_enrollment_vector(self):
+        store = MagicMock()
+        store.list_identities.return_value = [{"id": "pending-person"}]
+        recognizer = MagicMock(vector_store=store)
+        scope = [{
+            "organization_id": "org-a", "person_id": "pending-person",
+            "enrollment_state": "pending",
+        }]
+        with patch("api.services.enrollment_reconciliation.list_incomplete_enrollments", return_value=[]), \
+             patch("api.services.enrollment_reconciliation.list_enrollment_reconciliation_scope", return_value=scope), \
+             patch("api.services.enrollment_reconciliation.has_current_biometric_identity") as recheck:
+            reconcile_biometric_enrollments(recognizer)
+        store.delete_person.assert_not_called()
+        recheck.assert_not_called()
+
+    def test_reconciliation_rechecks_late_database_record_before_vector_delete(self):
+        store = MagicMock()
+        store.list_identities.return_value = [{"id": "new-person"}]
+        recognizer = MagicMock(vector_store=store)
+        scope = [{"organization_id": "org-a", "person_id": "active", "enrollment_state": "active"}]
+        with patch("api.services.enrollment_reconciliation.list_incomplete_enrollments", return_value=[]), \
+             patch("api.services.enrollment_reconciliation.list_enrollment_reconciliation_scope", return_value=scope), \
+             patch("api.services.enrollment_reconciliation.has_current_biometric_identity", return_value=True) as recheck, \
+             patch("api.services.enrollment_reconciliation.mark_active_enrollment_inconsistent"):
+            reconcile_biometric_enrollments(recognizer)
+        recheck.assert_called_once_with("org-a", "new-person")
+        store.delete_person.assert_not_called()
 
 
 if __name__ == "__main__":

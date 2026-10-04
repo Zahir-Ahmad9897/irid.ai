@@ -104,7 +104,7 @@ function OrganizationIdentityManagement({ governanceOnly = false }) {
               role="tab"
               aria-selected={directoryType === id}
               onClick={() => { setDirectoryType(id); setQuery(''); }}
-              className={`flex min-h-[48px] items-center justify-center gap-sm rounded-lg px-md text-body-sm font-medium transition-colors ${directoryType === id ? 'bg-primary text-white' : 'text-on-surface-variant hover:bg-primary-soft'}`}
+              className={`flex min-h-[48px] items-center justify-center gap-sm rounded-lg px-md text-body-sm font-medium transition-colors ${directoryType === id ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:bg-primary-soft'}`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
               {label}

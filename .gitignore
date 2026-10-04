@@ -113,7 +113,11 @@ backend/models/*.engine
 # Application Data (Volumes)
 backend/data/*.json
 backend/data/*.npy
+backend/data/*.npz
 backend/data/*.faiss
+backend/data/*.index
+backend/data/*.pickle
+backend/data/*.pkl
 backend/data/*.bak
 backend/data/local/
 backend/data/uploads/
@@ -144,6 +148,7 @@ auth-service/.env
 frontend/dist/
 frontend/build/
 frontend/.vite/
+frontend/.vite-temp/
 frontend/coverage/
 frontend/.eslintcache
 auth-service/coverage/
@@ -207,6 +212,9 @@ update_management.py
 # Local task notes and source/reference material
 changes_fix.txt
 Uetmardan_timetable/
+
+# Local experiments that are not part of the irid.ai product
+/Multilayer_perceptron.py
 
 # Local scratch and backup files
 *.tmp

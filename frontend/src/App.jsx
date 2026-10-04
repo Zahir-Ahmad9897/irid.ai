@@ -25,9 +25,11 @@ import GradebookPage from './pages/GradebookPage.jsx';
 import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
-import { roleHomePath } from './role-access-policy.js';
 import SignupPage from './pages/SignupPage.jsx';
 import TimetableProductPage from './pages/TimetableProductPage.jsx';
+import LandingPage from './pages/LandingPage.jsx';
+import WelcomePage from './pages/WelcomePage.jsx';
+import { PublicFooter, PublicHeader } from './components/PublicSiteChrome.jsx';
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
@@ -40,7 +42,7 @@ const PAGE_TITLES = {
   '/teaching': 'My teaching schedule',
   '/gradebook': 'Assessments', '/obe': 'Outcome based education', '/attendance-reports': 'Attendance reports',
   '/announcements': 'Announcements',
-  '/signup': 'Create account', '/timetable': 'Auto timetable generator',
+  '/signup': 'Request access', '/timetable': 'Auto timetable generator', '/welcome': 'Welcome',
 };
 
 function RouteMetadata() {
@@ -52,8 +54,8 @@ function RouteMetadata() {
 function RoleHome() {
   const { isPending, isAuthenticated, role } = useAuth();
   if (isPending) return <p role="status" className="p-lg text-body-sm text-on-surface-muted">Checking your access…</p>;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={roleHomePath(role)} replace />;
+  if (!isAuthenticated) return <LandingPage />;
+  return <Navigate to="/welcome" replace />;
 }
 
 function AppShell() {
@@ -64,13 +66,15 @@ function AppShell() {
       <RouteMetadata />
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <NetworkBanner />
+      {!isAuthenticated && <PublicHeader />}
       {isAuthenticated && <Sidebar />}
       {isAuthenticated && <AppHeader />}
-      <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-64 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
+      <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-52 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/" element={<RoleHome />} />
+          <Route path="/welcome" element={<ProtectedRoute roles={['super_admin','org_admin','department_admin','teacher','student','log_viewer','external_user']}><WelcomePage /></ProtectedRoute>} />
           <Route path="/tasks" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher', 'log_viewer']}><MyTasksPage /></ProtectedRoute>} />
           <Route
             path="/dashboard"
@@ -143,13 +147,14 @@ function AppShell() {
         </Routes>
       </main>
       {isAuthenticated && <AppFooter />}
+      {!isAuthenticated && <PublicFooter />}
     </div>
   );
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <LocaleProvider>
         <ToastProvider>
           <AuthProvider>

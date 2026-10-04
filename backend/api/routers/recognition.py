@@ -6,7 +6,11 @@ from api.deps import (get_capacity, get_recognizer, limit_recognition,
                       limit_recognition_base64, require_recognition_user)
 from api.schemas import Base64RecognitionRequest, RecognitionResponse
 from api.services.recognition import recognize_faces
-from src.config import DEFAULT_SIMILARITY_THRESHOLD
+from src.config import (
+    DEFAULT_SIMILARITY_THRESHOLD,
+    MAX_SIMILARITY_THRESHOLD,
+    MIN_SIMILARITY_THRESHOLD,
+)
 
 router = APIRouter(tags=["recognition"])
 
@@ -16,7 +20,9 @@ router = APIRouter(tags=["recognition"])
 async def recognize_face(
     file: UploadFile = File(..., description="Image file to scan and recognize"),
     threshold: float = Form(  # accepted for old clients; the server ignores it
-        DEFAULT_SIMILARITY_THRESHOLD, ge=-1.0, le=1.0,
+        DEFAULT_SIMILARITY_THRESHOLD,
+        ge=MIN_SIMILARITY_THRESHOLD,
+        le=MAX_SIMILARITY_THRESHOLD,
         description="Cosine similarity threshold (ignored; set by the operator)",
     ),
     mode: str = Form("image", pattern="^(image|video)$"),

@@ -1,6 +1,7 @@
 """Verification of short-lived JWTs issued by the Better Auth service."""
 
 import os
+import logging
 import threading
 import time
 from functools import lru_cache
@@ -8,7 +9,9 @@ from functools import lru_cache
 import jwt
 from fastapi import HTTPException, Request, status
 from jwt import PyJWKClient
-from jwt.exceptions import PyJWKClientError
+from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError
+
+logger = logging.getLogger(__name__)
 
 _jwks_breaker_lock = threading.Lock()
 _jwks_failures = 0
@@ -31,15 +34,24 @@ def _signing_key(token: str):
     now = time.monotonic()
     with _jwks_breaker_lock:
         if _jwks_open_until > now:
+            logger.warning("authentication_dependency_unavailable reason=jwks_circuit_open")
             raise RuntimeError("JWKS dependency circuit is open")
     try:
         key = jwks_client().get_signing_key_from_jwt(token)
-    except (PyJWKClientError, OSError, TimeoutError, ValueError) as exc:
+    except (PyJWKClientConnectionError, OSError, TimeoutError) as exc:
         with _jwks_breaker_lock:
             _jwks_failures += 1
             if _jwks_failures >= JWKS_BREAKER_THRESHOLD:
                 _jwks_open_until = time.monotonic() + JWKS_BREAKER_COOLDOWN_SECONDS
+        logger.warning(
+            "authentication_dependency_unavailable reason=jwks_key_retrieval_failed error_type=%s",
+            type(exc).__name__,
+        )
         raise RuntimeError("JWKS key retrieval failed") from exc
+    except (PyJWKClientError, ValueError):
+        # Unknown key IDs and malformed JWT headers are caller-controlled token
+        # failures. They must not trip the shared dependency circuit breaker.
+        raise
     with _jwks_breaker_lock:
         _jwks_failures = 0
         _jwks_open_until = 0.0
@@ -91,8 +103,34 @@ def require_user(request: Request) -> dict:
         claims.update(organization_role=member["role"], modules=member["modules"] or [],
                       department_ids=member["departments"] or [])
         return claims
-    except (jwt.PyJWTError, KeyError) as exc:
+    except jwt.ExpiredSignatureError as exc:
+        logger.info("jwt_verification_denied reason=expired")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session."
+        ) from exc
+    except jwt.InvalidIssuerError as exc:
+        logger.error("jwt_verification_denied reason=issuer_mismatch")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session."
+        ) from exc
+    except jwt.InvalidAudienceError as exc:
+        logger.warning("jwt_verification_denied reason=audience_mismatch")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session."
+        ) from exc
+    except jwt.PyJWTError as exc:
+        logger.warning(
+            "jwt_verification_denied reason=invalid_token error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session.") from exc
+    except KeyError as exc:
+        logger.error("authentication_configuration_invalid missing_required_setting")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is temporarily unavailable.",
+            headers={"Retry-After": "15"},
+        ) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Authentication service is temporarily unavailable.",

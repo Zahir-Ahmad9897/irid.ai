@@ -53,14 +53,23 @@ export async function enrollIdentity(imageFile, name, registrationNumber, option
   return request('/enroll/base64', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}) },
-    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, enrollment_year: options.enrollmentYear || undefined, course_offering_ids: options.courseOfferingIds || [], consent_purpose: options.consentPurpose || 'biometric_identity_enrollment', consent_legal_basis: options.consentLegalBasis || 'consent', consent_policy_version: options.consentPolicyVersion || 'institution-biometric-notice-v1', consent_evidence_reference: options.consentEvidenceReference || undefined, ...image }),
+    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, enrollment_year: options.enrollmentYear || undefined, intake_term: options.intakeTerm || 'fall', course_offering_ids: options.courseOfferingIds || [], consent_purpose: options.consentPurpose || 'biometric_identity_enrollment', consent_legal_basis: options.consentLegalBasis || 'consent', consent_policy_version: options.consentPolicyVersion || 'institution-biometric-notice-v1', consent_evidence_reference: options.consentEvidenceReference || undefined, ...image }),
+  });
+}
+
+export async function addIdentitySample(personId, imageFile, idempotencyKey) {
+  const image = await prepareImagePayload(imageFile);
+  return request(`/people/${encodeURIComponent(personId)}/biometric-samples`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(image),
   });
 }
 
 /**
  * Recognize faces in an image against enrolled identities.
  * @param {File|Blob} imageFile
- * @param {number} threshold - Similarity threshold between -1 and 1.
+ * @param {number} threshold - Compatibility value in the server-approved 0.3–0.8 range.
  * @param {{mode?:'image'|'video',streamId?:string}} options
  */
 export async function recognizeFaces(imageFile, threshold, { mode = 'image', streamId, cameraId } = {}) {
@@ -188,6 +197,7 @@ export async function enrollIdentityWithProgress(file, name, onProgress, options
       semester_id: options.personType !== 'faculty' ? options.semesterId || undefined : undefined,
       batch_number: options.personType !== 'faculty' ? options.batchNumber || undefined : undefined,
       enrollment_year: options.personType !== 'faculty' ? options.enrollmentYear || undefined : undefined,
+      intake_term: options.personType !== 'faculty' ? options.intakeTerm || 'fall' : undefined,
       course_offering_ids: options.courseOfferingIds || [],
       consent_purpose: options.consentPurpose || 'biometric_identity_enrollment',
       consent_legal_basis: options.consentLegalBasis || 'consent',

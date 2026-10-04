@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isCompatibleAppliedMigration } from '../src/migrations.js';
+import { createHash } from 'node:crypto';
+import {
+  isCompatibleAppliedMigration,
+  isFormattingEquivalentAppliedMigration,
+  migrationChecksum,
+} from '../src/migrations.js';
 
 const legacy = {
   name: '100_biometric_rate_limits.sql',
@@ -16,4 +21,23 @@ test('known historical checksum requires the expected schema', async () => {
   assert.equal(await isCompatibleAppliedMigration(client, 'other.sql', legacy.applied, legacy.current), false);
   client.query = async () => ({ rows: [{ relations: 3, has_column: true, has_constraint: true }] });
   assert.equal(await isCompatibleAppliedMigration(client, legacy.name, legacy.applied, legacy.current), false);
+});
+
+test('migration checksum is independent of platform line endings', () => {
+  const lf = 'CREATE TABLE example (id INTEGER);\n';
+  const crlf = lf.replace(/\n/g, '\r\n');
+  assert.equal(migrationChecksum(lf), migrationChecksum(crlf));
+});
+
+test('applied migration accepts line-ending and trailing-whitespace-only changes', () => {
+  const historical = 'CREATE TABLE example (id INTEGER);\r\n\r\n';
+  const applied = createHash('sha256').update(historical).digest('hex');
+  assert.equal(
+    isFormattingEquivalentAppliedMigration(applied, 'CREATE TABLE example (id INTEGER);\n'),
+    true,
+  );
+  assert.equal(
+    isFormattingEquivalentAppliedMigration(applied, 'CREATE TABLE changed (id INTEGER);\n'),
+    false,
+  );
 });

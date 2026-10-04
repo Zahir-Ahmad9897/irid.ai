@@ -4,6 +4,7 @@ import logging
 import os
 
 from src.db import (activate_biometric_enrollment, fail_biometric_enrollment,
+                    has_current_biometric_identity,
                     list_enrollment_reconciliation_scope, list_incomplete_enrollments,
                     mark_active_enrollment_inconsistent,
                     mark_enrollment_vector_committed)
@@ -45,8 +46,13 @@ def reconcile_biometric_enrollments(recognizer) -> None:
         try:
             vectors = {item["id"] for item in store.list_identities(organization_id)}
             active = {person_id for person_id, state in database_people.items() if state == "active"}
-            for orphan in vectors - active:
-                store.delete_person(organization_id, orphan)
+            known = set(database_people)
+            for orphan in vectors - known:
+                # The vector listing and database snapshot cannot be atomic
+                # across stores. Recheck PostgreSQL after observing the vector:
+                # its enrollment row must already exist before Qdrant is written.
+                if not has_current_biometric_identity(organization_id, orphan):
+                    store.delete_person(organization_id, orphan)
             for missing in active - vectors:
                 mark_active_enrollment_inconsistent(organization_id, missing)
         except Exception:

@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import pytest
 
+from timetable import home_priority
 from timetable.home_priority import generate_home_first, prepare_snapshot
 
 
@@ -118,6 +119,101 @@ def test_native_room_overload_falls_back_to_approved_borrowing(snapshot):
     assert any(session['borrowed'] for session in result['sessions'])
 
 
+def test_partial_home_phase_does_not_apply_completed_timetable_day_density(snapshot):
+    snapshot['config'].update({
+        'working_days': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        'day_end_time': '17:00',
+        'break_start_time': '13:00',
+        'break_end_time': '14:00',
+        'min_sessions_per_active_day': 2,
+        'preferred_sessions_per_active_day': 3,
+    })
+    snapshot['sections'] = [{'id': 'sectionA', 'batch_id': 'batchA', 'name': 'A'}]
+    snapshot['teachers'].append({'id': 'lab-teacher', 'home_dept': 'A', 'max_daily_ticks': 10})
+    snapshot['rooms'][1].update({'type': 'lab', 'allowed_departments': ['A']})
+    snapshot['courses'][0].update({
+        'session_hours': 1,
+        'sessions_per_week': 5,
+        'sections': ['sectionA'],
+    })
+    snapshot['courses'].append({
+        'id': 'lab-course', 'batch': 'batchA', 'teacher': 'lab-teacher',
+        'credit_hours': 1, 'req_room_type': 'lab', 'session_hours': 3,
+        'sessions_per_week': 5, 'sections': ['sectionA'],
+    })
+
+    result = generate_home_first(snapshot)
+
+    assert result['status'] in ('OPTIMAL', 'FEASIBLE')
+    assert result['phase'] == 'shared'
+    assert result['home_sessions'] == 5
+    assert len(result['sessions']) == 10
+    assert {day: sum(item['day'] == day for item in result['sessions']) for day in range(5)} == {
+        day: 2 for day in range(5)
+    }
+
+
+def test_incompatible_home_reservations_retry_the_unpinned_global_model(snapshot, monkeypatch):
+    add_shared_course(snapshot)
+    snapshot['teachers'][0]['approved_course_ids'] = ['courseB']
+    calls = []
+
+    def staged_solve(data):
+        calls.append({
+            'home_only': data.get('home_only', False),
+            'pinned': bool(data.get('pinned_sessions')),
+        })
+        if len(calls) == 1:
+            return {'status': 'FEASIBLE', 'sessions': [{
+                'course': 'courseA', 'sections': ['batchA:A'], 'occurrence': 0,
+                'day': 0, 'start_tick': 0, 'room': 'roomA', 'length': 4,
+            }]}
+        if len(calls) == 2:
+            return {'status': 'INFEASIBLE', 'sessions': []}
+        return {'status': 'FEASIBLE', 'sessions': [{'course': 'courseB'}]}
+
+    monkeypatch.setattr(home_priority, 'solve', staged_solve)
+
+    result = generate_home_first(snapshot)
+
+    assert calls == [
+        {'home_only': True, 'pinned': False},
+        {'home_only': False, 'pinned': True},
+        {'home_only': False, 'pinned': False},
+    ]
+    assert result['status'] == 'FEASIBLE'
+    assert result['phase'] == 'shared'
+    assert result['home_sessions'] == 0
+
+
+def test_large_multi_department_generation_reserves_shared_resources_between_subproblems(snapshot, monkeypatch):
+    add_shared_course(snapshot)
+    snapshot['teachers'][0]['approved_course_ids'] = ['courseB']
+    monkeypatch.setattr(home_priority, 'DECOMPOSE_AFTER_SESSIONS', 1)
+    blocked_counts = []
+
+    def department_solve(data):
+        blocked_counts.append(len(data.get('blocked_sessions', [])))
+        course = data['courses'][0]
+        batch = next(item for item in data['batches'] if item['id'] == course['batch'])
+        section = next(item for item in data['sections'] if item['batch_id'] == batch['id'])
+        room = next(item for item in data['rooms'] if item['dept'] == batch['dept'])
+        return {'status': 'OPTIMAL', 'sessions': [{
+            'course': course['id'], 'sections': [section['id']], 'occurrence': 0,
+            'day': 0, 'start_tick': 0, 'length': 4, 'teacher': course['teacher'],
+            'room': room['id'], 'borrowed': False, 'cross_dept_teacher': batch['dept'] != 'A',
+        }]}
+
+    monkeypatch.setattr(home_priority, 'solve', department_solve)
+
+    result = generate_home_first(snapshot)
+
+    assert result['status'] == 'FEASIBLE'
+    assert result['phase'] == 'decomposed'
+    assert len(result['sessions']) == 2
+    assert sorted(blocked_counts) == [0, 1]
+
+
 def test_explicit_sections_are_preserved(snapshot):
     snapshot['sections'] = [{'id': f'section{x}', 'batch_id': 'batchA', 'name': x} for x in ('A', 'B', 'C')]
     result = generate_home_first(snapshot)
@@ -209,6 +305,34 @@ def test_known_room_capacity_is_a_hard_constraint(snapshot):
     assert result['status'] == 'INFEASIBLE'
 
 
+def test_existing_shared_resource_reservations_are_hard_constraints(snapshot):
+    snapshot['blocked_sessions'] = [{
+        'day': 0, 'start_tick': 0, 'length': 10,
+        'teacher': 'teacher', 'room': 'roomA',
+    }]
+
+    result = generate_home_first(snapshot)
+
+    assert result['status'] in ('OPTIMAL', 'FEASIBLE')
+    assert result['sessions'][0]['day'] == 1
+
+
+def test_existing_teacher_reservation_preserves_cross_department_travel_time(snapshot):
+    snapshot['departments'][0].update({'x': 0, 'y': 0})
+    snapshot['departments'][1].update({'x': 4800, 'y': 0})
+    snapshot['blocked_sessions'] = [{
+        'day': 0, 'start_tick': 4, 'length': 2,
+        'teacher': 'teacher', 'room': 'roomB',
+    }]
+
+    result = generate_home_first(snapshot)
+
+    assert result['status'] in ('OPTIMAL', 'FEASIBLE')
+    session = result['sessions'][0]
+    if session['day'] == 0:
+        assert session['start_tick'] + session['length'] + 2 <= 4 or session['start_tick'] >= 8
+
+
 @pytest.mark.parametrize('morning_start', ['08:00', '08:30', '09:00', '09:30'])
 def test_configurable_morning_start_preserves_break_and_end_of_day(snapshot, morning_start):
     snapshot['config'].update({
@@ -266,7 +390,7 @@ def test_section_specific_secondary_course_uses_source_course_approval(snapshot)
     assert result['status'] in ('OPTIMAL', 'FEASIBLE')
 
 
-def test_every_configured_section_day_has_at_least_two_sessions_and_prefers_three(snapshot):
+def test_every_used_section_day_has_at_least_two_sessions_and_prefers_three(snapshot):
     snapshot['config'].update({
         'min_sessions_per_active_day': 2,
         'preferred_sessions_per_active_day': 3,
@@ -290,6 +414,38 @@ def test_every_configured_section_day_has_at_least_two_sessions_and_prefers_thre
     assert result['status'] in ('OPTIMAL', 'FEASIBLE')
     per_day = {day: sum(session['day'] == day for session in result['sessions']) for day in (0, 1)}
     assert per_day == {0: 3, 1: 3}
+
+
+def test_available_weekdays_do_not_require_ten_sessions(snapshot):
+    snapshot['config'].update({
+        'working_days': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        'min_sessions_per_active_day': 2,
+        'preferred_sessions_per_active_day': 3,
+    })
+    snapshot['sections'] = [{'id': 'sectionA', 'batch_id': 'batchA', 'name': 'A'}]
+    snapshot['teachers'] = [
+        {'id': f'teacher-{index}', 'home_dept': 'A', 'max_daily_ticks': 16}
+        for index in range(3)
+    ]
+    snapshot['courses'] = [
+        {
+            'id': f'course-{index}', 'batch': 'batchA',
+            'teacher': f'teacher-{index % 3}', 'credit_hours': 1,
+            'req_room_type': 'lecture', 'sections': ['sectionA'],
+        }
+        for index in range(9)
+    ]
+
+    result = generate_home_first(snapshot)
+
+    assert result['status'] in ('OPTIMAL', 'FEASIBLE')
+    per_used_day = [
+        sum(session['day'] == day for session in result['sessions'])
+        for day in range(5)
+        if any(session['day'] == day for session in result['sessions'])
+    ]
+    assert sum(per_used_day) == 9
+    assert all(count >= 2 for count in per_used_day)
 
 
 def test_generation_rejects_a_one_class_active_day(snapshot):

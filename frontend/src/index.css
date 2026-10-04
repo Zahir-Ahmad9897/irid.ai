@@ -5,32 +5,33 @@
 /* ── Design tokens ────────────────────────────────────── */
 :root {
   /* Light neutral surfaces */
-  --bg-color: #FEFEFE;
-  --surface-base: #F8FAFC;
+  --bg-color: #F4F5ED;
+  --surface-base: #F4F5ED;
   --surface-elevated: #FFFFFF;
   --surface-card: #FFFFFF;
-  --surface-hover: #EEF6F6;
-  --auth-background: #FEFEFE;
-  --auth-card-background: #FFF9F0;
+  --surface-hover: #FFF4E5;
+  --auth-background: #F4F5ED;
+  --auth-card-background: #FFFFFF;
   
   /* Text */
-  --on-surface: #0F172A;
-  --on-surface-variant: #475569;
-  --on-surface-muted: #64748B;
+  --on-surface: #25251F;
+  --on-surface-variant: #4F5048;
+  --on-surface-muted: #68695F;
 
   /* Borders */
-  --border-subtle: #E2E8F0;
-  --border-hover: #B8C7D9;
+  --border-subtle: #DEDFD3;
+  --border-hover: #CFB48E;
 
-  /* Primary Accent (Cobalt Blue) */
-  --accent-primary: #2563EB;
-  --accent-primary-hover: #1D4ED8;
-  --accent-primary-soft: rgba(37, 99, 235, 0.15);
+  /* Primary Accent (Warm Orange) */
+  --accent-primary: #E38614;
+  --accent-primary-hover: #C8730D;
+  --accent-primary-soft: rgba(227, 134, 20, 0.13);
+  --on-primary-text: #FFFFFF;
 
-  /* Secondary Accent (Teal) */
-  --accent-secondary: #0F766E;
-  --accent-secondary-hover: #115E59;
-  --accent-secondary-soft: rgba(15, 118, 110, 0.12);
+  /* Secondary Accent (Amber) */
+  --accent-secondary: #CF8121;
+  --accent-secondary-hover: #AF6815;
+  --accent-secondary-soft: rgba(207, 129, 33, 0.13);
 
   /* Status Colors */
   --status-success: #047857;
@@ -45,46 +46,57 @@
   --status-warning-bg: rgba(245, 158, 11, 0.12);
   --status-warning-border: rgba(245, 158, 11, 0.25);
   
-  --status-info: #3B82F6;
-  --status-info-bg: rgba(59, 130, 246, 0.12);
-  --status-info-border: rgba(59, 130, 246, 0.25);
+  --status-info: #CF8121;
+  --status-info-bg: rgba(207, 129, 33, 0.12);
+  --status-info-border: rgba(207, 129, 33, 0.28);
 
   /* Elevation */
-  --shadow-level-2: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-level-3: 0 12px 30px rgba(15, 23, 42, 0.14);
+  --shadow-level-2: 0 4px 12px rgba(66, 54, 32, 0.08);
+  --shadow-level-3: 0 12px 30px rgba(66, 54, 32, 0.14);
 
   color-scheme: light;
 }
 
 [data-theme='dark'] {
-  --bg-color: #0b1220;
-  --surface-base: #111827;
-  --surface-elevated: #172033;
-  --surface-card: #141d2e;
-  --surface-hover: #1e2b40;
-  --auth-background: #0b1220;
-  --auth-card-background: #141d2e;
-  --on-surface: #e5edf8;
-  --on-surface-variant: #b8c5d8;
-  --on-surface-muted: #91a1b8;
-  --border-subtle: #2a3950;
-  --border-hover: #405572;
-  --accent-primary: #5b8cff;
-  --accent-primary-hover: #79a2ff;
-  --accent-primary-soft: rgba(91, 140, 255, 0.18);
-  --accent-secondary: #4fd1c5;
-  --accent-secondary-hover: #77e1d8;
-  --accent-secondary-soft: rgba(79, 209, 197, 0.16);
+  --bg-color: #050505;
+  --surface-base: #0A0A0A;
+  --surface-elevated: #121212;
+  --surface-card: #121212;
+  --surface-hover: #1C1C1A;
+  --auth-background: #050505;
+  --auth-card-background: #121212;
+  --on-surface: #F7F7F2;
+  --on-surface-variant: #D6D6CE;
+  --on-surface-muted: #ADADA4;
+  --border-subtle: #30302C;
+  --border-hover: #5B5144;
+  --accent-primary: #E38614;
+  --accent-primary-hover: #F0A13E;
+  --accent-primary-soft: rgba(227, 134, 20, 0.16);
+  --on-primary-text: #171109;
+  --accent-secondary: #CF8121;
+  --accent-secondary-hover: #E09A45;
+  --accent-secondary-soft: rgba(207, 129, 33, 0.16);
   --status-success: #4ade80;
-  --status-success-bg: rgba(74, 222, 128, 0.14);
-  --status-success-border: rgba(74, 222, 128, 0.35);
+  --status-success-bg: rgba(74, 222, 128, 0.12);
+  --status-success-border: rgba(74, 222, 128, 0.4);
   --status-error: #fb7185;
-  --status-error-bg: rgba(251, 113, 133, 0.14);
-  --status-error-border: rgba(251, 113, 133, 0.35);
+  --status-error-bg: rgba(251, 113, 133, 0.12);
+  --status-error-border: rgba(251, 113, 133, 0.4);
   --status-warning: #fbbf24;
-  --status-warning-bg: rgba(251, 191, 36, 0.14);
-  --status-warning-border: rgba(251, 191, 36, 0.35);
+  --status-warning-bg: rgba(251, 191, 36, 0.12);
+  --status-warning-border: rgba(251, 191, 36, 0.4);
+  --status-info: #F0A13E;
+  --status-info-bg: rgba(240, 161, 62, 0.12);
+  --status-info-border: rgba(240, 161, 62, 0.4);
+  --shadow-level-2: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --shadow-level-3: 0 14px 34px rgba(0, 0, 0, 0.65);
   color-scheme: dark;
+}
+
+[data-theme='dark'] .brand-wordmark,
+[data-theme='dark'] .brand-wordmark-accent {
+  color: #FFFFFF;
 }
 
 /* ── Base styles ──────────────────────────────────────── */
@@ -119,7 +131,7 @@ button { touch-action: manipulation; }
   z-index: 999;
   transform: translateY(-200%);
   background: var(--accent-primary);
-  color: #fff;
+  color: var(--on-primary-text);
   padding: 0.75rem 1rem;
   border-radius: 0.375rem;
   font-weight: 700;
@@ -202,7 +214,7 @@ textarea:focus-visible,
   /* Flat Primary Button */
   .btn-primary {
     background-color: var(--accent-primary);
-    color: #ffffff;
+    color: var(--on-primary-text);
     font-weight: 600;
     border: 1px solid transparent;
     transition: all 0.15s ease;
@@ -237,6 +249,30 @@ textarea:focus-visible,
     outline: none;
     background-color: var(--surface-elevated);
     box-shadow: 0 0 0 1px var(--accent-primary);
+  }
+
+  .sticky-action-panel,
+  section[aria-labelledby='edit-person-title'],
+  section[aria-labelledby='delete-person-title'],
+  section[aria-labelledby='remove-room-title'],
+  section[aria-labelledby='remove-course-title'],
+  section[aria-labelledby='department-action-title'],
+  section[aria-labelledby^='remove-semester-title-'],
+  form[id^='teacher-edit-'],
+  form:has([name='room-edit-code']),
+  form:has([name='course-edit-code']),
+  form:has(#replacement-admin-password),
+  div:has(> h4:first-child):has([name='semester-admin-name']) {
+    position: fixed;
+    top: 5rem;
+    right: 1rem;
+    z-index: 60;
+    width: min(36rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+    border-radius: 0.75rem;
+    background-color: var(--surface-elevated);
+    box-shadow: var(--shadow-level-3);
   }
 
   /* Range slider styling */

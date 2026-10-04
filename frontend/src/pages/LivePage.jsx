@@ -5,6 +5,7 @@ import { useCamera } from '../hooks/useCamera.js';
 import { recognizeFaces } from '../api.js';
 import BoundingBoxOverlay from '../components/BoundingBoxOverlay.jsx';
 import LivenessStatus from '../components/LivenessStatus.jsx';
+import { BiometricRecoveryPanel, TemporalLivenessIndicator } from '../components/BiometricFeedback.jsx';
 import DeviceSettingsModal from '../components/DeviceSettingsModal.jsx';
 import { useToast } from '../components/ui.jsx';
 import { managementApi } from '../management-api.js';
@@ -256,7 +257,7 @@ export default function LivePage() {
             <span className="text-caption text-on-surface-muted">{status === 'active' ? `${matchCount} matched` : 'Waiting for camera'}</span>
           </div>
           {scanError ? (
-            <p role="alert" className="text-body-sm text-status-error">{scanError}</p>
+            <BiometricRecoveryPanel message={scanError} onRetry={() => setScanError(null)} />
           ) : faces.length === 0 ? (
             <p className="text-body-sm text-on-surface-muted">
               {status !== 'active' ? 'Start the camera to see detections.' : scanning ? 'Checking liveness…' : 'No faces in frame right now.'}
@@ -275,6 +276,7 @@ export default function LivePage() {
                       <p className="text-caption text-on-surface-muted">{(face.similarity * 100).toFixed(1)}% similarity</p>
                     )}
                     <LivenessStatus liveness={face.liveness} />
+                    <TemporalLivenessIndicator liveness={face.liveness} />
                   </div>
                   {face.liveness?.status === 'live' && face.matched ? (
                     <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: MATCH_COLOR }} />

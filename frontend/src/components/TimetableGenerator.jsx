@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Wand2, ListChecks, CheckCircle2, Download, Pencil, Save, X } from 'lucide-react';
+import { Loader2, Wand2, ListChecks, CheckCircle2, Download, Pencil, Save, X, Check, Eye, EyeOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
 
@@ -96,8 +97,8 @@ function WeeklyTimetableGrid({ rows }) {
   return <div className="space-y-lg">
     {timetableGroups(rows).map((group) => { const first = group.rows[0] || {}; const gridStartMinutes = minutesFromTime(first.scheduleStart || '08:00'); const gridEndMinutes = minutesFromTime(first.scheduleEnd || '17:00'); const breakStartMinutes = minutesFromTime(first.breakStart || '13:00'); const breakEndMinutes = minutesFromTime(first.breakEnd || '14:00'); const slots = gridSlots(gridStartMinutes, gridEndMinutes); return <section key={`${group.department}:${group.semester}:${group.section}`} className="overflow-hidden rounded-md border border-slate-400 bg-white text-slate-950">
       <div className="text-center font-serif">
-        <p className="bg-[#003B70] px-md py-xs text-xs font-bold uppercase tracking-wide text-white">University of Engineering and Technology, Mardan</p>
-        <p className="bg-[#D71920] px-md py-xs text-xs font-bold uppercase text-white">Department of {group.department}</p>
+        <p className="bg-primary px-md py-xs text-xs font-bold uppercase tracking-wide text-on-primary">University of Engineering and Technology, Mardan</p>
+        <p className="bg-secondary px-md py-xs text-xs font-bold uppercase text-on-primary">Department of {group.department}</p>
         <p className="border-b border-slate-500 px-md py-xs font-bold uppercase">Time Table - {group.semester} - Section {group.section}</p>
       </div>
       <div className="max-w-full overflow-x-auto overscroll-x-contain" role="region" aria-label={`${group.department} ${group.semester} section ${group.section} weekly timetable. Scroll horizontally to see later times.`} tabIndex={0}>
@@ -161,6 +162,13 @@ export function timetableRows(result) {
     const teacherName = teacher.name || session.teacher;
     const roomName = room.name || session.room;
     return {
+      courseId: course.source_course_id || course.id || session.course,
+      semesterId: batch.id || course.batch,
+      departmentId: batch.dept || '',
+      teacherId: session.teacher,
+      teacherIds: course.co_teacher_ids || [session.teacher],
+      roomId: session.room,
+      sectionIds: session.sections || [],
       department: department.name || batch.dept || '', semester: batch.semester || '',
       section: (session.sections || []).map((id) => sections.get(id)?.name || 'A').join(', ') || 'A',
       dayIndex: session.day, day: DAY_NAMES[session.day] || `Day ${session.day + 1}`,
@@ -324,6 +332,9 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const [editBackup, setEditBackup] = useState([]);
   const [editing, setEditing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState(false);
+  const [timetableHidden, setTimetableHidden] = useState(false);
   const [showReadiness, setShowReadiness] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [morningStart, setMorningStart] = useState('08:00');
@@ -354,7 +365,8 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const activeSemesters = (catalog.semesters || []).filter((semester) => semester.isActive && selected.has(semester.departmentId));
   const activeSemesterIds = new Set(activeSemesters.map((item) => item.id));
   const activeSemesterByDepartmentLevel = new Map(activeSemesters.map((item) => [`${item.departmentId}:${item.academicLevel}`, item.id]));
-  const activeCourses = scopedCatalogCourses.map((course) => ({
+  const supervisedCourses = scopedCatalogCourses.filter((course) => course.schedulingMode === 'supervised');
+  const activeCourses = scopedCatalogCourses.filter((course) => course.schedulingMode !== 'supervised').map((course) => ({
     ...course,
     activeSemesterId: activeSemesterByDepartmentLevel.get(`${course.departmentId}:${course.academicLevel}`),
   })).filter((course) => course.activeSemesterId);
@@ -378,22 +390,30 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       }));
     }
     if (selectedAssignment && scopedTeachers.some((teacher) => teacher.id === selectedAssignment.teacherId)) {
-      return [{ ...course, solverId: course.id, assignedTeacherId: selectedAssignment.teacherId, assignmentRole: selectedAssignment.role }];
+      return [{ ...course, solverId: course.id, assignedTeacherId: selectedAssignment.teacherId, coTeacherIds: [...new Set(semesterAssignments.map((assignment) => assignment.teacherId))], assignmentRole: selectedAssignment.role }];
     }
     const teacher = scopedTeachers.find((item) => item.departmentId === course.departmentId && (item.approvedCourseIds || []).includes(course.id))
       || scopedTeachers.find((item) => (item.approvedCourseIds || []).includes(course.id));
     return teacher ? [{ ...course, solverId: course.id, assignedTeacherId: teacher.id }] : [];
   });
   const scheduledCourseIds = new Set(scopedCourses.map((course) => course.id));
-  const missingTeacherAssignments = activeCourses.filter((course) => !scheduledCourseIds.has(course.id)).length;
+  const missingTeacherCourses = activeCourses.filter((course) => !scheduledCourseIds.has(course.id));
+  const missingTeacherAssignments = missingTeacherCourses.length;
+  const openAcademicFix = (kind) => {
+    try {
+      window.sessionStorage.setItem('academic-kind', JSON.stringify(kind));
+      window.sessionStorage.setItem('academic-admin-expanded', JSON.stringify(true));
+    } catch { /* Navigation still works when browser storage is unavailable. */ }
+  };
 
   const requirements = [
     { label: 'Departments', count: scopedDepartments.length, ok: scopedDepartments.length > 0, help: 'Select at least one participating department.' },
-    { label: 'Teachers', count: scopedTeachers.length, ok: scopedTeachers.length > 0, help: organizationAdmin ? 'Organization-wide faculty pool; cross-department use is marked in light red.' : 'Includes home and approved visiting faculty.' },
-    { label: 'Rooms / labs', count: scopedRooms.length, ok: scopedRooms.length > 0, help: organizationAdmin ? 'Organization-wide room and lab pool; borrowed use is marked in light red.' : 'Includes department rooms and explicitly shared resources.' },
-    { label: 'Active semesters / batches', count: activeSemesters.length, ok: activeSemesters.length > 0, help: 'Activate the semesters included in this timetable.' },
-    { label: 'Registered active courses', count: activeCourses.length, ok: activeCourses.length > 0, help: 'Courses are matched to active semesters by department and semester number.' },
-    { label: 'Teacher-assigned active courses', count: scopedCourses.length, ok: activeCourses.length > 0 && missingTeacherAssignments === 0, help: missingTeacherAssignments ? `${missingTeacherAssignments} active course(s) still need an approved teacher assignment.` : 'Every active course has an approved teacher.' },
+    { label: 'Teachers', count: scopedTeachers.length, ok: scopedTeachers.length > 0, help: scopedTeachers.length ? (organizationAdmin ? 'Organization-wide faculty pool; cross-department use is marked in light red.' : 'Includes home and approved visiting faculty.') : 'No eligible teacher is available in the selected scope. Create a teacher and approve at least one course.', action: !scopedTeachers.length ? { label: 'Add or edit teachers', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
+    { label: 'Rooms / labs', count: scopedRooms.length, ok: scopedRooms.length > 0, help: scopedRooms.length ? (organizationAdmin ? 'Organization-wide room and lab pool; borrowed use is marked in light red.' : 'Includes department rooms and explicitly shared resources.') : 'No active room or lab is available. Add one, or approve a shared resource for this department.', action: !scopedRooms.length ? { label: 'Add or edit rooms', to: '/administration#academic-scheduling', kind: 'room' } : null },
+    { label: 'Active semesters / batches', count: activeSemesters.length, ok: activeSemesters.length > 0, help: activeSemesters.length ? 'Active semesters included in this timetable.' : 'No selected department has an active semester. Activate the required semester before generating.', action: !activeSemesters.length ? { label: 'Activate semesters', to: '/semester-scheduling', kind: 'semester' } : null },
+    { label: 'Registered active courses', count: activeCourses.length, ok: activeCourses.length > 0, help: activeCourses.length ? 'Courses are matched to active semesters by department and semester number.' : 'No course matches an active semester number in the selected department. Update the course or semester setup.', action: !activeCourses.length ? { label: 'Review courses', to: '/administration#academic-scheduling', kind: 'course' } : null },
+    { label: 'Supervised projects excluded', count: supervisedCourses.length, ok: true, help: supervisedCourses.length ? 'These courses intentionally require no timetable teacher, room, or weekly slot. Student supervisors are managed separately.' : 'No supervised project courses are present in this scope.', details: supervisedCourses.map((course) => `${course.code} — ${course.title}`) },
+    { label: 'Teacher-assigned active courses', count: scopedCourses.length, ok: activeCourses.length > 0 && missingTeacherAssignments === 0, help: missingTeacherAssignments ? `${missingTeacherAssignments} active course(s) still need an approved teacher assignment. Edit a teacher and select each course under primary or secondary course approvals.` : 'Every active course has an approved teacher.', details: missingTeacherCourses.map((course) => `${course.code} — ${course.title} · ${course.departmentName || course.departmentId} · semester ${course.academicLevel}`), action: missingTeacherAssignments ? { label: 'Fix teacher assignments', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
   ];
   const ready = requirements.every((item) => item.ok);
   const settings = catalog.daySettings || {};
@@ -419,7 +439,9 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       generation_seed: createGenerationSeed(generated?.snapshot?.config?.generation_seed),
       working_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
       min_sessions_per_active_day: 2, preferred_sessions_per_active_day: 3, walking_speed_m_per_min: 80,
-      max_borrow_distance_m: 1500, time_limit_sec: 60, num_workers: 8,
+      max_borrow_distance_m: 1500,
+      time_limit_sec: Math.min(300, Math.max(60, selectedDepartmentIds.length * 60)),
+      num_workers: 8,
       weights: { borrowed_room_dist: 1, consecutive_days_penalty: 10, teacher_gaps: 0, max_daily_ticks_penalty: 5 },
     },
     departments: (catalog.allDepartments || departments).map((d) => ({ id: d.id, code: d.code, name: d.name, x: 0, y: 0 })),
@@ -436,7 +458,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       code: r.code || '',
       dept: r.departmentId,
       type: r.roomType || 'lecture', capacity: r.capacity || 60,
-      allowed_departments: r.borrowable && organizationAdmin ? selectedDepartmentIds.filter((id) => id !== r.departmentId) : (r.allowedDepartmentIds || []),
+      allowed_departments: r.allowedDepartmentIds || [],
     })).filter((room) => room.dept),
     enforce_ownership: true,
     batches: activeSemesters.map((s) => ({ id: s.id, dept: s.departmentId, semester: s.name, active_days: (s.activeWeekdays?.length ? s.activeWeekdays : Array.from({ length: Math.min(5, Math.max(1, Number(s.activeDays) || 5)) }, (_, day) => day + 1)).map((day) => Number(day) - 1) })),
@@ -446,7 +468,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     })).filter((section) => activeSemesterIds.has(section.batch_id)),
     courses: scopedCourses.map((c) => ({
       id: c.solverId, source_course_id: c.sourceCourseId || c.id, code: c.code, name: c.title, batch: c.activeSemesterId, owner_department: c.ownerDepartmentId || c.departmentId, credit_hours: c.creditHours || 3,
-      teacher: c.assignedTeacherId, is_merged: false, req_room_type: c.deliveryType === 'lab' ? 'lab' : 'lecture',
+      teacher: c.assignedTeacherId, co_teacher_ids: c.coTeacherIds || [c.assignedTeacherId], is_merged: false, req_room_type: c.deliveryType === 'lab' ? 'lab' : 'lecture',
       session_hours: Number(c.sessionHours) || (c.deliveryType === 'lab' ? 3 : Number(c.creditHours) === 3 ? 1.5 : Number(c.creditHours)),
       sessions_per_week: Number(c.sessionsPerWeek) || (c.deliveryType !== 'lab' && Number(c.creditHours) === 3 ? 2 : 1),
       assignment_role: c.assignmentRole || (scopedTeachers.find((teacher) => teacher.id === c.assignedTeacherId)?.departmentId === c.departmentId ? 'primary' : 'secondary'),
@@ -522,6 +544,8 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       const completed = { sessions: saved.sessions, snapshot: saved.snapshot };
       setGenerated(completed);
       setEditedRows(timetableRows(completed));
+      setApplied(Boolean(saved.applied));
+      setTimetableHidden(Boolean(saved.hidden));
       setStatus({ pending: false, error: '', success: `Timetable generated (${saved.sessions.length} session(s)).`, warnings: saved.warnings || [] });
       return;
     }
@@ -531,9 +555,9 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
 
   const generate = async () => {
     setStatus({ pending: true, error: '', success: '', warnings: [] });
-    setGenerated(null);
-    setEditedRows([]);
     setEditing(false);
+    setApplied(false);
+    setTimetableHidden(false);
     try {
       if (!timeWindowValid) throw new Error('Day start must be before the break, and teaching end must be after the break. Use 30-minute time boundaries.');
       if (dataSource === 'system' && organizationAdmin) {
@@ -578,6 +602,38 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       setExporting(false);
     }
   };
+  const applyTimetable = async () => {
+    if (!generatedRows.length || applying || editing) return;
+    setApplying(true);
+    setStatus((current) => ({ ...current, error: '', success: '' }));
+    try {
+      const result = await managementApi.applyGeneratedTimetable({
+        catalogSignature: generationCatalogSignature(),
+        sessions: generatedRows.map((row) => ({
+          courseId: row.courseId,
+          semesterId: row.semesterId,
+          departmentId: row.departmentId,
+          teacherId: row.teacherId,
+          teacherIds: row.teacherIds,
+          roomId: row.roomId,
+          sectionIds: row.sectionIds,
+          dayOfWeek: row.dayIndex + 1,
+          startTime: row.start,
+          endTime: row.end,
+        })),
+      });
+      const saved = readGeneration(generationStorageKey);
+      if (saved) saveGeneration(generationStorageKey, { ...saved, applied: true, hidden: false, savedAt: Date.now() });
+      setApplied(true);
+      setTimetableHidden(false);
+      setStatus((current) => ({ ...current, success: `Timetable applied. ${result.entriesCreated} class slot(s) are now active${result.entriesReplaced ? ` and ${result.entriesReplaced} previous slot(s) were replaced` : ''}. Teacher dashboards now follow this timetable.` }));
+      await onGenerated?.();
+    } catch (error) {
+      setStatus((current) => ({ ...current, error: error.message }));
+    } finally {
+      setApplying(false);
+    }
+  };
 
   return (
     <section className="flat-card p-lg space-y-md" aria-labelledby="timetable-generator-title">
@@ -585,7 +641,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         <h3 id="timetable-generator-title" className="text-label-lg text-on-surface">Auto-generate timetable</h3>
         <p className="text-body-sm text-on-surface-muted mt-xs">
           Runs the constraint solver over existing departments, teachers, rooms, semesters and courses.
-          This can take up to a minute; you can leave this page while it runs.
+          Large institution-wide schedules can take up to five minutes; you can leave this page while it runs.
         </p>
       </div>
       {departmentAdmin ? <div className="rounded-md bg-primary-soft p-md text-body-sm"><span className="block text-caption font-semibold uppercase tracking-wider text-primary">Department scope</span><span className="font-semibold">{departments.map((item) => `${item.code} — ${item.name}`).join(', ') || 'No assigned department'}</span></div> : <fieldset className="space-y-xs"><legend className="text-label-md">Departments to generate</legend><details className="relative"><summary className="input-flat flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-md px-md py-sm"><span>{selectedDepartmentIds.length === departments.length && departments.length ? `All departments (${departments.length})` : `${selectedDepartmentIds.length} department(s) selected`}</span><span aria-hidden="true">⌄</span></summary><div className="absolute z-20 mt-xs max-h-72 w-full overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-sm shadow-lg"><label className="flex min-h-[44px] items-center gap-sm px-sm font-semibold"><input type="checkbox" checked={departments.length > 0 && selectedDepartmentIds.length === departments.length} onChange={(event) => setSelectedDepartmentIds(event.target.checked ? departments.map((item) => item.id) : [])} />Select all departments</label>{departments.map((department) => <label key={department.id} className="flex min-h-[44px] items-center gap-sm px-sm"><input type="checkbox" checked={selected.has(department.id)} onChange={(event) => setSelectedDepartmentIds((current) => event.target.checked ? [...current, department.id] : current.filter((id) => id !== department.id))} />{department.code} — {department.name}</label>)}</div></details></fieldset>}
@@ -598,7 +654,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       {status.success && <StatusBanner type="success" message={status.success} onDismiss={() => setStatus((s) => ({ ...s, success: '' }))} />}
       {status.pending && <StatusBanner type="info" message="Timetable generation is running on the server. You may close this tab and return; this page will reconnect to the same job." />}
       {status.warnings.length > 0 && <StatusBanner type="info" message={status.warnings.join(' ')} />}
-      <div className="rounded-lg border border-border-subtle bg-surface-base p-md"><button type="button" onClick={() => setShowReadiness((value) => !value)} className="flex min-h-[44px] w-full items-center gap-sm text-left font-semibold"><ListChecks className="h-5 w-5 text-primary" aria-hidden="true" />Before generating: verify required resources<span className="ml-auto text-caption text-primary">{showReadiness ? 'Hide checklist' : 'Show checklist'}</span></button>{showReadiness && <div className="mt-md space-y-sm border-t border-border-subtle pt-md">{requirements.map(({ label, count, help, ok }) => <div key={label} className="flex items-start gap-sm text-body-sm"><CheckCircle2 className={`mt-0.5 h-4 w-4 ${ok ? 'text-status-success' : 'text-status-error'}`} aria-hidden="true" /><div><span className="font-semibold">{label}: {count}</span><p className="text-caption text-on-surface-muted">{help}</p></div></div>)}<label className="mt-md flex items-start gap-sm border-t border-border-subtle pt-md text-body-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-4 w-4" /><span>I verified these resources and understand the generator will create timetable sessions from the current catalog.</span></label></div>}</div>
+      <div className="rounded-lg border border-border-subtle bg-surface-base p-md"><button type="button" onClick={() => setShowReadiness((value) => !value)} className="flex min-h-[44px] w-full items-center gap-sm text-left font-semibold"><ListChecks className="h-5 w-5 text-primary" aria-hidden="true" />Before generating: verify required resources<span className="ml-auto text-caption text-primary">{showReadiness ? 'Hide checklist' : 'Show checklist'}</span></button>{showReadiness && <div className="mt-md space-y-sm border-t border-border-subtle pt-md">{requirements.map(({ label, count, help, ok, details, action }) => <div key={label} className={`flex items-start gap-sm rounded-md p-sm text-body-sm ${ok ? '' : 'border border-status-error-border bg-status-error-bg'}`}><CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${ok ? 'text-status-success' : 'text-status-error'}`} aria-hidden="true" /><div className="min-w-0 flex-1"><span className="font-semibold">{label}: {count}</span><p className="text-caption text-on-surface-muted">{help}</p>{details?.length > 0 && <ul className="mt-xs list-disc space-y-xs pl-lg text-caption text-on-surface">{details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}{action && <Link to={action.to} onClick={() => openAcademicFix(action.kind)} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">{action.label}</Link>}</div></div>)}<label className="mt-md flex items-start gap-sm border-t border-border-subtle pt-md text-body-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-4 w-4" /><span>I verified these resources and understand the generator will create timetable sessions from the current catalog.</span></label></div>}</div>
       <button
         type="button"
         onClick={() => { if (!showReadiness) { setShowReadiness(true); return; } if (ready && confirmed) generate(); }}
@@ -608,15 +664,21 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         {status.pending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
         {status.pending ? 'Generating…' : 'Generate timetable'}
       </button>
-      {generatedRows.length > 0 && <section className="space-y-sm" aria-labelledby="generated-timetable-title">
+      {generatedRows.length > 0 && timetableHidden && <button type="button" onClick={() => { setTimetableHidden(false); const saved = readGeneration(generationStorageKey); if (saved) saveGeneration(generationStorageKey, { ...saved, hidden: false }); }} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Eye className="h-4 w-4" aria-hidden="true" />Show latest timetable</button>}
+      {generatedRows.length > 0 && !timetableHidden && <section className="space-y-sm" aria-labelledby="generated-timetable-title">
         <div className="flex flex-wrap items-center justify-between gap-sm">
           <div><h4 id="generated-timetable-title" className="font-semibold">Generated timetable</h4><p className="text-caption text-on-surface-muted">{generatedRows.length} weekly session(s), organized by department, semester, and section.</p></div>
           <div className="flex flex-wrap gap-sm">
+            <button type="button" onClick={() => { setTimetableHidden(true); const saved = readGeneration(generationStorageKey); if (saved) saveGeneration(generationStorageKey, { ...saved, hidden: true }); }} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><EyeOff className="h-4 w-4" aria-hidden="true" />Hide timetable</button>
             {editing ? <><button type="button" onClick={() => setEditing(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Save className="h-4 w-4" aria-hidden="true" />Save edits</button><button type="button" onClick={cancelEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><X className="h-4 w-4" aria-hidden="true" />Cancel</button></> : <button type="button" onClick={startEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Edit timetable</button>}
             <button type="button" onClick={downloadExcel} disabled={exporting || editing} title={editing ? 'Save or cancel edits before exporting' : 'Export the current timetable to Excel'} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
               {exporting ? 'Preparing Excel…' : 'Export Excel'}
             </button>
+            {dataSource === 'system' && <button type="button" onClick={applyTimetable} disabled={applying || editing || applied} title={applied ? 'This generated timetable is already applied' : editing ? 'Save or cancel edits before applying' : 'Persist this generated timetable and assign its slots'} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
+              {applying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
+              {applying ? 'Applying…' : applied ? 'Timetable applied' : 'Apply timetable'}
+            </button>}
           </div>
         </div>
         {!editing && <WeeklyTimetableGrid rows={generatedRows} />}
@@ -635,15 +697,15 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
               const color = subjectColor(row.course);
               const editClass = 'min-h-[40px] w-full min-w-24 rounded-md border border-border-subtle bg-surface-base px-sm';
               return <tr key={row.sourceIndex} className="border-t border-border-subtle">
-                <td className="p-sm">{editing ? <input aria-label={`Department for ${row.course}`} className={editClass} value={row.department} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'department', event.target.value)} /> : row.department}</td>
-                <td>{editing ? <input aria-label={`Semester for ${row.course}`} className={editClass} value={row.semester} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'semester', event.target.value)} /> : row.semester}</td>
-                <td>{editing ? <input aria-label={`Section for ${row.course}`} className={editClass} value={row.section} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'section', event.target.value)} /> : row.section}</td>
+                <td className="p-sm">{row.department}</td>
+                <td>{row.semester}</td>
+                <td>{row.section}</td>
                 <td>{editing ? <select aria-label={`Day for ${row.course}`} className={editClass} value={row.day} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'day', event.target.value)}>{DAY_NAMES.map((day) => <option key={day}>{day}</option>)}</select> : row.day}</td>
                 <td>{editing ? <input aria-label={`Start time for ${row.course}`} type="time" step="1800" className={editClass} value={row.start} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'start', event.target.value)} /> : row.start}</td>
                 <td>{editing ? <input aria-label={`End time for ${row.course}`} type="time" step="1800" className={editClass} value={row.end} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'end', event.target.value)} /> : row.end}</td>
-                <td>{editing ? <input aria-label="Course" className={editClass} style={{ backgroundColor: color.background, borderColor: color.border }} value={row.course} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'course', event.target.value)} /> : <><span className="inline-flex min-h-[36px] items-center rounded-md border px-sm py-xs font-semibold text-slate-900" style={{ backgroundColor: color.background, borderColor: color.border }}>{row.course}</span>{row.borrowedCourse && row.courseDepartment ? <span className="block text-caption font-semibold text-red-900">Course borrowed from {row.courseDepartment}</span> : null}</>}</td>
-                <td>{editing ? <input aria-label={`Teacher for ${row.course}`} className={editClass} value={row.teacher} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'teacher', event.target.value)} /> : <>{row.teacher}{row.crossDepartmentTeacher && row.teacherDepartment ? <span className="block text-caption font-semibold text-red-900">Teacher borrowed from {row.teacherDepartment}</span> : null}</>}</td>
-                <td>{editing ? <input aria-label={`Room for ${row.course}`} className={editClass} value={row.room} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'room', event.target.value)} /> : <>{row.room}{row.borrowedRoom && row.roomDepartment ? <span className="block text-caption font-semibold text-red-900">{row.roomType === 'lab' ? 'Lab' : 'Room'} borrowed from {row.roomDepartment}</span> : null}</>}</td>
+                <td><><span className="inline-flex min-h-[36px] items-center rounded-md border px-sm py-xs font-semibold text-slate-900" style={{ backgroundColor: color.background, borderColor: color.border }}>{row.course}</span>{row.borrowedCourse && row.courseDepartment ? <span className="block text-caption font-semibold text-red-900">Course borrowed from {row.courseDepartment}</span> : null}</></td>
+                <td>{row.teacher}{row.crossDepartmentTeacher && row.teacherDepartment ? <span className="block text-caption font-semibold text-red-900">Teacher borrowed from {row.teacherDepartment}</span> : null}</td>
+                <td>{row.room}{row.borrowedRoom && row.roomDepartment ? <span className="block text-caption font-semibold text-red-900">{row.roomType === 'lab' ? 'Lab' : 'Room'} borrowed from {row.roomDepartment}</span> : null}</td>
               </tr>;
             })}</tbody>
           </table>

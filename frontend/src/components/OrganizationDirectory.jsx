@@ -105,7 +105,9 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
                 className={`min-h-[36px] px-sm rounded-md text-caption font-semibold border ${status === 'active' ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-surface-base text-on-surface-muted border-border-subtle'} disabled:opacity-50`}>
                 {busy ? 'Updating…' : `${label}: ${status === 'active' ? 'Active' : 'Off'}`}</button>;
             })}</div></td>
-          <td className="px-lg py-md text-right">{organization.lifecycleStatus === 'suspended'
+          <td className="px-lg py-md text-right">{organization.lifecycleStatus === 'rejected'
+            ? <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-error-bg text-status-error border border-status-error-border">Rejected</span>
+            : organization.lifecycleStatus === 'suspended'
             ? <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-warning-bg text-status-warning border border-status-warning-border">Suspended</span>
             : <button type="button" onClick={() => openSuspension(organization)}
                 className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-status-warning hover:bg-status-warning-bg" aria-label={`Suspend ${organization.name}`}>

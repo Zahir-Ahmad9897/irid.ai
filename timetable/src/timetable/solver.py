@@ -139,10 +139,16 @@ def solve(data):
 
     pins = {(p['course'], tuple(sorted(p['sections'])), p['occurrence']): p
             for p in data.get('pinned_sessions', [])}
+    hints = {(p['course'], tuple(sorted(p['sections'])), p['occurrence']): p
+             for p in data.get('hint_sessions', [])}
     for s in sessions:
-        pin = pins.get((s['c_id'], tuple(sorted(s['sections'])), s['occurrence']))
+        key = (s['c_id'], tuple(sorted(s['sections'])), s['occurrence'])
+        pin = pins.get(key)
         if pin:
             model.Add(global_start[s['id']] == pin['day'] * ticks_per_day + pin['start_tick'])
+        hint = hints.get(key)
+        if hint:
+            model.AddHint(global_start[s['id']], hint['day'] * ticks_per_day + hint['start_tick'])
 
     # Sibling sessions of the same course must fall on different days
     for s in sessions:
@@ -176,6 +182,13 @@ def solve(data):
     room_alloc = {}
     room_intervals = {r_id: [] for r_id in rooms}
     s_dept_vars = {}  # True if session s is held in a room of department d
+    blocked_sessions = data.get('blocked_sessions', [])
+    for blocked in blocked_sessions:
+        if blocked.get('room') not in room_intervals:
+            continue
+        start = int(blocked['day']) * ticks_per_day + int(blocked['start_tick'])
+        length = int(blocked['length'])
+        room_intervals[blocked['room']].append(model.NewFixedSizeIntervalVar(start, length, ''))
 
     for s in sessions:
         s_home = batch_home[s['batch']]
@@ -197,6 +210,9 @@ def solve(data):
             pin = pins.get((s['c_id'], tuple(sorted(s['sections'])), s['occurrence']))
             if pin:
                 model.Add(b == int(pin['room'] == r['id']))
+            hint = hints.get((s['c_id'], tuple(sorted(s['sections'])), s['occurrence']))
+            if hint:
+                model.AddHint(b, int(hint['room'] == r['id']))
             s_r_vars.append(b)
             iv = model.NewOptionalIntervalVar(global_start[s['id']], s['len'],
                                               global_start[s['id']] + s['len'], b, '')
@@ -234,6 +250,10 @@ def solve(data):
     teacher_gap_weight = config['weights'].get('teacher_gaps', 0)
 
     for t, t_sess in teacher_sessions.items():
+        blocked_for_teacher = [
+            blocked for blocked in blocked_sessions
+            if blocked.get('teacher') == t and blocked.get('room') in rooms
+        ]
         teacher_intervals = [
             model.NewIntervalVar(
                 global_start[s], sessions[s]['len'],
@@ -241,7 +261,36 @@ def solve(data):
             )
             for s in t_sess
         ]
+        teacher_intervals.extend(
+            model.NewFixedSizeIntervalVar(
+                int(blocked['day']) * ticks_per_day + int(blocked['start_tick']),
+                int(blocked['length']), ''
+            )
+            for blocked in blocked_for_teacher
+        )
         model.AddNoOverlap(teacher_intervals)
+        for session_id in t_sess:
+            for blocked in blocked_for_teacher:
+                blocked_day = int(blocked['day'])
+                blocked_start = blocked_day * ticks_per_day + int(blocked['start_tick'])
+                blocked_end = blocked_start + int(blocked['length'])
+                same_day = model.NewBoolVar('')
+                model.Add(day_var[session_id] == blocked_day).OnlyEnforceIf(same_day)
+                model.Add(day_var[session_id] != blocked_day).OnlyEnforceIf(same_day.Not())
+                current_first = model.NewBoolVar('')
+                for (candidate_session, room_id), allocation in room_alloc.items():
+                    if candidate_session != session_id:
+                        continue
+                    travel_ticks = math.ceil(
+                        get_dist(rooms[room_id]['dept'], rooms[blocked['room']]['dept'], depts)
+                        / walk_speed / tick_min
+                    )
+                    model.Add(
+                        global_start[session_id] + sessions[session_id]['len'] + travel_ticks <= blocked_start
+                    ).OnlyEnforceIf([same_day, current_first, allocation])
+                    model.Add(
+                        global_start[session_id] >= blocked_end + travel_ticks
+                    ).OnlyEnforceIf([same_day, current_first.Not(), allocation])
         if not gap_vals and teacher_gap_weight <= 0:
             continue
         for i in range(len(t_sess)):
@@ -279,9 +328,11 @@ def solve(data):
                     model.Add(sum(s_dept_vars[s2, d2] for d2 in far) == 0).OnlyEnforceIf([s_dept_vars[s1, d1], need[g].Not()])
 
     # ------------------------------------------------------------------
-    # Section overlap and useful teaching days. Every configured active day
-    # must contain at least two sessions, avoiding one-class travel days.
-    # Three sessions is preferred whenever the weekly load permits it.
+    # Section overlap and useful teaching days. Configured active days are the
+    # days on which a section may be scheduled, not days on which attendance is
+    # mandatory. Any day the section actually uses must contain at least the
+    # configured minimum, avoiding one-class travel days. Three sessions is
+    # preferred whenever the weekly load permits it.
     # ------------------------------------------------------------------
     for sec, sec_sess in section_sessions.items():
         sec_ivs = []
@@ -300,23 +351,27 @@ def solve(data):
                 is_on_day.append(b)
 
             minimum = int(config['min_sessions_per_active_day'])
-            if minimum >= 2:
-                model.Add(sum(is_on_day) >= minimum)
-            else:
-                day_active = model.NewBoolVar(f"section_{sec}_day_{d}_active")
-                model.Add(sum(is_on_day) > 0).OnlyEnforceIf(day_active)
-                model.Add(sum(is_on_day) == 0).OnlyEnforceIf(day_active.Not())
-                model.Add(sum(is_on_day) >= minimum).OnlyEnforceIf(day_active)
+            day_active = model.NewBoolVar(f"section_{sec}_day_{d}_active")
+            model.Add(sum(is_on_day) > 0).OnlyEnforceIf(day_active)
+            model.Add(sum(is_on_day) == 0).OnlyEnforceIf(day_active.Not())
+            model.Add(sum(is_on_day) >= minimum).OnlyEnforceIf(day_active)
             preferred = int(config.get('preferred_sessions_per_active_day', 3))
             if minimum >= 2 and preferred > minimum:
                 shortfall = model.NewIntVar(0, preferred, f"section_{sec}_day_{d}_compactness")
-                model.Add(shortfall >= preferred - sum(is_on_day))
+                model.Add(shortfall >= preferred - sum(is_on_day)).OnlyEnforceIf(day_active)
+                model.Add(shortfall == 0).OnlyEnforceIf(day_active.Not())
                 section_compactness_penalties.append(shortfall)
 
     # ------------------------------------------------------------------
     # Teacher max daily ticks (hard cap)
     # ------------------------------------------------------------------
     teacher_max = {t['id']: t['max_daily_ticks'] for t in data['teachers']}
+    blocked_teacher_ticks = {}
+    for blocked in blocked_sessions:
+        teacher_id = blocked.get('teacher')
+        if teacher_id is not None:
+            key = (teacher_id, int(blocked['day']))
+            blocked_teacher_ticks[key] = blocked_teacher_ticks.get(key, 0) + int(blocked['length'])
     for t, t_sess in teacher_sessions.items():
         cap = teacher_max.get(t)
         if cap is None:
@@ -331,7 +386,7 @@ def solve(data):
                 model.Add(len_var == sessions[s]['len']).OnlyEnforceIf(b)
                 model.Add(len_var == 0).OnlyEnforceIf(b.Not())
                 day_ticks.append(len_var)
-            model.Add(sum(day_ticks) <= cap)
+            model.Add(sum(day_ticks) + blocked_teacher_ticks.get((t, d), 0) <= cap)
 
     # ------------------------------------------------------------------
     # Soft goal: borrowed-room distance
@@ -354,10 +409,11 @@ def solve(data):
     compactness_weight = max_variation_cost + max_soft_cost + 1
     borrowed = [var for (sid, rid), var in room_alloc.items()
                 if rooms[rid]['dept'] != batch_home[sessions[sid]['batch']]]
-    model.Minimize((max_soft_cost + max_variation_cost + 1) * sum(borrowed)
-                   + compactness_weight * sum(section_compactness_penalties)
-                   + sum(v * c for v, c in zip(obj_vars, obj_coeffs))
-                   + sum(variation_penalties))
+    if not config.get('feasibility_only', False):
+        model.Minimize((max_soft_cost + max_variation_cost + 1) * sum(borrowed)
+                       + compactness_weight * sum(section_compactness_penalties)
+                       + sum(v * c for v, c in zip(obj_vars, obj_coeffs))
+                       + sum(variation_penalties))
 
     # ------------------------------------------------------------------
     # Solve

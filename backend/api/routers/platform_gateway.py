@@ -245,6 +245,44 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
             qualified_pairs = {(row["course_id"], row["teacher_id"]) for row in qualified_rows}
             if not submitted_pairs.issubset(qualified_pairs):
                 raise HTTPException(status_code=409, detail="Teacher-course assignments changed. Refresh the catalog and generate again.")
+
+        submitted_rooms = {}
+        for room in payload.get("rooms", []):
+            try:
+                room_id = str(UUID(str(room.get("id", ""))))
+            except ValueError:
+                raise HTTPException(status_code=400, detail="A timetable room identifier is invalid.") from None
+            submitted_rooms[room_id] = room
+        if len(submitted_rooms) != len(payload.get("rooms", [])):
+            raise HTTPException(status_code=400, detail="Timetable rooms require unique identifiers.")
+        if submitted_rooms:
+            room_rows = conn.execute(
+                """SELECT room.id::text,room.department_id::text,room.room_type,
+                          COALESCE(room.capacity,60)::int AS capacity,
+                          ARRAY(SELECT grant_row.department_id::text
+                                  FROM room_department_grants grant_row
+                                 WHERE grant_row.room_id=room.id AND grant_row.revoked_at IS NULL) AS allowed_departments
+                     FROM rooms room
+                    WHERE room.organization_id=%s AND room.id=ANY(%s::uuid[]) AND room.archived_at IS NULL""",
+                (user["organization_id"], list(submitted_rooms)),
+            ).fetchall()
+            authoritative_rooms = {row["id"]: row for row in room_rows}
+            for room_id, submitted in submitted_rooms.items():
+                row = authoritative_rooms.get(room_id)
+                try:
+                    submitted_capacity = int(submitted.get("capacity") or 60)
+                except (TypeError, ValueError):
+                    raise HTTPException(status_code=400, detail="A timetable room capacity is invalid.") from None
+                submitted_allowed = {str(value) for value in submitted.get("allowed_departments", [])}
+                expected_allowed = {str(value) for value in (row["allowed_departments"] if row else [])}
+                if (not row or str(submitted.get("dept")) != row["department_id"]
+                        or submitted.get("type") != row["room_type"]
+                        or submitted_capacity != row["capacity"]
+                        or submitted_allowed != expected_allowed):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Room ownership, capacity, or sharing approvals changed. Refresh the catalog and generate again.",
+                    )
     referenced = {
         str(item.get(key))
         for collection, key in (("teachers", "home_dept"), ("rooms", "dept"), ("batches", "dept"))

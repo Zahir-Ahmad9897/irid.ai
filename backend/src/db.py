@@ -1,27 +1,50 @@
 """PostgreSQL persistence for operational and audit events."""
 
+import logging
 import os
 from uuid import uuid4
 from contextlib import contextmanager
 
+from psycopg import OperationalError
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
+
+logger = logging.getLogger(__name__)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is required; SQLite is no longer supported")
 
+DB_POOL_MIN = int(os.getenv("DB_POOL_MIN", "1"))
+DB_POOL_MAX = int(os.getenv("DB_POOL_MAX", "10"))
+DB_POOL_TIMEOUT_SECONDS = float(os.getenv("DB_POOL_TIMEOUT_SECONDS", "5"))
+DB_POOL_STARTUP_TIMEOUT_SECONDS = float(os.getenv("DB_POOL_STARTUP_TIMEOUT_SECONDS", "10"))
+DB_CONNECT_TIMEOUT_SECONDS = int(os.getenv("DB_CONNECT_TIMEOUT_SECONDS", "5"))
+DB_STATEMENT_TIMEOUT_MS = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "5000"))
+
+if not (0 <= DB_POOL_MIN <= DB_POOL_MAX and DB_POOL_MAX > 0):
+    raise RuntimeError("DB pool sizes must satisfy 0 <= DB_POOL_MIN <= DB_POOL_MAX.")
+if min(DB_POOL_TIMEOUT_SECONDS, DB_POOL_STARTUP_TIMEOUT_SECONDS, DB_CONNECT_TIMEOUT_SECONDS,
+       DB_STATEMENT_TIMEOUT_MS) <= 0:
+    raise RuntimeError("Database timeout settings must be positive.")
+
+
+class DatabaseUnavailableError(RuntimeError):
+    """A bounded database acquisition or operation could not complete."""
+
+
 POOL = ConnectionPool(
     conninfo=DATABASE_URL,
-    min_size=int(os.getenv("DB_POOL_MIN", "1")),
-    max_size=int(os.getenv("DB_POOL_MAX", "10")),
-    kwargs={"row_factory": dict_row},
+    min_size=DB_POOL_MIN,
+    max_size=DB_POOL_MAX,
+    timeout=DB_POOL_TIMEOUT_SECONDS,
+    kwargs={"row_factory": dict_row, "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS},
     open=False,
 )
 
 
 def init_db() -> None:
-    POOL.open(wait=True)
+    POOL.open(wait=True, timeout=DB_POOL_STARTUP_TIMEOUT_SECONDS)
 
 
 def close_db() -> None:
@@ -30,8 +53,16 @@ def close_db() -> None:
 
 @contextmanager
 def get_db():
-    with POOL.connection() as conn:
-        yield conn
+    try:
+        with POOL.connection(timeout=DB_POOL_TIMEOUT_SECONDS) as conn:
+            conn.execute(
+                "SELECT set_config('statement_timeout', %s, true)",
+                (f"{DB_STATEMENT_TIMEOUT_MS}ms",),
+            )
+            yield conn
+    except (OperationalError, PoolTimeout) as exc:
+        logger.error("database_unavailable error_type=%s", type(exc).__name__)
+        raise DatabaseUnavailableError("Database temporarily unavailable.") from exc
 
 
 @contextmanager
@@ -40,10 +71,26 @@ def get_tenant_db(organization_id: str):
     tenant = str(organization_id or "").strip()
     if not tenant:
         raise ValueError("Organization scope is required.")
-    with POOL.connection() as conn:
-        with conn.transaction():
-            conn.execute("SELECT set_config('iridai.tenant_id', %s, true)", (tenant,))
-            yield conn
+    try:
+        with POOL.connection(timeout=DB_POOL_TIMEOUT_SECONDS) as conn:
+            with conn.transaction():
+                conn.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    (f"{DB_STATEMENT_TIMEOUT_MS}ms",),
+                )
+                conn.execute("SELECT set_config('iridai.tenant_id', %s, true)", (tenant,))
+                yield conn
+    except (OperationalError, PoolTimeout) as exc:
+        logger.error("tenant_database_unavailable error_type=%s", type(exc).__name__)
+        raise DatabaseUnavailableError("Database temporarily unavailable.") from exc
+
+
+def database_ready() -> bool:
+    try:
+        with get_db() as conn:
+            return bool(conn.execute("SELECT 1 AS ready").fetchone())
+    except DatabaseUnavailableError:
+        return False
 
 
 def insert_log(
@@ -89,6 +136,7 @@ def insert_biometric_identity(
     semester_id: str | None = None,
     batch_number: str | None = None,
     enrollment_year: int | None = None,
+    intake_term: str = "fall",
     course_offering_ids: list[str] | None = None,
     idempotency_key: str | None = None,
     request_fingerprint: str | None = None,
@@ -149,16 +197,16 @@ def insert_biometric_identity(
             if existing:
                 person_id = existing["id"]
                 conn.execute(
-                    "UPDATE people SET name=%s,enrolled_by_user_id=%s,semester_id=NULL,batch_number=%s,enrollment_year=%s,intake_term='fall',updated_at=NOW() WHERE id=%s",
-                    (display_name, enrolled_by_user_id, batch_number, enrollment_year, person_id),
+                    "UPDATE people SET name=%s,enrolled_by_user_id=%s,batch_number=%s,enrollment_year=%s,intake_term=%s,updated_at=NOW() WHERE id=%s",
+                    (display_name, enrolled_by_user_id, batch_number, enrollment_year, intake_term, person_id),
                 )
             else:
                 person_id = str(uuid4())
                 conn.execute(
                     """INSERT INTO people
                        (id,organization_id,department_id,person_type,registration_number,name,enrollment_status,enrolled_by_user_id,semester_id,batch_number,enrollment_year,intake_term)
-                       VALUES (%s,%s,%s,%s,%s,%s,'not_enrolled',%s,NULL,%s,%s,'fall')""",
-                    (person_id, organization_id, department_id, person_type, registration_number, display_name, enrolled_by_user_id, batch_number, enrollment_year),
+                       VALUES (%s,%s,%s,%s,%s,%s,'not_enrolled',%s,NULL,%s,%s,%s)""",
+                    (person_id, organization_id, department_id, person_type, registration_number, display_name, enrolled_by_user_id, batch_number, enrollment_year, intake_term),
                 )
             for offering_id in course_offering_ids or []:
                 conn.execute(
@@ -320,6 +368,22 @@ def list_enrollment_reconciliation_scope() -> list[dict]:
             "SELECT organization_id,person_id::text,enrollment_state FROM biometric_identity_records "
             "WHERE archived_at IS NULL",
         ).fetchall()
+
+
+def has_current_biometric_identity(organization_id: str, person_id: str) -> bool:
+    """Recheck ownership immediately before orphan-vector compensation.
+
+    Enrollment writes PostgreSQL before Qdrant. A fresh database check therefore
+    prevents the reconciliation worker from deleting a vector that appeared
+    after its initial database snapshot but belongs to a newly committed pending
+    operation.
+    """
+    with get_db() as conn:
+        return bool(conn.execute(
+            "SELECT 1 FROM biometric_identity_records "
+            "WHERE organization_id=%s AND person_id=%s AND archived_at IS NULL",
+            (organization_id, person_id),
+        ).fetchone())
 
 
 def mark_active_enrollment_inconsistent(organization_id: str, person_id: str) -> None:

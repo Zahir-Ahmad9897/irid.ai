@@ -7,6 +7,11 @@ from api.deps import (get_capacity, get_recognizer, limit_attendance_recognition
 from api.schemas import Base64RecognitionRequest, RecognitionResponse
 from api.services.attendance import get_teacher_session_camera_id
 from api.services.recognition import recognize_faces
+from src.config import (
+    DEFAULT_SIMILARITY_THRESHOLD,
+    MAX_SIMILARITY_THRESHOLD,
+    MIN_SIMILARITY_THRESHOLD,
+)
 
 router = APIRouter(tags=["attendance"])
 
@@ -20,7 +25,11 @@ async def recognize_attendance(
     session_id: str,
     file: UploadFile = File(...),
     stream_id: str = Form(..., min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"),
-    threshold: float = Form(0.4, ge=-1.0, le=1.0),  # compatibility; server policy is authoritative
+    threshold: float = Form(
+        DEFAULT_SIMILARITY_THRESHOLD,
+        ge=MIN_SIMILARITY_THRESHOLD,
+        le=MAX_SIMILARITY_THRESHOLD,
+    ),  # compatibility; server policy is authoritative
     recognition_stream: str | None = Header(None, alias="X-Recognition-Stream"),
     user: dict = Depends(require_attendance_user),
     _rate_limit=Depends(limit_attendance_recognition),

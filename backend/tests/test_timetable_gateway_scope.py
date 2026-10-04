@@ -117,3 +117,59 @@ def test_external_manual_payload_rejects_section_from_another_semester():
         _validate_timetable_scope(payload, user)
     assert exc.value.status_code == 400
     assert "section" in exc.value.detail.lower()
+
+
+def test_institution_room_grants_are_revalidated_server_side(monkeypatch):
+    room_id = "33333333-3333-3333-3333-333333333333"
+    department_id = "11111111-1111-1111-1111-111111111111"
+
+    class Result:
+        def __init__(self, *, one=None, many=None):
+            self.one = one
+            self.many = many or []
+
+        def fetchone(self):
+            return self.one
+
+        def fetchall(self):
+            return self.many
+
+    class Connection:
+        @staticmethod
+        def execute(sql, _params):
+            if "FROM organization_settings" in sql:
+                return Result(one={"day_start": "08:00:00", "day_end": "17:00:00", "break_start": "13:00:00", "break_end": "14:00:00"})
+            if "FROM departments" in sql:
+                return Result(many=[{"id": department_id}])
+            if "FROM rooms room" in sql:
+                return Result(many=[{
+                    "id": room_id, "department_id": department_id, "room_type": "lab",
+                    "capacity": 30, "allowed_departments": [],
+                }])
+            return Result(many=[])
+
+    @contextmanager
+    def get_db():
+        yield Connection()
+
+    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(get_db=get_db))
+    user = {
+        "organization_id": "org-a", "organization_role": "org_admin",
+        "department_ids": [], "modules": ["timetable"],
+    }
+    request_payload = {
+        "data_source": "system",
+        "config": {"day_start_time": "08:00", "day_end_time": "17:00", "break_start_time": "13:00", "break_end_time": "14:00"},
+        "departments": [{"id": department_id}],
+        "rooms": [{
+            "id": room_id, "dept": department_id, "type": "lab", "capacity": 30,
+            "allowed_departments": ["22222222-2222-2222-2222-222222222222"],
+        }],
+        "batches": [], "courses": [], "teachers": [],
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        _validate_timetable_scope(request_payload, user)
+
+    assert exc.value.status_code == 409
+    assert "sharing approvals changed" in exc.value.detail

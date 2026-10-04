@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="irid.ai">
+  <rect width="64" height="64" rx="16" fill="#071a2f"/>
+  <path d="M20 17h-3v9m27-9h3v9M20 47h-3v-9m27 9h3v-9" fill="none" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/>
+  <path d="M23 31c2.5-7 15.5-7 18 0-2.5 7-15.5 7-18 0Z" fill="none" stroke="#60a5fa" stroke-width="3"/>
+  <circle cx="32" cy="31" r="4" fill="#67e8f9"/>
+</svg>

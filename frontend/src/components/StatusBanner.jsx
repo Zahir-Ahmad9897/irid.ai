@@ -36,8 +36,8 @@ export default function StatusBanner({ type = 'info', message, onDismiss }) {
   const { bg, text, border, Icon } = styles[type] || styles.info;
 
   return (
-    <div className={`flex items-start gap-sm rounded-lg px-md py-sm ${bg} ${text} ${border} animate-fade-in`} role="status">
-      <Icon className="w-5 h-5 shrink-0 mt-0.5" />
+    <div className={`flex items-start gap-sm rounded-lg px-md py-sm ${bg} ${text} ${border} animate-fade-in`} role={type === 'error' ? 'alert' : 'status'} aria-live={type === 'error' ? 'assertive' : 'polite'}>
+      <Icon className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
       <p className="text-body-sm font-medium flex-1">{message}</p>
       {onDismiss && (
         <button
@@ -46,7 +46,7 @@ export default function StatusBanner({ type = 'info', message, onDismiss }) {
           className="shrink-0 opacity-70 hover:opacity-100 transition-opacity"
           aria-label="Dismiss"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
     </div>

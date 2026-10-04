@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { auth } from './auth.js';
 import { db } from './db.js';
 import { MODULES } from './modules.js';
+import { randomUUID } from 'node:crypto';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,20 +30,26 @@ export function createPublicSignupRouter() {
     let createdUser;
     try {
       createdUser = (await auth.api.createUser({ body: { name, email, password, role: 'user' } })).user;
+      // Close the short provisioning window before any membership is created.
+      // Better Auth rejects banned users before the application session hook runs.
+      await db.query(`UPDATE "user" SET banned=TRUE WHERE id=$1`, [createdUser.id]);
       if (accountType === 'external_user') {
-        await db.query(`INSERT INTO external_timetable_subscriptions(user_id,status,plan,changed_by_user_id) VALUES($1,'active','alpha',$1)`, [createdUser.id]);
+        await db.query(`INSERT INTO external_timetable_subscriptions(user_id,status,plan,changed_by_user_id) VALUES($1,'pending','alpha',$1)`, [createdUser.id]);
         await db.query(`INSERT INTO external_timetable_workspaces(user_id) VALUES($1)`, [createdUser.id]);
+        await db.query(`INSERT INTO public_signup_requests(id,user_id,account_type,requested_plan) VALUES($1,$2,'external_user','alpha')`, [randomUUID(), createdUser.id]);
       } else {
         const organization = await auth.api.createOrganization({ body: {
           name: organizationName, slug: organizationSlug, userId: createdUser.id,
         } });
         await db.query(`UPDATE member SET role='org_admin' WHERE "userId"=$1 AND "organizationId"=$2`, [createdUser.id, organization.id]);
+        await db.query(`UPDATE organization SET lifecycle_status='pending',lifecycle_changed_at=NOW(),lifecycle_changed_by_user_id=$2 WHERE id=$1`, [organization.id, createdUser.id]);
         for (const moduleKey of MODULES) {
-          await db.query(`INSERT INTO organization_entitlements(organization_id,module_key,status,changed_by_user_id) VALUES($1,$2,'active',$3) ON CONFLICT(organization_id,module_key) DO UPDATE SET status='active',changed_by_user_id=EXCLUDED.changed_by_user_id,changed_at=NOW()`, [organization.id,moduleKey,createdUser.id]);
+          await db.query(`INSERT INTO organization_entitlements(organization_id,module_key,status,changed_by_user_id) VALUES($1,$2,'suspended',$3) ON CONFLICT(organization_id,module_key) DO UPDATE SET status='suspended',changed_by_user_id=EXCLUDED.changed_by_user_id,changed_at=NOW()`, [organization.id,moduleKey,createdUser.id]);
         }
         await db.query(`INSERT INTO organization_settings(organization_id) VALUES($1) ON CONFLICT DO NOTHING`, [organization.id]);
+        await db.query(`INSERT INTO public_signup_requests(id,user_id,account_type,organization_id,requested_plan) VALUES($1,$2,'org_admin',$3,'alpha')`, [randomUUID(), createdUser.id, organization.id]);
       }
-      return response.status(201).json({ accountType, email: createdUser.email });
+      return response.status(202).json({ accountType, email: createdUser.email, status: 'pending' });
     } catch (cause) {
       if (createdUser?.id) {
         try { await auth.api.removeUser({ body: { userId: createdUser.id } }); } catch { /* best effort rollback */ }

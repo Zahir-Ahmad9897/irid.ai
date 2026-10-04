@@ -19,10 +19,11 @@ from src.config import (
     ARCFACE_MODEL_VERSION,
     DEFAULT_ONNX_MODEL_PATH,
     DEFAULT_SIMILARITY_THRESHOLD,
-    SCRFD_DET_SIZE,
-    SCRFD_MODEL_NAME,
     LIVENESS_LIVE_THRESHOLD,
     LIVENESS_SPOOF_THRESHOLD,
+    SCRFD_DET_SIZE,
+    SCRFD_MODEL_NAME,
+    validate_similarity_threshold,
 )
 from src.liveness import (
     LivenessDetector,
@@ -192,6 +193,7 @@ class FaceRecognizer:
         }
 
     def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float, department_ids=None, person_ids=None) -> tuple[str, str | None, Optional[float], bool]:
+        threshold = validate_similarity_threshold(threshold)
         candidates = self.vector_store.search(
             organization_id, embedding, model_version=self.model_version, limit=20,
             **({"department_ids": department_ids} if department_ids is not None else {}),
@@ -223,6 +225,7 @@ class FaceRecognizer:
     ) -> List[Dict[str, Any]]:
         if not str(organization_id or "").strip():
             raise ValueError("Organization context is required for recognition.")
+        threshold = validate_similarity_threshold(threshold)
         if mode not in {"image", "video"}:
             raise ValueError("Recognition mode must be 'image' or 'video'.")
         if mode == "video" and not stream_key:

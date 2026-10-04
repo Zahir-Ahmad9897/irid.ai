@@ -16,7 +16,7 @@ test('organization directory uses academic registrations and exposes department 
 
 test('managed people expose validated edit and audited delete controls', () => {
   assert.match(directory, /Edit<\/button>/);
-  assert.match(directory, /Delete profile/);
+  assert.match(directory, /Archive profile/);
   assert.match(directory, /Expected completion:/);
   assert.match(api, /updatePerson:/);
   assert.match(api, /archivePerson:/);

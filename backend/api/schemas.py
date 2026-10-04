@@ -7,6 +7,8 @@ Pydantic schemas for request validation and API response formatting.
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
+from src.config import MAX_SIMILARITY_THRESHOLD, MIN_SIMILARITY_THRESHOLD
+
 
 class EnrollmentResponse(BaseModel):
     """Response schema for face enrollment endpoint."""
@@ -97,6 +99,7 @@ class Base64EnrollmentRequest(Base64Image):
     semester_id: Optional[str] = Field(None, min_length=36, max_length=36)
     batch_number: Optional[str] = Field(None, min_length=1, max_length=80)
     enrollment_year: Optional[int] = Field(None, ge=2000, le=2100)
+    intake_term: Literal["fall", "spring"] = "fall"
     course_offering_ids: List[str] = Field(default_factory=list, max_length=30)
     consent_purpose: Optional[str] = Field(None, min_length=1, max_length=160)
     consent_legal_basis: Optional[Literal["consent", "legitimate_interest", "legal_obligation", "contract"]] = None
@@ -105,7 +108,14 @@ class Base64EnrollmentRequest(Base64Image):
 
 
 class Base64RecognitionRequest(Base64Image):
-    threshold: float = Field(default=0.4, ge=-1.0, le=1.0)
+    # Retained for wire compatibility. The server currently applies its
+    # calibrated policy value, but unsafe client values still fail validation.
+    threshold: float = Field(
+        default=0.4,
+        ge=MIN_SIMILARITY_THRESHOLD,
+        le=MAX_SIMILARITY_THRESHOLD,
+        description="Cosine-similarity threshold compatibility field; server policy is authoritative.",
+    )
     mode: Literal["image", "video"] = "image"
     stream_id: Optional[str] = Field(None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     camera_id: Optional[str] = Field(None, min_length=36, max_length=36)

@@ -9,6 +9,7 @@ import AcademicAdministration from '../components/AcademicAdministration.jsx';
 import CameraAdministration from '../components/CameraAdministration.jsx';
 import OrganizationDepartmentDirectory from '../components/OrganizationDepartmentDirectory.jsx';
 import CredentialPasswordField from '../components/CredentialPasswordField.jsx';
+import SignupApprovalQueue from '../components/SignupApprovalQueue.jsx';
 
 const emptyAccount = { name: '', email: '', password: '' };
 
@@ -81,7 +82,7 @@ export default function AdministrationPage() {
   return <div className="max-w-5xl mx-auto space-y-lg"><header className="flex items-start gap-md">
     <div className="w-11 h-11 rounded-lg bg-primary-subtle grid place-items-center"><ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" /></div>
     <div><h1 className="text-headline-lg text-on-surface">{departmentOnly ? 'Academic setup' : 'Administration'}</h1><p className="text-body-sm text-on-surface-muted mt-xs">{departmentOnly ? 'Manage teachers, rooms, semesters, courses and the weekly timetable for your assigned department.' : 'Provisioned accounts only. Access is enforced by the authentication service.'}</p></div></header>
-    {isSuperAdmin && <><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /><ExternalTimetableDirectory /></>}{isOrgAdmin && <section className="space-y-md" aria-labelledby="department-administration-title">
+    {isSuperAdmin && <><SignupApprovalQueue onReviewed={() => setDirectoryVersion((value) => value + 1)} /><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /><ExternalTimetableDirectory /></>}{isOrgAdmin && <section className="space-y-md" aria-labelledby="department-administration-title">
       <button type="button" onClick={() => setDepartmentsExpanded((current) => !current)} aria-expanded={departmentsExpanded} aria-controls="department-administration-content" className="flat-card flex w-full items-start justify-between gap-md p-lg text-left transition-colors hover:border-primary hover:bg-surface-hover">
         <span className="flex items-start gap-md"><Building2 className="mt-xs h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span><span id="department-administration-title" className="block text-headline-md text-on-surface">Enroll department</span><span className="mt-xs block text-body-sm text-on-surface-muted">Open the department details form and manage enrolled departments.</span></span></span>
         <ChevronDown className={`h-5 w-5 shrink-0 text-on-surface-muted transition-transform ${departmentsExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />

@@ -41,7 +41,7 @@ class Pool:
     def __init__(self, connection):
         self.connection_instance = connection
 
-    def connection(self):
+    def connection(self, timeout=None):
         return ConnectionContext(self.connection_instance)
 
 
@@ -52,6 +52,7 @@ class TenantDatabaseContextTests(unittest.TestCase):
             with get_tenant_db("org-a") as scoped:
                 self.assertIs(scoped, connection)
         self.assertEqual(connection.calls, [
+            ("SELECT set_config('statement_timeout', %s, true)", ("5000ms",)),
             ("SELECT set_config('iridai.tenant_id', %s, true)", ("org-a",)),
         ])
 

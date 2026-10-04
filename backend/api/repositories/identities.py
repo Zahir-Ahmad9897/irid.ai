@@ -78,6 +78,36 @@ def get_active_record_in_departments(identity_id, organization_id, department_id
         ).fetchone()
 
 
+def get_active_person_for_sample(person_id, organization_id, department_ids=None):
+    params = [person_id, organization_id]
+    department_clause = ""
+    if department_ids is not None:
+        department_clause = " AND b.department_id::text = ANY(%s::text[])"
+        params.append(department_ids or [])
+    with get_db() as conn:
+        return conn.execute(
+            """SELECT b.id,b.person_id::text AS person_id,b.department_id::text AS department_id,
+                      b.display_name,p.person_type
+                 FROM biometric_identity_records b
+                 JOIN people p ON p.id=b.person_id
+                WHERE b.person_id::text=%s AND b.organization_id=%s
+                  AND b.archived_at IS NULL AND b.enrollment_state='active'"""
+            + department_clause,
+            tuple(params),
+        ).fetchone()
+
+
+def record_sample_added(organization_id, department_id, person_id, actor_id, samples_count):
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO tenant_audit_events "
+            "(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values) "
+            "VALUES(%s,%s,%s,'ADD_BIOMETRIC_SAMPLE','biometric_identity',%s,%s::jsonb)",
+            (organization_id, department_id, actor_id, person_id,
+             json.dumps({"samplesCount": samples_count})),
+        )
+
+
 def insert_deletion_request(organization_id, record, requested_by, reason) -> str:
     request_id = str(uuid4())
     try:

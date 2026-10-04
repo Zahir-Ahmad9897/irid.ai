@@ -28,7 +28,7 @@ export default {
 
         // ── Primary (Cobalt) ──
         primary: 'var(--accent-primary)',
-        'on-primary': '#FFFFFF',
+        'on-primary': 'var(--on-primary-text)',
         'primary-soft': 'var(--accent-primary-soft)',
         secondary: 'var(--accent-secondary)',
         'secondary-hover': 'var(--accent-secondary-hover)',

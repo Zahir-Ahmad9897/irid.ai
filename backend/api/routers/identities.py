@@ -1,19 +1,38 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Header, status
 
 from api.deps import (
     ensure_department_admin,
     ensure_org_admin,
+    get_capacity,
     get_recognizer,
+    limit_enrollment,
     limit_identity_deletion,
     require_enrollment_user,
     require_security_user,
 )
-from api.schemas import IdentityDeletionResponse, IdentitySummary
+from api.core.image_io import decode_base64_image
+from api.core.inference import execute_inference
+from api.schemas import Base64Image, EnrollmentResponse, IdentityDeletionResponse, IdentitySummary
 from api.schemas_admin import DeleteAllPayload, DeletionRequestPayload, DeletionReviewPayload
 from api.security import require_admin
 from api.services import identities as svc
+from api.services.enrollment import append_person_sample
 
 router = APIRouter(tags=["identities"])
+
+
+@router.post("/people/{person_id}/biometric-samples", response_model=EnrollmentResponse,
+             summary="Add a recognition sample to an existing person")
+async def add_biometric_sample(
+    person_id: str, payload: Base64Image,
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key", min_length=8, max_length=128),
+    user: dict = Depends(require_enrollment_user), recognizer=Depends(get_recognizer),
+    capacity=Depends(get_capacity), _rate_limit=Depends(limit_enrollment),
+):
+    return await execute_inference(
+        capacity,
+        lambda: append_person_sample(recognizer, user, person_id, decode_base64_image(payload.image_base64), idempotency_key),
+    )
 
 
 @router.get("/identities", response_model=list[IdentitySummary], status_code=status.HTTP_200_OK,

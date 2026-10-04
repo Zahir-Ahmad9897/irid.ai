@@ -67,6 +67,11 @@ def list_incomplete(limit: int = 100):
 
 def complete_recovered(operation):
     with get_db() as conn:
+        record = conn.execute(
+            "SELECT department_id,display_name FROM biometric_identity_records "
+            "WHERE id=%s AND organization_id=%s FOR UPDATE",
+            (operation["identity_record_id"], operation["organization_id"]),
+        ).fetchone()
         conn.execute(
             "UPDATE biometric_identity_records SET archived_at=COALESCE(archived_at,NOW()) WHERE id=%s AND organization_id=%s",
             (operation["identity_record_id"], operation["organization_id"]),
@@ -74,6 +79,22 @@ def complete_recovered(operation):
         conn.execute(
             "UPDATE people SET enrollment_status='not_enrolled',updated_at=NOW() WHERE id=%s",
             (operation["person_id"],),
+        )
+        conn.execute(
+            "INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) "
+            "VALUES(%s,%s,%s,'DELETE_IDENTITY','biometric_identity',%s,%s::jsonb,%s)",
+            (
+                operation["organization_id"],
+                record["department_id"] if record else None,
+                operation["requested_by"],
+                str(operation["identity_record_id"]),
+                json.dumps({
+                    "name": record["display_name"] if record else None,
+                    "operationId": str(operation["id"]),
+                    "recovered": True,
+                }),
+                operation["reason"],
+            ),
         )
         conn.execute(
             "UPDATE biometric_operations SET state='completed',updated_at=NOW(),last_error=NULL WHERE id=%s",

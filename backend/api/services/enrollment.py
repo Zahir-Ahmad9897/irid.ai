@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 import numpy as np
 
 from api.core.errors import DomainError
-from api.repositories import academics, departments
+from api.repositories import academics, departments, identities
 from api.schemas import EnrollmentResponse
 from src.config import ARCFACE_MODEL_VERSION
 from src.db import (
@@ -28,6 +28,7 @@ class EnrollmentCommand:
     semester_id: str | None = None
     batch_number: str | None = None
     enrollment_year: int | None = None
+    intake_term: str = "fall"
     course_offering_ids: list[str] = field(default_factory=list)
     require_class_metadata: bool = False
     idempotency_key: str | None = None
@@ -64,6 +65,8 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
             raise DomainError(400, "Batch number and enrollment year are required.")
         if cmd.enrollment_year < 2000 or cmd.enrollment_year > 2100:
             raise DomainError(400, "Enrollment year must be between 2000 and 2100.")
+        if cmd.intake_term not in {"fall", "spring"}:
+            raise DomainError(400, "Intake term must be Fall or Spring.")
 
     if not departments.get_active_department(selected_department, org_id):
         raise DomainError(403, "Department is outside your organization scope.")
@@ -86,6 +89,7 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
         "semester_id": cmd.semester_id if is_student else None,
         "batch_number": (cmd.batch_number or "").strip() if is_student else None,
         "enrollment_year": cmd.enrollment_year if is_student else None,
+        "intake_term": cmd.intake_term if is_student else None,
         "course_offering_ids": sorted(set(cmd.course_offering_ids if is_student else [])),
         "model_version": ARCFACE_MODEL_VERSION,
     }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -98,6 +102,7 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
             semester_id=cmd.semester_id if is_student else None,
             batch_number=(cmd.batch_number or "").strip() if is_student else None,
             enrollment_year=cmd.enrollment_year if is_student else None,
+            intake_term=cmd.intake_term if is_student else "fall",
             course_offering_ids=cmd.course_offering_ids if is_student else [],
             idempotency_key=idempotency_key, request_fingerprint=fingerprint,
             vector_point_id=vector_point_id,
@@ -143,4 +148,34 @@ def enroll_person(recognizer, user: dict, cmd: EnrollmentCommand, image: np.ndar
     return EnrollmentResponse(
         status=result["status"], message=result["message"], enrolled_name=enrolled_name,
         samples_count=result.get("samples_count"), person_id=person_id,
+    )
+
+
+def append_person_sample(recognizer, user: dict, person_id: str, image: np.ndarray,
+                         idempotency_key: str | None = None) -> EnrollmentResponse:
+    org_id = user["organization_id"]
+    department_scope = (user.get("department_ids") or []) if user.get("organization_role") == "department_admin" else None
+    record = identities.get_active_person_for_sample(person_id, org_id, department_scope)
+    if not record:
+        raise DomainError(404, "An active biometric identity was not found in your scope.")
+    prepared = recognizer.prepare_enrollment(image)
+    if prepared["status"] == "error":
+        raise DomainError(400, prepared["message"])
+    key = (idempotency_key or str(uuid4())).strip()
+    point_id = str(uuid5(NAMESPACE_URL, f"iridai:{org_id}:{key}:sample"))
+    try:
+        result = recognizer.commit_enrollment(
+            VectorIdentity(
+                organization_id=org_id, person_id=record["person_id"], display_name=record["display_name"],
+                department_id=record["department_id"], person_type=record["person_type"],
+                model_version=ARCFACE_MODEL_VERSION,
+            ),
+            prepared["embedding"], point_id=point_id, idempotency_key=key,
+        )
+        identities.record_sample_added(org_id, record["department_id"], record["person_id"], user["sub"], result.get("samples_count"))
+    except (VectorStoreError, VectorValidationError) as exc:
+        raise DomainError(503, "The biometric sample could not be committed safely.") from exc
+    return EnrollmentResponse(
+        status=result["status"], message=result["message"], enrolled_name=result["enrolled_name"],
+        samples_count=result.get("samples_count"), person_id=record["person_id"],
     )

@@ -138,3 +138,21 @@ def test_preflight_explains_same_teacher_section_daily_rule(tmp_path, capsys):
     assert "Dr Repeat has 3 weekly sessions with section s" in output
     assert "only 2 active day(s)" in output
     assert "only once per day" in output
+
+
+def test_preflight_explains_section_with_too_few_sessions_for_daily_policy(tmp_path, capsys):
+    data = payload("17:00")
+    data["config"].update({"min_sessions_per_active_day": 2, "preferred_sessions_per_active_day": 3})
+    data["courses"] = [{
+        "id": "single", "teacher": "t0", "batch": "b", "credit_hours": 1,
+        "session_hours": 1, "sessions_per_week": 1, "req_room_type": "lecture", "is_merged": False,
+    }]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(SystemExit):
+        preflight(path)
+
+    output = capsys.readouterr().out
+    assert "section s has only 1 weekly session(s)" in output
+    assert "Add another weekly session or lower the minimum sessions-per-day policy" in output

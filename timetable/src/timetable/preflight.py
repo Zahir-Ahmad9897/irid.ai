@@ -19,6 +19,19 @@ def preflight(input_file):
     errors = []
     warnings = []
 
+    working_days = cfg.get('working_days')
+    if not isinstance(working_days, list) or not working_days or len(working_days) > 7 \
+            or len(set(working_days)) != len(working_days):
+        errors.append('[GLOBAL] Working days must contain between one and seven unique day names.')
+    try:
+        minimum_sessions = int(cfg.get('min_sessions_per_active_day', 1))
+        preferred_sessions = int(cfg.get('preferred_sessions_per_active_day', minimum_sessions))
+    except (TypeError, ValueError):
+        minimum_sessions = 0
+        preferred_sessions = -1
+    if minimum_sessions < 1 or preferred_sessions < minimum_sessions:
+        errors.append('[GLOBAL] Daily section density must use a minimum of at least one session and a preferred value no smaller than the minimum.')
+
     # ---- basic reference checks ----
     t_ids = {t['id'] for t in data['teachers']}
     for c in data['courses']:
@@ -46,7 +59,7 @@ def preflight(input_file):
 
     morning_block   = brk_start - day_start
     afternoon_block = day_end - brk_end
-    num_days = len(cfg['working_days'])
+    num_days = len(working_days) if isinstance(working_days, list) else 0
 
     # ---- lookups ----
     department_names = {d['id']: d.get('name') or d.get('code') or d['id'] for d in data['departments']}
@@ -72,6 +85,7 @@ def preflight(input_file):
     need = {}   # (dept, room_type) -> ticks
     lens = {}   # room_type -> set of session lengths
     section_need = {}
+    section_session_count = {}
     section_names = {s['id']: s.get('name') or s.get('code') or s['id'] for s in data['sections']}
     teacher_need = {}
     teacher_available_days = {}
@@ -107,6 +121,7 @@ def preflight(input_file):
         teacher_available_days.setdefault(c['teacher'], set()).update(batch_active_days.get(c['batch'], range(num_days)))
         for section_id in course_sections:
             section_need[section_id] = section_need.get(section_id, 0) + course_ticks
+            section_session_count[section_id] = section_session_count.get(section_id, 0) + n
             teacher_section_sessions[(c['teacher'], section_id)] = teacher_section_sessions.get((c['teacher'], section_id), 0) + n
         lens.setdefault(t, set()).add(L)
 
@@ -122,6 +137,15 @@ def preflight(input_file):
                 f"but its {len(batch_active_days.get(section_batch, range(num_days)))} active day(s) provide only "
                 f"{_hours(section_weekly_ticks, tick_min)} around the break. Add active days, extend the teaching day, "
                 "or reduce course sessions."
+            )
+        scheduled_sessions = section_session_count.get(section_id, 0)
+        if 0 < scheduled_sessions < minimum_sessions:
+            dept_name = department_names.get(batch_dept.get(section_batch), batch_dept.get(section_batch, 'Unknown department'))
+            errors.append(
+                f"[SECTION] {dept_name}, {batch_names.get(section_batch, section_batch)}, "
+                f"section {section_names.get(section_id, section_id)} has only {scheduled_sessions} weekly session(s), "
+                f"but every used teaching day requires at least {minimum_sessions}. Add another weekly session or lower "
+                "the minimum sessions-per-day policy."
             )
 
     teacher_names = {t['id']: t.get('name', t['id']) for t in data['teachers']}

@@ -34,4 +34,19 @@
 - Acceptance: the asynchronous job survives page navigation/reload, shows a success state, and exposes edit/export actions when complete.
 # FR-TIMETABLE-SECTION-DAY-001 — Productive section days
 
-Every configured active weekday for a semester section must contain at least two sessions. The optimizer should prefer three sessions per active day when the weekly load permits it. If the course load cannot satisfy the hard two-session minimum across all configured days, generation must return an actionable infeasibility result instead of a one-class travel day.
+Configured weekdays are the days on which a semester section may be scheduled;
+they are not mandatory attendance days. Every weekday the generated section
+actually uses must contain at least two sessions. The optimizer should prefer
+three sessions per used day when the weekly load permits it. If a section has too
+few weekly sessions to satisfy the minimum on even one used day, generation must
+return an actionable message explaining that the operator must add sessions or
+lower the daily-density policy.
+
+## FR-TIMETABLE-005 — Scalable generation and diagnostics
+
+- Goal: generate from both institution catalogs and authenticated external-client workspaces without assuming fixed department, teacher, room, section, or course identities.
+- Preconditions: identifiers are unique; references resolve; weekdays, time boundaries, session duration/frequency, ownership, qualifications, capacity, and sharing data are valid.
+- Expected: small scopes use the global home-preferred model; large multi-department scopes may use conflict-safe decomposition with earlier shared-resource placements reserved for later departments.
+- Failure: distinguish invalid input, proven infeasibility, and search timeout. Return concrete remediation such as adding share-capable rooms, increasing seat capacity, adding available weekdays, extending the teaching day, reducing teacher workload, assigning a qualified teacher, adding sessions, lowering the daily-density policy, narrowing scope, or retrying a timed-out search.
+- Authorization: institution resources and sharing grants are revalidated by trusted services; external clients can generate only from their private manual workspace.
+- Acceptance: the configured live six-department dataset generates one complete conflict-free draft; regression cases cover feasible dynamic resources, room-capacity failure, room-hour failure, teacher overload, unavailable weekdays, malformed references, and timeout messaging.

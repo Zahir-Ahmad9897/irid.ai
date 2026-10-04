@@ -44,6 +44,12 @@ services:
       - PYTHONUNBUFFERED=1
       - ENVIRONMENT=${ENVIRONMENT:-development}
       - DATABASE_URL=postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai
+      - DB_POOL_MIN=${DB_POOL_MIN:-1}
+      - DB_POOL_MAX=${DB_POOL_MAX:-10}
+      - DB_POOL_TIMEOUT_SECONDS=${DB_POOL_TIMEOUT_SECONDS:-5}
+      - DB_POOL_STARTUP_TIMEOUT_SECONDS=${DB_POOL_STARTUP_TIMEOUT_SECONDS:-10}
+      - DB_CONNECT_TIMEOUT_SECONDS=${DB_CONNECT_TIMEOUT_SECONDS:-5}
+      - DB_STATEMENT_TIMEOUT_MS=${DB_STATEMENT_TIMEOUT_MS:-5000}
       - AUTH_JWKS_URL=http://127.0.0.1:3005/api/auth/jwks
       - INTERNAL_AUTH_URL=http://127.0.0.1:3005
       - INTERNAL_TIMETABLE_URL=http://127.0.0.1:8020
@@ -70,6 +76,7 @@ services:
       - PRELOAD_LIVENESS=true
       - WARMUP_MODELS=true
       - NODE_ENV=${NODE_ENV:-development}
+      - ATTENDANCE_TEST_MODE=${ATTENDANCE_TEST_MODE:-true}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-development-secret-change-before-production}
       - BETTER_AUTH_URL=http://localhost:3000
       - TRUSTED_ORIGINS=http://localhost:3000,http://localhost:5173

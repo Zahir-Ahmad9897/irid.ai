@@ -68,7 +68,7 @@ def test_identity_search_forwards_roster_filter(recognizer):
     assert recognizer.vector_store.search.call_args.kwargs["person_ids"] == ["person-a"]
 
 
-@pytest.mark.parametrize("score,threshold,matched", [(0.4, 0.4, True), (0.3999, 0.4, False), (0.9001, 0.9, True)])
+@pytest.mark.parametrize("score,threshold,matched", [(0.4, 0.4, True), (0.3999, 0.4, False), (0.8001, 0.8, True)])
 def test_acceptance_threshold_is_preserved(recognizer, score, threshold, matched):
     recognizer.vector_store.results = [candidate(score)]
     name, person_id, returned_score, decision = recognizer._identify_embedding("org-a", np.ones(512), threshold)
@@ -80,6 +80,12 @@ def test_acceptance_threshold_is_preserved(recognizer, score, threshold, matched
 def test_correct_top_candidate_below_threshold_is_unknown(recognizer):
     recognizer.vector_store.results = [candidate(0.79)]
     assert recognizer._identify_embedding("org-a", np.ones(512), 0.8) == ("Unknown", None, 0.79, False)
+
+
+@pytest.mark.parametrize("threshold", [-1.0, 0.2999, 0.8001, 1.0, float("nan"), float("inf")])
+def test_recognizer_rejects_thresholds_outside_approved_range(recognizer, threshold):
+    with pytest.raises(ValueError, match="Similarity threshold"):
+        recognizer.recognize(np.zeros((10, 10, 3)), "org-a", threshold=threshold)
 
 
 def test_empty_gallery_is_unknown(recognizer):

@@ -20,13 +20,15 @@
 
 - **Goal:** Authorized administrators can correct enrollment metadata.
 - **Expected behavior:** Name and registration identifier are required; student batch/intake data and faculty specialization are validated by type. Expected completion remains system-derived.
+- **Account behavior:** A linked login email is editable. Passwords are never returned or prefilled; administrators may enter a matching new-password pair of at least 12 characters, after which existing sessions are revoked. Blank password fields preserve the current credential.
 - **Authorization:** Organization administrators may select any active department in their organization. Department administrators are limited to assigned departments.
 - **Acceptance:** A saved correction is immediately visible in the directory and produces a tenant audit event.
 
 ## FR-DELETE-010 — Safe profile archival
 
 - **Goal:** Authorized administrators can remove erroneous academic directory profiles without leaving biometric or scheduling state inconsistent.
-- **Expected behavior:** Profiles without active biometric data can be archived with a reason. Active student course enrollments are dropped. Faculty with active course offerings are rejected with a remediation message.
-- **Failure behavior:** Active biometric records block profile archival and direct the administrator to the audited biometric deletion workflow.
-- **Authorization:** Organization administrators may archive across the organization; department administrators only within assigned departments.
-- **Acceptance:** Archival is transactional, tenant scoped, audited, and never leaves an active biometric identity pointing at an archived person.
+- **Expected behavior:** Profiles without active biometric data can be archived with a reason. Active student course enrollments are dropped. Faculty and person rows receive an archive timestamp while all foreign-key-referenced scheduling, attendance, and assessment history remains stored.
+- **Failure behavior:** Active biometric records block profile archival and direct the administrator to the audited biometric deletion workflow. A department administrator cannot archive faculty whose active teaching assignment extends outside that administrator's department scope.
+- **Authorization:** Organization administrators may edit and archive any student or faculty profile in their organization. Department administrators may edit and archive only profiles in assigned departments; cross-department faculty cleanup requires an organization administrator.
+- **Acceptance:** Archival is transactional, tenant scoped, audited, never leaves an active biometric identity pointing at an archived person, and does not erase historical academic evidence.
+- **Discovery and recovery:** Archived profiles are excluded by default. Authorized administrators can include archived profiles in directory search and restore an archived profile within the same organization and department scope.

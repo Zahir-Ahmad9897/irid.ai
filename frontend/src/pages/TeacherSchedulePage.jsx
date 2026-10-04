@@ -1,14 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   Camera,
-  CalendarPlus,
   Loader2,
   Play,
   Square,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import StatusBanner from "../components/StatusBanner.jsx";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
+import WebcamPreflight from "../components/WebcamPreflight.jsx";
 import ClassAttendanceHistory from "../components/ClassAttendanceHistory.jsx";
 import { managementApi } from "../management-api.js";
 import { classStartValidation, currentClassWindow, nextClassDate } from "../schedule-policy.js";
@@ -23,15 +25,7 @@ const days = [
   "Saturday",
   "Sunday",
 ];
-const attendanceStatuses = [
-  "unresolved",
-  "present",
-  "absent",
-  "late",
-  "excused",
-];
-
-function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
+function StartClassPanel({ entry, rooms, testingMode, pending, onStart, onCancel, panelRef }) {
   const scheduledDate = nextClassDate(
     entry.dayOfWeek,
     entry.effectiveFrom,
@@ -46,12 +40,14 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
     () => currentClassWindow(timetableDuration, entry.organizationNow),
     [entry.organizationNow, timetableDuration],
   );
-  const [customize, setCustomize] = useState(true);
-  const [roomConfirmed, setRoomConfirmed] = useState(false);
+  const [customize, setCustomize] = useState(false);
+  const [roomConfirmed, setRoomConfirmed] = useState(true);
+  const [testingWebcam, setTestingWebcam] = useState(false);
+  const [captureMode, setCaptureMode] = useState("teacher_device");
   const [values, setValues] = useState({
     actualRoomId: entry.roomId,
-    actualStart: currentWindow.start,
-    actualEnd: currentWindow.end,
+    actualStart: scheduledStart,
+    actualEnd: scheduledEnd,
     overrideReason: "",
   });
   const changed =
@@ -64,6 +60,8 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
     actualEnd: values.actualEnd,
     changed,
     overrideReason: values.overrideReason,
+    now: entry.organizationNow,
+    daySettings: testingMode ? null : entry.daySettings,
   });
 
   const submit = (captureMode) =>
@@ -79,7 +77,9 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
 
   return (
     <section
-      className="flat-card p-lg space-y-md"
+      ref={panelRef}
+      tabIndex={-1}
+      className="flat-card scroll-mt-24 p-lg space-y-md"
       aria-labelledby="start-class-title"
     >
       <div>
@@ -87,6 +87,9 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
         <h2 id="start-class-title" className="text-headline-md">
           Start {entry.courseTitle}
         </h2>
+        <p className="mt-xs text-caption font-semibold text-on-surface-muted">
+          Semester {entry.semester} · Section {entry.sectionCode}
+        </p>
         <p className="text-body-sm text-on-surface-muted mt-xs">
           Start now using the normal class duration, or choose another valid time in the course period.
         </p>
@@ -142,7 +145,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           }
           return !current;
         })}
-        className="btn-secondary min-h-[44px] px-md rounded-md"
+        className="btn-primary min-h-[44px] px-md rounded-md"
       >
         {customize ? "Use next timetable time" : "Start now or choose another time"}
       </button>
@@ -220,11 +223,22 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           )}
         </div>
       )}
+      <fieldset className="space-y-sm">
+        <legend className="text-label-md">Attendance camera</legend>
+        <label className={`flex min-h-[44px] items-start gap-sm rounded-md border p-md ${captureMode === "teacher_device" ? "border-primary bg-primary-soft" : "border-border-subtle"}`}>
+          <input type="radio" name="capture-mode" value="teacher_device" checked={captureMode === "teacher_device"} onChange={() => setCaptureMode("teacher_device")} />
+          <span><strong className="block">This device webcam · default</strong><span className="text-body-sm text-on-surface-muted">Preview the webcam before the class session starts.</span></span>
+        </label>
+        <label className={`flex min-h-[44px] items-start gap-sm rounded-md border p-md ${captureMode === "room_camera" ? "border-primary bg-primary-soft" : "border-border-subtle"}`}>
+          <input type="radio" name="capture-mode" value="room_camera" checked={captureMode === "room_camera"} disabled={!selectedRoom?.cameraId} onChange={() => setCaptureMode("room_camera")} />
+          <span><strong className="block">Room camera</strong><span className="text-body-sm text-on-surface-muted">{selectedRoom?.cameraId ? `Use the enabled attendance camera in ${selectedRoom.code}.` : "This room has no enabled attendance camera."}</span></span>
+        </label>
+      </fieldset>
       <div className="flex flex-wrap gap-sm">
         <button
           type="button"
-          onClick={() => submit("room_camera")}
-          disabled={pending || Boolean(validationMessage) || !roomConfirmed || !selectedRoom?.cameraId}
+          onClick={() => captureMode === "teacher_device" ? setTestingWebcam(true) : submit("room_camera")}
+          disabled={pending || Boolean(validationMessage) || !roomConfirmed || (captureMode === "room_camera" && !selectedRoom?.cameraId)}
           className="btn-primary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center"
         >
           {pending ? (
@@ -232,16 +246,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
           ) : (
             <Play className="w-4 h-4" aria-hidden="true" />
           )}
-          Start with room camera
-        </button>
-        <button
-          type="button"
-          onClick={() => submit("teacher_device")}
-          disabled={pending || Boolean(validationMessage) || !roomConfirmed}
-          className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex gap-sm items-center"
-        >
-          <Camera className="w-4 h-4" aria-hidden="true" />
-          Use this webcam
+          {captureMode === "teacher_device" ? "Preview webcam and start" : "Start with room camera"}
         </button>
         <button
           type="button"
@@ -257,6 +262,7 @@ function StartClassPanel({ entry, rooms, pending, onStart, onCancel }) {
         </p>
       )}
       {!roomConfirmed && <p role="status" className="text-body-sm text-status-warning">Select the room to verify where this class is taking place.</p>}
+      {testingWebcam && <WebcamPreflight onClose={() => setTestingWebcam(false)} onConfirm={() => submit("teacher_device")} />}
     </section>
   );
 }
@@ -266,6 +272,8 @@ export default function TeacherSchedulePage() {
   const [selected, setSelected] = useState(null);
   const [review, setReview] = useState(null);
   const [webcamSession, setWebcamSession] = useState(null);
+  const startPanelRef = useRef(null);
+  const reviewPanelRef = useRef(null);
   const [state, setState] = useState({
     pending: false,
     error: "",
@@ -275,7 +283,13 @@ export default function TeacherSchedulePage() {
     () =>
       managementApi
         .teacherSchedule()
-        .then(setData)
+        .then((next) => {
+          setData(next);
+          if (next.automaticallyEnded > 0) {
+            setWebcamSession(null);
+            setState((old) => ({ ...old, success: `${next.automaticallyEnded} class session ended at its configured time. The camera is off and attendance is ready for review.` }));
+          }
+        })
         .catch((error) =>
           setState((old) => ({ ...old, error: error.message })),
         ),
@@ -286,6 +300,18 @@ export default function TeacherSchedulePage() {
     const timer = setInterval(load, 15_000);
     return () => clearInterval(timer);
   }, [load]);
+  useEffect(() => {
+    if (!selected || !startPanelRef.current) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    startPanelRef.current.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    startPanelRef.current.focus({ preventScroll: true });
+  }, [selected]);
+  useEffect(() => {
+    if (!review || !reviewPanelRef.current) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    reviewPanelRef.current.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+    reviewPanelRef.current.focus({ preventScroll: true });
+  }, [review]);
 
   const start = async (input) => {
     setState({ pending: true, error: "", success: "" });
@@ -313,13 +339,16 @@ export default function TeacherSchedulePage() {
   };
   const openReview = async (sessionId, stop = false) => {
     setState({ pending: true, error: "", success: "" });
-    if (stop && webcamSession?.activeSessionId === sessionId) setWebcamSession(null);
+    // Unmounting the camera panel releases the browser MediaStream immediately;
+    // do not keep the webcam active while the end-class request is in flight.
+    if (stop) setWebcamSession(null);
     try {
       const result = stop
         ? await managementApi.endClass(sessionId)
         : await managementApi.sessionAttendance(sessionId);
       setReview({
         ...result,
+        reviewConfirmed: false,
         students: result.students.map((student) => ({
           ...student,
           status: student.status,
@@ -341,6 +370,7 @@ export default function TeacherSchedulePage() {
   const setStudent = (id, key, value) =>
     setReview((old) => ({
       ...old,
+      reviewConfirmed: false,
       students: old.students.map((student) =>
         student.id === id ? { ...student, [key]: value } : student,
       ),
@@ -402,6 +432,7 @@ export default function TeacherSchedulePage() {
       </header>
       {state.error && <StatusBanner type="error" message={state.error} />}
       {state.success && <StatusBanner type="success" message={state.success} />}
+      {data.testingMode && <StatusBanner type="warning" message="Attendance testing mode is active. Active-day, timetable-period, break-hour and 16-class limits are temporarily disabled; teacher, room and camera concurrency protections still apply." />}
       <div className="space-y-md">
         {timetable.map((entry) => (
           <article
@@ -412,8 +443,10 @@ export default function TeacherSchedulePage() {
             <div>
               <p className="text-label-md text-primary">{entry.courseCode}</p>
               <h2 className="text-headline-md">{entry.courseTitle}</h2>
-              <p className="text-body-sm text-on-surface-muted mt-xs">
-                {entry.department} · {entry.semester}
+              <p className="mt-xs flex flex-wrap items-center gap-xs text-caption text-on-surface-muted">
+                <span>{entry.department}</span>
+                <span className="rounded-full border border-border-subtle bg-surface-base px-sm py-0.5 font-semibold text-on-surface">Semester {entry.semester}</span>
+                <span className="rounded-full border border-border-subtle bg-surface-base px-sm py-0.5 font-semibold text-on-surface">Section {entry.sectionCode}</span>
               </p>
               <p className="text-body-sm mt-xs">
                 {days[entry.dayOfWeek]} {entry.startTime.slice(0, 5)}–
@@ -455,21 +488,14 @@ export default function TeacherSchedulePage() {
               <div className="flex flex-wrap gap-sm">
                 <button
                   type="button"
-                  onClick={() => openReview(entry.activeSessionId)}
-                  className="btn-primary min-h-[44px] px-lg rounded-md"
-                >
-                  {entry.sessionState === "submitted" ? "Edit submitted attendance" : "Review attendance"}
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
                     setSelected({ ...entry, scheduleNext: true });
                     setState((old) => ({ ...old, error: "", success: "" }));
                   }}
-                  className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
+                  className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
                 >
-                  <CalendarPlus className="w-4 h-4" aria-hidden="true" />
-                  Start another class
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                  Start class
                 </button>
               </div>
             ) : (
@@ -492,20 +518,28 @@ export default function TeacherSchedulePage() {
             </div>}
           </article>
         ))}
-        {!timetable.length && (
+        {!timetable.length && (data.approvedCourses?.length ? (
+          <section className="flat-card p-lg" aria-labelledby="approved-courses-title">
+            <h2 id="approved-courses-title" className="text-headline-md">Courses awaiting timetable placement</h2>
+            <p className="mt-xs text-body-sm text-on-surface-muted">Course approval makes you eligible; it does not assign the applied class. An administrator must assign the offering to your teacher profile.</p>
+            <ul className="mt-md divide-y divide-border-subtle">{data.approvedCourses.map((course) => <li key={course.id} className="py-sm text-body-sm"><span className="font-semibold">{course.code} — {course.title}</span><span className="block text-caption text-on-surface-muted">{course.departmentCode} — {course.departmentName}</span><span className={`mt-xs block text-caption ${course.assignedTeacherNames ? 'text-status-warning' : 'text-on-surface-muted'}`}>{course.assignedTeacherNames ? `The applied timetable currently assigns this course to ${course.assignedTeacherNames}. Ask an academic administrator to change the assigned teacher.` : 'No applied timetable offering is assigned to you yet.'}</span></li>)}</ul>
+          </section>
+        ) : (
           <div className="flat-card p-xl text-center text-on-surface-muted">
-            No courses are assigned to you.
+            No approved or scheduled courses are linked to this teacher account.
           </div>
-        )}
+        ))}
       </div>
       {selected && (
         <StartClassPanel
           key={`${selected.id}:${selected.scheduleNext ? "next" : "current"}`}
           entry={selected}
           rooms={data.rooms}
+          testingMode={data.testingMode}
           pending={state.pending}
           onStart={start}
           onCancel={() => setSelected(null)}
+          panelRef={startPanelRef}
         />
       )}
       {webcamSession && (
@@ -517,7 +551,9 @@ export default function TeacherSchedulePage() {
       )}
       {review && (
         <section
-          className="flat-card overflow-hidden"
+          ref={reviewPanelRef}
+          tabIndex={-1}
+          className="flat-card scroll-mt-24 overflow-hidden"
           aria-labelledby="review-title"
         >
           <div className="p-lg border-b border-border-subtle">
@@ -525,17 +561,17 @@ export default function TeacherSchedulePage() {
               Attendance review
             </h2>
             <p className="text-body-sm text-on-surface-muted mt-xs">
-              Live matches are pre-confirmed. Review students who were not
-              verified.
+              The camera is off. Green checks are present; red crosses are absent. Verify the complete class roster before submission.
             </p>
+            <div className="mt-md flex flex-wrap gap-sm text-caption font-semibold"><span className="rounded-full bg-status-success-bg px-sm py-xs text-status-success">{review.students.filter((student) => student.status === "present").length} present</span><span className="rounded-full bg-status-error-bg px-sm py-xs text-status-error">{review.students.filter((student) => student.status === "absent").length} absent</span><span className="rounded-full bg-surface-base px-sm py-xs text-on-surface-muted">{review.students.length} students</span></div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-body-sm">
               <thead>
                 <tr className="border-b">
                   <th className="px-lg py-sm">Student</th>
-                  <th>Evidence</th>
-                  <th>Status</th>
+                  <th>Camera evidence</th>
+                  <th className="text-center">Attendance</th>
                   <th>Reason</th>
                 </tr>
               </thead>
@@ -552,20 +588,21 @@ export default function TeacherSchedulePage() {
                         {student.registrationNumber || "No registration number"}
                       </span>
                     </td>
-                    <td>{student.evidenceStatus.replaceAll("_", " ")}</td>
+                    <td className="capitalize">{student.evidenceStatus.replaceAll("_", " ")}</td>
                     <td>
-                      <select
-                        className="input-flat min-h-[40px] px-sm rounded"
-                        value={student.status}
+                      <label className={`mx-auto flex min-h-[44px] w-fit cursor-pointer items-center gap-sm rounded-full border px-md py-xs font-semibold ${student.status === "present" ? "border-status-success-border bg-status-success-bg text-status-success" : "border-status-error-border bg-status-error-bg text-status-error"}`}>
+                        <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={student.status === "present"}
                         disabled={review.state === "finalized" && (!review.teacherEditableUntil || new Date(review.teacherEditableUntil) <= new Date())}
                         onChange={(event) =>
-                          setStudent(student.id, "status", event.target.value)
+                          setStudent(student.id, "status", event.target.checked ? "present" : "absent")
                         }
-                      >
-                        {attendanceStatuses.map((status) => (
-                          <option key={status}>{status}</option>
-                        ))}
-                      </select>
+                        />
+                        {student.status === "present" ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <XCircle className="h-5 w-5" aria-hidden="true" />}
+                        {student.status === "present" ? "Present" : "Absent"}
+                      </label>
                     </td>
                     <td>
                       <input
@@ -584,14 +621,21 @@ export default function TeacherSchedulePage() {
             </table>
           </div>
           <div className="p-lg">
-            {(review.state !== "finalized" || (review.teacherEditableUntil && new Date(review.teacherEditableUntil) > new Date())) ? <button
+            {(review.state !== "finalized" || (review.teacherEditableUntil && new Date(review.teacherEditableUntil) > new Date())) ? (!review.reviewConfirmed ? <button
+              type="button"
+              onClick={() => setReview((current) => ({ ...current, reviewConfirmed: true }))}
+              disabled={state.pending || !review.students.length}
+              className="btn-primary min-h-[44px] px-lg rounded-md"
+            >
+              I reviewed attendance
+            </button> : <button
               type="button"
               onClick={finalize}
               disabled={state.pending}
               className="btn-primary min-h-[44px] px-lg rounded-md"
             >
               {state.pending ? "Saving…" : review.state === "finalized" ? "Save attendance changes" : "Submit attendance"}
-            </button> : <p role="status" className="text-body-sm text-on-surface-muted">This attendance is read-only because the teacher editing window has closed.</p>}
+            </button>) : <p role="status" className="text-body-sm text-on-surface-muted">This attendance is read-only because the teacher editing window has closed.</p>}
             {review.teacherEditableUntil && <p className="mt-sm text-body-sm text-on-surface-muted">Teacher editing closes: {new Date(review.teacherEditableUntil).toLocaleString()}. After that, an administrator must record the correction and reason.</p>}
           </div>
         </section>

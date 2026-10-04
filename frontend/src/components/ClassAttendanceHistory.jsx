@@ -20,10 +20,10 @@ export default function ClassAttendanceHistory({ sessions, onReview, pending }) 
       {visible.map((session) => {
         const open = expanded === session.sessionId;
         return (
-          <li key={session.sessionId}>
+          <li key={session.sessionId} className="relative">
             <button
               type="button"
-              className="w-full min-h-[48px] px-md py-sm flex items-center justify-between gap-md text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              className={`w-full min-h-[56px] px-md py-sm flex items-center justify-between gap-md text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${session.state !== "active" ? "pr-40" : ""}`}
               aria-expanded={open}
               aria-controls={`class-${session.sessionId}`}
               onClick={() => setExpanded(open ? null : session.sessionId)}
@@ -39,6 +39,9 @@ export default function ClassAttendanceHistory({ sessions, onReview, pending }) 
                 {open ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
               </span>
             </button>
+            {session.state !== "active" && <button type="button" className="absolute right-sm top-2 min-h-[40px] rounded-md px-sm text-caption font-semibold text-primary hover:bg-primary-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" disabled={pending} onClick={() => onReview(session.sessionId)}>
+              {session.state === "finalized" ? "View attendance" : "Review attendance"}
+            </button>}
             {open && (
               <div id={`class-${session.sessionId}`} className="px-md pb-md bg-surface-base">
                 <dl className="grid grid-cols-2 gap-xs text-body-sm sm:grid-cols-5 py-sm">
@@ -48,11 +51,6 @@ export default function ClassAttendanceHistory({ sessions, onReview, pending }) 
                   <div><dt className="text-caption text-on-surface-muted">Excused</dt><dd>{session.excused}</dd></div>
                   <div><dt className="text-caption text-on-surface-muted">Unresolved</dt><dd>{session.unresolved}</dd></div>
                 </dl>
-                {session.state !== "active" && (
-                  <button type="button" className="btn-secondary min-h-[44px] px-md rounded-md" disabled={pending} onClick={() => onReview(session.sessionId)}>
-                    {session.state === "finalized" ? "View attendance" : "Review attendance"}
-                  </button>
-                )}
               </div>
             )}
           </li>

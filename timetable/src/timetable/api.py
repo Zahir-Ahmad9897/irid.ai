@@ -35,15 +35,15 @@ JobStatus = Literal["queued", "running", "completed", "failed"]
 class GenerateRequest(BaseModel):
     """Matches the shape solver.py / preflight.py already expect (input.json)."""
     config: dict
-    departments: list[dict]
-    teachers: list[dict]
-    rooms: list[dict]
+    departments: list[dict] = Field(max_length=200)
+    teachers: list[dict] = Field(max_length=5000)
+    rooms: list[dict] = Field(max_length=5000)
     # Organization-wide generation can legitimately include every active
     # semester across all departments. Keep a bounded input without imposing
     # the former single-department limit.
     batches: list[dict] = Field(max_length=64)
-    sections: list[dict]
-    courses: list[dict]
+    sections: list[dict] = Field(max_length=5000)
+    courses: list[dict] = Field(max_length=20000)
 
 
 class GenerateAccepted(BaseModel):
@@ -93,12 +93,20 @@ def _run_job(job_id: str, payload: dict) -> None:
             result = generate_home_first(payload)
 
         if result["status"] not in ("OPTIMAL", "FEASIBLE"):
+            if result["status"] == "UNKNOWN":
+                fallback_error = (
+                    "Timetable search reached its time limit before finding a complete draft. "
+                    "Try fewer departments, reduce optional room sharing, or retry with a different generation seed."
+                )
+            else:
+                fallback_error = (
+                    "No feasible timetable could be built. Check each semester's available weekdays, teacher workload, "
+                    "room/lab sharing permissions, room capacity, and the configured teaching-day length."
+                )
             _set_job(
                 job_id, status="completed", solver_status=result["status"],
                 sessions=[], warnings=warnings,
-                error=result.get("error") or
-                      "No feasible timetable could be built. Check each semester's active days, teacher workload, "
-                      "room/lab sharing permissions, room capacity, and the configured teaching-day length.",
+                error=result.get("error") or fallback_error,
             )
             return
 
@@ -109,6 +117,8 @@ def _run_job(job_id: str, payload: dict) -> None:
         )
     except KeyError:
         _set_job(job_id, status="failed", error="Timetable generation failed because a course references an inactive or missing academic resource.")
+    except ValueError as exc:
+        _set_job(job_id, status="failed", error=str(exc))
     except Exception:  # noqa: BLE001 — never expose internal identifiers or stack details
         _set_job(job_id, status="failed", error="Timetable generation failed unexpectedly. Review the selected academic resources.")
 
