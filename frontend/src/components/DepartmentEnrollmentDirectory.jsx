@@ -26,6 +26,7 @@ export default function DepartmentEnrollmentDirectory({ organizationWide = false
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const messageRef = useRef(null);
+  const actionPanelRef = useRef(null);
   const clearEditPhotos = (draft = editing) => (draft?.photoPreviews || []).forEach((url) => URL.revokeObjectURL(url));
   const closeEditor = () => { clearEditPhotos(); setEditing(null); };
   const selectEditPhotos = (selected) => {
@@ -84,6 +85,14 @@ export default function DepartmentEnrollmentDirectory({ organizationWide = false
       messageRef.current?.focus({ preventScroll: true });
     });
   }, [message]);
+
+  useEffect(() => {
+    if (!editing && !deletion) return;
+    window.requestAnimationFrame(() => {
+      actionPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      actionPanelRef.current?.focus({ preventScroll: true });
+    });
+  }, [editing?.id, deletion?.id]);
 
   const saveEdit = async (event) => {
     event.preventDefault(); setBusy(true); setMessage(null);
@@ -163,7 +172,7 @@ export default function DepartmentEnrollmentDirectory({ organizationWide = false
     </section>
     {message && <div ref={messageRef} tabIndex={-1} className="scroll-mt-24 outline-none"><StatusBanner type={message.type} message={message.text}/></div>}
 
-    {editing && <section role="dialog" aria-modal="true" aria-labelledby="edit-person-title" className="sticky-action-panel flat-card border-primary p-lg"><h2 id="edit-person-title" className="text-headline-md">Edit {editing.personType === 'faculty' ? 'faculty' : 'student'} profile</h2><form onSubmit={saveEdit} className="mt-md grid gap-md sm:grid-cols-2">
+    {editing && <section ref={actionPanelRef} tabIndex={-1} aria-labelledby="edit-person-title" className="admin-action-panel flat-card border-primary p-lg"><h2 id="edit-person-title" className="text-headline-md">Edit {editing.personType === 'faculty' ? 'faculty' : 'student'} profile</h2><form onSubmit={saveEdit} className="mt-md grid gap-md sm:grid-cols-2">
       <label className="text-label-md">Full name *<input required value={editing.name||''} onChange={(e)=>setEditing({...editing,name:e.target.value})} className="input-flat mt-xs min-h-[44px] w-full rounded-md px-md"/></label>
       <label className="text-label-md">{editing.personType==='faculty'?'Teacher ID':'Registration number'} *<input required value={editing.registrationNumber||''} onChange={(e)=>setEditing({...editing,registrationNumber:e.target.value})} className="input-flat mt-xs min-h-[44px] w-full rounded-md px-md"/></label>
       {organizationWide ? <label className="text-label-md">Department *<select required value={editing.departmentId||''} onChange={(e)=>setEditing({...editing,departmentId:e.target.value})} className="input-flat mt-xs min-h-[44px] w-full rounded-md px-md">{departments.map((department)=><option key={department.id} value={department.id}>{department.code} — {department.name}</option>)}</select></label> : <input type="hidden" value={editing.departmentId||''} readOnly/>}
@@ -176,6 +185,6 @@ export default function DepartmentEnrollmentDirectory({ organizationWide = false
       <div className="sm:col-span-2 flex gap-sm"><button disabled={busy} className="btn-primary min-h-[44px] rounded-md px-lg">{busy ? 'Saving…' : 'Save changes'}</button><button type="button" disabled={busy} onClick={closeEditor} className="btn-secondary min-h-[44px] rounded-md px-lg">Cancel</button></div>
     </form></section>}
 
-    {deletion && <section role="alertdialog" aria-modal="true" aria-labelledby="delete-person-title" className="sticky-action-panel flat-card space-y-md border-status-error-border p-lg"><div><h2 id="delete-person-title" className="text-headline-md">Archive {deletion.name}</h2><p className="text-body-sm text-on-surface-muted">This removes the profile from active lists without deleting referenced database history. You can find and restore it later with Include archived profiles.</p></div><label className="block text-label-md">Archive reason *<textarea value={reason} onChange={(e)=>setReason(e.target.value)} maxLength="500" className="input-flat mt-xs min-h-[88px] w-full rounded-md p-md"/></label><div className="flex gap-sm"><button type="button" disabled={busy||reason.trim().length<5} onClick={confirmDelete} className="min-h-[44px] rounded-md bg-status-error px-lg font-semibold text-white disabled:opacity-40">Archive profile</button><button type="button" onClick={()=>setDeletion(null)} className="btn-secondary min-h-[44px] rounded-md px-lg">Cancel</button></div></section>}
+    {deletion && <section ref={actionPanelRef} tabIndex={-1} role="alert" aria-labelledby="delete-person-title" className="admin-action-panel flat-card space-y-md border-status-error-border p-lg"><div><h2 id="delete-person-title" className="text-headline-md">Archive {deletion.name}</h2><p className="text-body-sm text-on-surface-muted">This removes the profile from active lists without deleting referenced database history. You can find and restore it later with Include archived profiles.</p></div><label className="block text-label-md">Archive reason *<textarea value={reason} onChange={(e)=>setReason(e.target.value)} maxLength="500" className="input-flat mt-xs min-h-[88px] w-full rounded-md p-md"/></label><div className="flex gap-sm"><button type="button" disabled={busy||reason.trim().length<5} onClick={confirmDelete} className="min-h-[44px] rounded-md bg-status-error px-lg font-semibold text-white disabled:opacity-40">Archive profile</button><button type="button" onClick={()=>setDeletion(null)} className="btn-secondary min-h-[44px] rounded-md px-lg">Cancel</button></div></section>}
   </div>;
 }

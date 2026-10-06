@@ -5,12 +5,12 @@
 /* ── Design tokens ────────────────────────────────────── */
 :root {
   /* Light neutral surfaces */
-  --bg-color: #F4F5ED;
-  --surface-base: #F4F5ED;
+  --bg-color: #F5F9FF;
+  --surface-base: #F5F9FF;
   --surface-elevated: #FFFFFF;
   --surface-card: #FFFFFF;
-  --surface-hover: #FFF4E5;
-  --auth-background: #F4F5ED;
+  --surface-hover: #EAF3FF;
+  --auth-background: #F5F9FF;
   --auth-card-background: #FFFFFF;
   
   /* Text */
@@ -20,18 +20,18 @@
 
   /* Borders */
   --border-subtle: #DEDFD3;
-  --border-hover: #CFB48E;
+  --border-hover: #93C5FD;
 
-  /* Primary Accent (Warm Orange) */
-  --accent-primary: #E38614;
-  --accent-primary-hover: #C8730D;
-  --accent-primary-soft: rgba(227, 134, 20, 0.13);
+  /* Primary Accent (accessible light blue) */
+  --accent-primary: #2563EB;
+  --accent-primary-hover: #1D4ED8;
+  --accent-primary-soft: rgba(37, 99, 235, 0.11);
   --on-primary-text: #FFFFFF;
 
-  /* Secondary Accent (Amber) */
-  --accent-secondary: #CF8121;
-  --accent-secondary-hover: #AF6815;
-  --accent-secondary-soft: rgba(207, 129, 33, 0.13);
+  /* Secondary Accent (blue) */
+  --accent-secondary: #3B82F6;
+  --accent-secondary-hover: #2563EB;
+  --accent-secondary-soft: rgba(59, 130, 246, 0.12);
 
   /* Status Colors */
   --status-success: #047857;
@@ -42,13 +42,13 @@
   --status-error-bg: rgba(225, 29, 72, 0.12);
   --status-error-border: rgba(225, 29, 72, 0.25);
   
-  --status-warning: #92400E;
-  --status-warning-bg: rgba(245, 158, 11, 0.12);
-  --status-warning-border: rgba(245, 158, 11, 0.25);
+  --status-warning: #2563EB;
+  --status-warning-bg: rgba(37, 99, 235, 0.10);
+  --status-warning-border: rgba(37, 99, 235, 0.30);
   
-  --status-info: #CF8121;
-  --status-info-bg: rgba(207, 129, 33, 0.12);
-  --status-info-border: rgba(207, 129, 33, 0.28);
+  --status-info: #2563EB;
+  --status-info-bg: rgba(37, 99, 235, 0.10);
+  --status-info-border: rgba(37, 99, 235, 0.30);
 
   /* Elevation */
   --shadow-level-2: 0 4px 12px rgba(66, 54, 32, 0.08);
@@ -58,45 +58,63 @@
 }
 
 [data-theme='dark'] {
-  --bg-color: #050505;
-  --surface-base: #0A0A0A;
-  --surface-elevated: #121212;
-  --surface-card: #121212;
-  --surface-hover: #1C1C1A;
-  --auth-background: #050505;
-  --auth-card-background: #121212;
-  --on-surface: #F7F7F2;
-  --on-surface-variant: #D6D6CE;
-  --on-surface-muted: #ADADA4;
-  --border-subtle: #30302C;
-  --border-hover: #5B5144;
-  --accent-primary: #E38614;
-  --accent-primary-hover: #F0A13E;
-  --accent-primary-soft: rgba(227, 134, 20, 0.16);
-  --on-primary-text: #171109;
-  --accent-secondary: #CF8121;
-  --accent-secondary-hover: #E09A45;
-  --accent-secondary-soft: rgba(207, 129, 33, 0.16);
+  --bg-color: #272727;
+  --surface-base: #2E2E2E;
+  --surface-elevated: #353535;
+  --surface-card: #353535;
+  --surface-hover: #414141;
+  --auth-background: #272727;
+  --auth-card-background: #353535;
+  --on-surface: #FFFFFF;
+  --on-surface-variant: #E4E4E4;
+  --on-surface-muted: #C3C3C3;
+  --border-subtle: #4A4A4A;
+  --border-hover: #676767;
+  --accent-primary: #237A4B;
+  --accent-primary-hover: #1D6840;
+  --accent-primary-soft: rgba(35, 122, 75, 0.22);
+  --on-primary-text: #FFFFFF;
+  --accent-secondary: #2B8655;
+  --accent-secondary-hover: #237147;
+  --accent-secondary-soft: rgba(43, 134, 85, 0.20);
   --status-success: #4ade80;
   --status-success-bg: rgba(74, 222, 128, 0.12);
   --status-success-border: rgba(74, 222, 128, 0.4);
   --status-error: #fb7185;
   --status-error-bg: rgba(251, 113, 133, 0.12);
   --status-error-border: rgba(251, 113, 133, 0.4);
-  --status-warning: #fbbf24;
-  --status-warning-bg: rgba(251, 191, 36, 0.12);
-  --status-warning-border: rgba(251, 191, 36, 0.4);
-  --status-info: #F0A13E;
-  --status-info-bg: rgba(240, 161, 62, 0.12);
-  --status-info-border: rgba(240, 161, 62, 0.4);
-  --shadow-level-2: 0 4px 14px rgba(0, 0, 0, 0.45);
-  --shadow-level-3: 0 14px 34px rgba(0, 0, 0, 0.65);
+  --status-warning: #FFFFFF;
+  --status-warning-bg: #353535;
+  --status-warning-border: #FFFFFF;
+  --status-info: #FFFFFF;
+  --status-info-bg: #353535;
+  --status-info-border: #FFFFFF;
+  --shadow-level-2: 0 4px 14px rgba(0, 0, 0, 0.30);
+  --shadow-level-3: 0 14px 34px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
 
 [data-theme='dark'] .brand-wordmark,
 [data-theme='dark'] .brand-wordmark-accent {
   color: #FFFFFF;
+}
+
+/* Green is a filled-control/status-surface color in dark mode, never body text. */
+[data-theme='dark'] .text-primary,
+[data-theme='dark'] .text-status-success {
+  color: #FFFFFF;
+}
+
+.status-banner-warning {
+  color: #2563EB;
+  background-color: #EAF3FF;
+  border-color: #93C5FD;
+}
+
+[data-theme='dark'] .status-banner-warning {
+  color: #FFFFFF;
+  background-color: var(--surface-elevated);
+  border-color: #FFFFFF;
 }
 
 /* ── Base styles ──────────────────────────────────────── */
@@ -233,6 +251,33 @@ textarea:focus-visible,
     color: var(--on-surface-muted);
   }
 
+  /* Shared secondary action: visibly interactive without competing with primary actions. */
+  .btn-secondary {
+    background-color: var(--accent-primary-soft);
+    color: var(--accent-primary);
+    border: 1px solid var(--accent-primary);
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .btn-secondary:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--accent-primary-hover);
+    color: var(--accent-primary-hover);
+  }
+  .btn-secondary:active {
+    transform: scale(0.98);
+  }
+  .btn-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+    transform: none;
+  }
+
+  [data-theme='dark'] .btn-secondary,
+  [data-theme='dark'] .btn-secondary:hover {
+    color: #FFFFFF;
+  }
+
   /* Flat Input fields */
   .input-flat {
     background-color: var(--surface-base);
@@ -251,28 +296,21 @@ textarea:focus-visible,
     box-shadow: 0 0 0 1px var(--accent-primary);
   }
 
-  .sticky-action-panel,
-  section[aria-labelledby='edit-person-title'],
-  section[aria-labelledby='delete-person-title'],
-  section[aria-labelledby='remove-room-title'],
-  section[aria-labelledby='remove-course-title'],
-  section[aria-labelledby='department-action-title'],
-  section[aria-labelledby^='remove-semester-title-'],
-  form[id^='teacher-edit-'],
-  form:has([name='room-edit-code']),
-  form:has([name='course-edit-code']),
-  form:has(#replacement-admin-password),
-  div:has(> h4:first-child):has([name='semester-admin-name']) {
-    position: fixed;
-    top: 5rem;
-    right: 1rem;
-    z-index: 60;
-    width: min(36rem, calc(100vw - 2rem));
-    max-height: calc(100vh - 6rem);
-    overflow-y: auto;
+  /* Any solid primary/green surface must keep a white foreground. */
+  .bg-primary,
+  [data-theme='dark'] .bg-primary,
+  [data-theme='dark'] .btn-primary {
+    color: #FFFFFF;
+  }
+
+  .admin-action-panel,
+  .sticky-action-panel {
+    position: static;
+    width: 100%;
+    scroll-margin-top: 6rem;
     border-radius: 0.75rem;
     background-color: var(--surface-elevated);
-    box-shadow: var(--shadow-level-3);
+    box-shadow: var(--shadow-level-2);
   }
 
   /* Range slider styling */

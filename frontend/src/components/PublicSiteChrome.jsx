@@ -32,7 +32,7 @@ export function PublicHeader() {
     return () => window.removeEventListener('keydown', handleKey);
   }, [mobileOpen]);
 
-  return <header className="sticky top-0 z-50 border-b border-border-subtle bg-[#f4f5ed]/95 backdrop-blur-xl" style={{ '--accent-primary': '#e38614', '--accent-primary-hover': '#c8730d', '--accent-primary-soft': 'rgba(227,134,20,.13)', '--accent-secondary': '#cf8121' }}>
+  return <header className="sticky top-0 z-50 border-b border-border-subtle bg-surface-base/95 backdrop-blur-xl">
     <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-md sm:px-lg">
       <Link to="/" className="flex min-h-[44px] items-center" aria-label="irid.ai home"><Brand /></Link>
       <nav aria-label="Public navigation" className="hidden items-center gap-xs lg:flex">
@@ -55,7 +55,7 @@ export function PublicHeader() {
 }
 
 export function PublicFooter() {
-  return <footer className="border-t border-border-subtle bg-[#f4f5ed]" style={{ '--accent-primary': '#e38614', '--accent-primary-hover': '#c8730d', '--accent-primary-soft': 'rgba(227,134,20,.13)', '--accent-secondary': '#cf8121' }}>
+  return <footer className="border-t border-border-subtle bg-surface-base">
     <div className="mx-auto grid max-w-7xl gap-xl px-md py-12 sm:px-lg md:grid-cols-[1.5fr_1fr_1fr]">
       <div><Brand /><p className="mt-md max-w-md text-body-sm leading-6 text-on-surface-muted">Privacy-aware identity, academic, and scheduling operations for institutions that value clear controls and accountable decisions.</p><div className="mt-md inline-flex items-center gap-xs rounded-full border border-status-success-border bg-status-success-bg px-sm py-xs text-caption font-semibold text-status-success"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Human control remains in the loop</div></div>
       <div><h2 className="text-label-md uppercase tracking-[.16em] text-on-surface">Platform</h2><div className="mt-md grid gap-sm text-body-sm text-on-surface-muted"><Link className="hover:text-primary" to="/#platform">Identity & academics</Link><Link className="hover:text-primary" to="/#timetable">Timetable intelligence</Link><Link className="hover:text-primary" to="/#security">Trust architecture</Link></div></div>

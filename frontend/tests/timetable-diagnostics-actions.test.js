@@ -19,7 +19,7 @@ test('repair navigation opens the relevant academic editor', () => {
 });
 
 test('every resource readiness failure offers contextual recovery guidance', () => {
-  for (const label of ['Add or edit teachers', 'Add or edit rooms', 'Activate semesters', 'Review courses']) {
+  for (const label of ['Add or edit teachers', 'Add or edit rooms', 'Activate semesters', 'Activate teacher courses']) {
     assert.match(generator, new RegExp(label));
   }
 });

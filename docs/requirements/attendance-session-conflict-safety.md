@@ -34,6 +34,36 @@ one non-renewable 48-hour teacher correction window; after it closes, only the
 existing audited administrator-correction hierarchy applies. The independent
 gradebook submission window remains 24 hours.
 
+## FR-ATTEND-DISPOSITION-004: Reject or delete complete class attendance
+
+Goal: the owning teacher can reject generated attendance before submission or
+delete a submitted class attendance during the existing correction window
+without destroying its audit evidence.
+
+Preconditions: rejection requires a teacher-owned session in `review`;
+deletion requires a teacher-owned `finalized` session whose fixed
+`teacher_editable_until` time is still in the future. Both actions require a
+reason of 5 to 2,000 characters and active attendance access.
+
+Expected behavior: after confirming the complete roster, the interface exposes
+Submit attendance and Reject attendance. Submission makes the class finalized;
+its history row then exposes Review attendance and Delete attendance until the
+48-hour deadline. Rejection moves the session to `rejected`. Deletion moves it
+to `deleted`, removes it from teacher history and academic attendance totals,
+and retains its attendance rows plus actor, time, reason, and audit event.
+
+Failure behavior: cross-tenant, non-owning, wrong-state, expired-window, or
+invalid-reason requests fail without changing session or attendance state.
+
+Authorization: teacher ownership, organization scope, lifecycle state, and the
+48-hour deadline are enforced transactionally by the auth service; UI controls
+are informational and are not an authorization boundary.
+
+Acceptance and evidence: route contract tests assert ownership, state, reason,
+audit, history filtering, and the server-side deadline. Migration constraints
+make disposition metadata mandatory for rejected and deleted states. Reports
+continue to calculate only finalized records.
+
 ## Remaining integration verification
 
 A PostgreSQL concurrency test should race two teachers for one room/camera and race recognition against session end. The schema guards make the forbidden states unreachable, but this repository test pass does not claim a live-database concurrency proof.

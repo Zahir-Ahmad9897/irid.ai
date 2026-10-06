@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Wand2, ListChecks, CheckCircle2, Download, Pencil, Save, X, Check, Eye, EyeOff } from 'lucide-react';
+import { Loader2, Wand2, ListChecks, CheckCircle2, Download, Pencil, Save, X, Check, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
 
 const POLL_MS = 2000;
 const GENERATION_STORAGE_KEY_PREFIX = 'irid.timetable-generation.v4';
-const GENERATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const SUBJECT_COLORS = [
   { background: '#DBEAFE', border: '#93C5FD', excel: 'FFDBEAFE' },
@@ -15,7 +14,7 @@ const SUBJECT_COLORS = [
   { background: '#FCE7F3', border: '#F9A8D4', excel: 'FFFCE7F3' },
   { background: '#EDE9FE', border: '#C4B5FD', excel: 'FFEDE9FE' },
   { background: '#CFFAFE', border: '#67E8F9', excel: 'FFCFFAFE' },
-  { background: '#FFEDD5', border: '#FDBA74', excel: 'FFFFEDD5' },
+  { background: '#E0F2FE', border: '#7DD3FC', excel: 'FFE0F2FE' },
   { background: '#E2E8F0', border: '#94A3B8', excel: 'FFE2E8F0' },
 ];
 
@@ -46,7 +45,6 @@ const readGeneration = (key) => {
 const clearGeneration = (key) => {
   try { window.localStorage.removeItem(key); } catch { /* Storage can be disabled. */ }
 };
-
 const createGenerationSeed = (previousSeed) => {
   let seed;
   do {
@@ -334,7 +332,6 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const [exporting, setExporting] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
-  const [timetableHidden, setTimetableHidden] = useState(false);
   const [showReadiness, setShowReadiness] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [morningStart, setMorningStart] = useState('08:00');
@@ -364,14 +361,12 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     || (item.allowedDepartmentIds || []).some((departmentId) => selected.has(departmentId)));
   const activeSemesters = (catalog.semesters || []).filter((semester) => semester.isActive && selected.has(semester.departmentId));
   const activeSemesterIds = new Set(activeSemesters.map((item) => item.id));
-  const activeSemesterByDepartmentLevel = new Map(activeSemesters.map((item) => [`${item.departmentId}:${item.academicLevel}`, item.id]));
-  const supervisedCourses = scopedCatalogCourses.filter((course) => course.schedulingMode === 'supervised');
-  const activeCourses = scopedCatalogCourses.filter((course) => course.schedulingMode !== 'supervised').map((course) => ({
-    ...course,
-    activeSemesterId: activeSemesterByDepartmentLevel.get(`${course.departmentId}:${course.academicLevel}`),
-  })).filter((course) => course.activeSemesterId);
-  const sectionAssignments = catalog.courseSectionAssignments || [];
   const teacherAssignments = catalog.teacherCourseAssignments || [];
+  const activeCourses = scopedCatalogCourses.filter((course) => course.activeSemesterId).map((course) => ({
+    ...course,
+    activeSemesterId: course.activeSemesterId,
+  })).filter((course) => course.activeSemesterId && teacherAssignments.some((assignment) => assignment.courseId === course.id && assignment.semesterId === course.activeSemesterId));
+  const sectionAssignments = catalog.courseSectionAssignments || [];
   const scopedCourses = activeCourses.flatMap((course) => {
     const semesterAssignments = teacherAssignments.filter((assignment) => assignment.courseId === course.id
       && assignment.semesterId === course.activeSemesterId);
@@ -392,9 +387,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     if (selectedAssignment && scopedTeachers.some((teacher) => teacher.id === selectedAssignment.teacherId)) {
       return [{ ...course, solverId: course.id, assignedTeacherId: selectedAssignment.teacherId, coTeacherIds: [...new Set(semesterAssignments.map((assignment) => assignment.teacherId))], assignmentRole: selectedAssignment.role }];
     }
-    const teacher = scopedTeachers.find((item) => item.departmentId === course.departmentId && (item.approvedCourseIds || []).includes(course.id))
-      || scopedTeachers.find((item) => (item.approvedCourseIds || []).includes(course.id));
-    return teacher ? [{ ...course, solverId: course.id, assignedTeacherId: teacher.id }] : [];
+    return [];
   });
   const scheduledCourseIds = new Set(scopedCourses.map((course) => course.id));
   const missingTeacherCourses = activeCourses.filter((course) => !scheduledCourseIds.has(course.id));
@@ -411,8 +404,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     { label: 'Teachers', count: scopedTeachers.length, ok: scopedTeachers.length > 0, help: scopedTeachers.length ? (organizationAdmin ? 'Organization-wide faculty pool; cross-department use is marked in light red.' : 'Includes home and approved visiting faculty.') : 'No eligible teacher is available in the selected scope. Create a teacher and approve at least one course.', action: !scopedTeachers.length ? { label: 'Add or edit teachers', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
     { label: 'Rooms / labs', count: scopedRooms.length, ok: scopedRooms.length > 0, help: scopedRooms.length ? (organizationAdmin ? 'Organization-wide room and lab pool; borrowed use is marked in light red.' : 'Includes department rooms and explicitly shared resources.') : 'No active room or lab is available. Add one, or approve a shared resource for this department.', action: !scopedRooms.length ? { label: 'Add or edit rooms', to: '/administration#academic-scheduling', kind: 'room' } : null },
     { label: 'Active semesters / batches', count: activeSemesters.length, ok: activeSemesters.length > 0, help: activeSemesters.length ? 'Active semesters included in this timetable.' : 'No selected department has an active semester. Activate the required semester before generating.', action: !activeSemesters.length ? { label: 'Activate semesters', to: '/semester-scheduling', kind: 'semester' } : null },
-    { label: 'Registered active courses', count: activeCourses.length, ok: activeCourses.length > 0, help: activeCourses.length ? 'Courses are matched to active semesters by department and semester number.' : 'No course matches an active semester number in the selected department. Update the course or semester setup.', action: !activeCourses.length ? { label: 'Review courses', to: '/administration#academic-scheduling', kind: 'course' } : null },
-    { label: 'Supervised projects excluded', count: supervisedCourses.length, ok: true, help: supervisedCourses.length ? 'These courses intentionally require no timetable teacher, room, or weekly slot. Student supervisors are managed separately.' : 'No supervised project courses are present in this scope.', details: supervisedCourses.map((course) => `${course.code} — ${course.title}`) },
+    { label: 'Active teacher courses', count: activeCourses.length, ok: activeCourses.length > 0, help: activeCourses.length ? 'Only yearly-enrolled courses explicitly activated for the current semester are included.' : 'No teacher course is active for the selected semester. Edit a teacher, enroll the yearly course, and mark it active.', action: !activeCourses.length ? { label: 'Activate teacher courses', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
     { label: 'Teacher-assigned active courses', count: scopedCourses.length, ok: activeCourses.length > 0 && missingTeacherAssignments === 0, help: missingTeacherAssignments ? `${missingTeacherAssignments} active course(s) still need an approved teacher assignment. Edit a teacher and select each course under primary or secondary course approvals.` : 'Every active course has an approved teacher.', details: missingTeacherCourses.map((course) => `${course.code} — ${course.title} · ${course.departmentName || course.departmentId} · semester ${course.academicLevel}`), action: missingTeacherAssignments ? { label: 'Fix teacher assignments', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
   ];
   const ready = requirements.every((item) => item.ok);
@@ -439,6 +431,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       generation_seed: createGenerationSeed(generated?.snapshot?.config?.generation_seed),
       working_days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
       min_sessions_per_active_day: 2, preferred_sessions_per_active_day: 3, walking_speed_m_per_min: 80,
+      max_section_idle_minutes: 60,
       max_borrow_distance_m: 1500,
       time_limit_sec: Math.min(300, Math.max(60, selectedDepartmentIds.length * 60)),
       num_workers: 8,
@@ -486,7 +479,8 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
           pollTimerRef.current = null;
           if (job.error) {
             setStatus({ pending: false, error: job.error, success: '', warnings: job.warnings || [] });
-            clearGeneration(generationStorageKey);
+            const saved = readGeneration(generationStorageKey);
+            if (saved?.previous) saveGeneration(generationStorageKey, saved.previous);
           } else {
             const completed = { sessions: job.sessions || [], snapshot };
             setGenerated(completed);
@@ -499,7 +493,8 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         } else if (job.status === 'failed') {
           if (pollTimerRef.current) clearInterval(pollTimerRef.current);
           pollTimerRef.current = null;
-          clearGeneration(generationStorageKey);
+          const saved = readGeneration(generationStorageKey);
+          if (saved?.previous) saveGeneration(generationStorageKey, saved.previous);
           setStatus({ pending: false, error: job.error || 'Timetable generation failed.', success: '', warnings: [] });
         } else {
           setStatus((current) => ({ ...current, pending: true, error: '', success: '' }));
@@ -522,32 +517,25 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     if (restoredGenerationRef.current || !departments.length) return;
     restoredGenerationRef.current = true;
     const saved = readGeneration(generationStorageKey);
-    if (!saved?.jobId || !saved?.snapshot || Date.now() - Number(saved.savedAt || 0) > GENERATION_MAX_AGE_MS) {
-      if (saved) clearGeneration(generationStorageKey);
-      return;
-    }
+    if (!saved?.jobId || !saved?.snapshot) return;
     const availableDepartments = new Set(departments.map((item) => item.id));
-    const snapshotDepartments = saved.snapshot.departments?.map((item) => item.id) || [];
-    if (!snapshotDepartments.length || snapshotDepartments.some((id) => !availableDepartments.has(id))) {
-      clearGeneration(generationStorageKey);
-      return;
-    }
     const restoredSelected = (saved.selectedDepartmentIds || saved.snapshot.batches?.map((item) => item.dept) || [])
       .filter((id, index, ids) => availableDepartments.has(id) && ids.indexOf(id) === index);
     if (restoredSelected.length) setSelectedDepartmentIds(restoredSelected);
     if (saved.snapshot.config?.day_start_time) setMorningStart(saved.snapshot.config.day_start_time);
     if (saved.status === 'completed' && Array.isArray(saved.sessions)) {
-      if (saved.catalogSignature !== catalogSignature(catalog)) {
-        clearGeneration(generationStorageKey);
-        return;
-      }
       const completed = { sessions: saved.sessions, snapshot: saved.snapshot };
       setGenerated(completed);
       setEditedRows(timetableRows(completed));
       setApplied(Boolean(saved.applied));
-      setTimetableHidden(Boolean(saved.hidden));
       setStatus({ pending: false, error: '', success: `Timetable generated (${saved.sessions.length} session(s)).`, warnings: saved.warnings || [] });
       return;
+    }
+    if (saved.previous?.status === 'completed' && Array.isArray(saved.previous.sessions)) {
+      const previous = { sessions: saved.previous.sessions, snapshot: saved.previous.snapshot };
+      setGenerated(previous);
+      setEditedRows(timetableRows(previous));
+      setApplied(Boolean(saved.previous.applied));
     }
     setStatus({ pending: true, error: '', success: '', warnings: [] });
     pollJob(saved.jobId, saved.snapshot, restoredSelected, saved.catalogSignature);
@@ -557,7 +545,6 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     setStatus({ pending: true, error: '', success: '', warnings: [] });
     setEditing(false);
     setApplied(false);
-    setTimetableHidden(false);
     try {
       if (!timeWindowValid) throw new Error('Day start must be before the break, and teaching end must be after the break. Use 30-minute time boundaries.');
       if (dataSource === 'system' && organizationAdmin) {
@@ -571,7 +558,9 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       const snapshot = buildPayload();
       const { job_id: jobId } = await managementApi.generateTimetable(snapshot);
       const signature = generationCatalogSignature();
-      saveGeneration(generationStorageKey, { jobId, snapshot, selectedDepartmentIds, catalogSignature: signature, status: 'running', savedAt: Date.now() });
+      const saved = readGeneration(generationStorageKey);
+      const previous = saved?.status === 'completed' ? saved : saved?.previous;
+      saveGeneration(generationStorageKey, { jobId, snapshot, selectedDepartmentIds, catalogSignature: signature, status: 'running', previous, savedAt: Date.now() });
       pollJob(jobId, snapshot, selectedDepartmentIds, signature);
     } catch (error) {
       setStatus({ pending: false, error: error.message, success: '', warnings: [] });
@@ -623,9 +612,8 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         })),
       });
       const saved = readGeneration(generationStorageKey);
-      if (saved) saveGeneration(generationStorageKey, { ...saved, applied: true, hidden: false, savedAt: Date.now() });
+      if (saved) saveGeneration(generationStorageKey, { ...saved, applied: true, savedAt: Date.now() });
       setApplied(true);
-      setTimetableHidden(false);
       setStatus((current) => ({ ...current, success: `Timetable applied. ${result.entriesCreated} class slot(s) are now active${result.entriesReplaced ? ` and ${result.entriesReplaced} previous slot(s) were replaced` : ''}. Teacher dashboards now follow this timetable.` }));
       await onGenerated?.();
     } catch (error) {
@@ -633,6 +621,21 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     } finally {
       setApplying(false);
     }
+  };
+  const deleteTimetablePreview = () => {
+    clearGeneration(generationStorageKey);
+    setGenerated(null);
+    setEditedRows([]);
+    setEditBackup([]);
+    setEditing(false);
+    setApplied(false);
+    setStatus((current) => ({
+      ...current,
+      error: '',
+      success: applied
+        ? 'Generated timetable removed from this page. The applied timetable remains active.'
+        : 'Generated timetable removed from this page.',
+    }));
   };
 
   return (
@@ -664,12 +667,11 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         {status.pending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
         {status.pending ? 'Generating…' : 'Generate timetable'}
       </button>
-      {generatedRows.length > 0 && timetableHidden && <button type="button" onClick={() => { setTimetableHidden(false); const saved = readGeneration(generationStorageKey); if (saved) saveGeneration(generationStorageKey, { ...saved, hidden: false }); }} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Eye className="h-4 w-4" aria-hidden="true" />Show latest timetable</button>}
-      {generatedRows.length > 0 && !timetableHidden && <section className="space-y-sm" aria-labelledby="generated-timetable-title">
+      {generatedRows.length > 0 && <section className="space-y-sm" aria-labelledby="generated-timetable-title">
         <div className="flex flex-wrap items-center justify-between gap-sm">
           <div><h4 id="generated-timetable-title" className="font-semibold">Generated timetable</h4><p className="text-caption text-on-surface-muted">{generatedRows.length} weekly session(s), organized by department, semester, and section.</p></div>
           <div className="flex flex-wrap gap-sm">
-            <button type="button" onClick={() => { setTimetableHidden(true); const saved = readGeneration(generationStorageKey); if (saved) saveGeneration(generationStorageKey, { ...saved, hidden: true }); }} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><EyeOff className="h-4 w-4" aria-hidden="true" />Hide timetable</button>
+            <button type="button" onClick={deleteTimetablePreview} title="Remove this generated preview from the page. Applied timetable entries are not deleted." className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error"><Trash2 className="h-4 w-4" aria-hidden="true" />Delete timetable</button>
             {editing ? <><button type="button" onClick={() => setEditing(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Save className="h-4 w-4" aria-hidden="true" />Save edits</button><button type="button" onClick={cancelEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><X className="h-4 w-4" aria-hidden="true" />Cancel</button></> : <button type="button" onClick={startEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Edit timetable</button>}
             <button type="button" onClick={downloadExcel} disabled={exporting || editing} title={editing ? 'Save or cancel edits before exporting' : 'Export the current timetable to Excel'} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
               {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}

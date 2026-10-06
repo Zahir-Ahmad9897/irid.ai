@@ -52,6 +52,13 @@ def preflight(input_file):
 
     if tick_min != 30:
         errors.append('[GLOBAL] Timetable generation currently requires 30-minute slots.')
+    if 'max_section_idle_minutes' in cfg:
+        try:
+            max_section_idle_minutes = int(cfg['max_section_idle_minutes'])
+        except (TypeError, ValueError):
+            max_section_idle_minutes = 0
+        if max_section_idle_minutes < tick_min or max_section_idle_minutes % tick_min:
+            errors.append('[GLOBAL] Maximum student idle time must be a positive multiple of the timetable slot length.')
     if not day_start < brk_start < brk_end < day_end:
         errors.append('[GLOBAL] Daily times must follow start < break start < break end < end.')
     if cfg['break_start_time'] != '13:00' or cfg['break_end_time'] != '14:00':

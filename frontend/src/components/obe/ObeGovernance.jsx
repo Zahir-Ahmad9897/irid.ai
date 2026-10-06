@@ -4,6 +4,30 @@ import { academicApi as api } from "../../academic-api.js";
 
 const inputClass = "input-flat min-h-[46px] w-full rounded-lg px-md";
 const buttonClass = "btn-primary inline-flex min-h-[44px] items-center justify-center rounded-lg px-lg disabled:opacity-50";
+const DEEP_LEARNING_TEMPLATE = Object.freeze({
+  source: "HEC Computer Science Curriculum 2025 — Deep Learning course outcomes; subject to institutional Board of Studies/QEC approval.",
+  outline: "Foundations of artificial neural networks; activation and loss functions; forward propagation and backpropagation; optimization and regularization; convolutional and recurrent neural networks; transfer learning; implementation with a modern deep-learning framework; model evaluation, interpretation, responsible use, and improvement for real-world classification problems.",
+  clos: [
+    "CLO1 | Explain neural-network fundamentals, activation functions, loss functions, forward propagation, and backpropagation | cognitive | C2 | PLO1 | 3",
+    "CLO2 | Design a suitable artificial neural network architecture for a defined problem | cognitive | C3 | PLO3 | 3",
+    "CLO3 | Implement and train a deep-learning model using an appropriate modern framework | cognitive | C3 | PLO5 | 3",
+    "CLO4 | Analyze model results using appropriate evaluation metrics and recommend evidence-based improvements | cognitive | C4 | PLO2 | 3",
+  ].join("\n"),
+  weeklyPlan: [
+    "1 | Deep learning overview and applications", "2 | Perceptrons and multilayer neural networks", "3 | Activation functions and loss functions", "4 | Forward propagation and backpropagation", "5 | Gradient-based optimization", "6 | Regularization, normalization, and dropout", "7 | Convolutional neural networks", "8 | CNN implementation and mid-course review", "9 | Sequence models, RNNs, and LSTMs", "10 | Autoencoders and representation learning", "11 | Transfer learning and fine-tuning", "12 | Data preparation and responsible model development", "13 | Evaluation metrics and error analysis", "14 | Hyperparameter tuning and model improvement", "15 | Applied project development", "16 | Project evaluation and course review",
+  ].join("\n"),
+  assessmentBlueprint: [
+    "QZ1 | quiz | CLO1 | 10 | C2 | 0.10", "AS1 | assignment | CLO2 | 10 | C3 | 0.10", "MID1 | midterm | CLO1 | 10 | C2 | 0.10", "MID2 | midterm | CLO2 | 10 | C3 | 0.10", "LAB1 | laboratory | CLO3 | 15 | C3 | 0.15", "PRJ1 | project | CLO3 | 12 | C3 | 0.12", "PRJ2 | project | CLO4 | 8 | C4 | 0.08", "FIN1 | final | CLO1 | 5 | C2 | 0.05", "FIN2 | final | CLO2 | 10 | C3 | 0.10", "FIN3 | final | CLO4 | 10 | C4 | 0.10",
+  ].join("\n"),
+});
+
+function useSessionForm(key, initialValue) {
+  const [value, setValue] = useState(() => {
+    try { return { ...initialValue, ...JSON.parse(window.sessionStorage.getItem(key) || "null") }; } catch { return initialValue; }
+  });
+  useEffect(() => { try { window.sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* Session storage can be disabled. */ } }, [key, value]);
+  return [value, setValue];
+}
 const parseRows = (text, columns, label) => text.trim().split(/\r?\n/).filter(Boolean).map((line, index) => {
   const values = line.split("|").map((value) => value.trim());
   if (values.length !== columns.length || values.some((value) => !value)) throw new Error(`${label} line ${index + 1} needs: ${columns.join(" | ")}.`);
@@ -21,7 +45,11 @@ function Select({ label, children, ...props }) {
 }
 
 function WorkflowSection({ number, title, description, icon: Icon, children, open = false }) {
-  return <details open={open} className="group overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-level-1">
+  const storageKey = `irid.obe.workflow.${number}.open`;
+  const [expanded, setExpanded] = useState(() => {
+    try { const saved = window.sessionStorage.getItem(storageKey); return saved === null ? open : saved === "true"; } catch { return open; }
+  });
+  return <details open={expanded} onToggle={(event) => { const next = event.currentTarget.open; setExpanded(next); try { window.sessionStorage.setItem(storageKey, String(next)); } catch { /* Session storage can be disabled. */ } }} className="group overflow-hidden rounded-xl border border-border-subtle bg-surface-card shadow-level-1">
     <summary className="flex min-h-[72px] cursor-pointer list-none items-center gap-md px-md py-sm transition-colors hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary"><Icon className="h-5 w-5" aria-hidden="true" /></span>
       <span className="min-w-0 flex-1"><span className="block text-caption font-semibold uppercase tracking-[0.12em] text-primary">Step {number}</span><span className="block text-body-lg font-semibold text-on-surface">{title}</span><span className="block text-body-sm font-normal text-on-surface-muted">{description}</span></span>
@@ -43,7 +71,7 @@ function ProgramForm({ data, execute, reload }) {
 }
 
 function ProgramVersionForm({ data, execute, reload }) {
-  const [form, setForm] = useState({ programId: "", effectiveFrom: "", source: "", peos: "", plos: "", curriculum: "" });
+  const [form, setForm] = useSessionForm("irid.obe.program-version.draft", { programId: "", effectiveFrom: "", source: "", peos: "", plos: "", curriculum: "" });
   const submit = (event) => { event.preventDefault(); execute(async () => {
     const peos = parseRows(form.peos, ["code", "description"], "PEO");
     const plos = parseRows(form.plos, ["code", "description", "domain"], "PLO");
@@ -63,14 +91,23 @@ function GovernanceRegister({ data, execute, reload }) {
 }
 
 function CourseSpecificationForm({ data, execute, reload }) {
-  const [form, setForm] = useState({ courseId: "", programVersionId: "", source: "", outline: "", clos: "", weeklyPlan: "", assessmentBlueprint: "" });
+  const [form, setForm] = useSessionForm("irid.obe.course-specification.draft", { courseId: "", programVersionId: "", source: "", outline: "", clos: "", weeklyPlan: "", assessmentBlueprint: "" });
   const published = data.programVersions.filter((item) => item.state === "published");
+  const useDeepLearningTemplate = () => {
+    const deepLearning = data.courses.find((item) => /deep\s*learning/i.test(`${item.code} ${item.title}`));
+    const matchingVersions = published.filter((item) => !deepLearning || data.programs.find((program) => program.id === item.program_id)?.department_id === deepLearning.department_id);
+    const programVersion = matchingVersions.find((item) => ["PLO1", "PLO2", "PLO3", "PLO5"].every((code) => item.plos?.some((plo) => plo.code === code)));
+    if (!deepLearning) throw new Error("Create the Deep Learning course in Academic setup before applying this template.");
+    if (!programVersion) throw new Error("Publish a program version for the Deep Learning department containing PLO1, PLO2, PLO3, and PLO5 before applying this template.");
+    setForm((current) => ({ ...current, courseId: deepLearning.id, programVersionId: programVersion.id, ...DEEP_LEARNING_TEMPLATE }));
+  };
   return <form className="space-y-md" onSubmit={(event) => { event.preventDefault(); execute(async () => {
     const clos = parseRows(form.clos, ["code", "description", "domain", "taxonomyLevel", "ploCode", "strength"], "CLO").map((row) => ({ code: row.code, description: row.description, domain: row.domain, taxonomyLevel: row.taxonomyLevel, mappings: [{ ploCode: row.ploCode, strength: Number(row.strength) }], teachingMethods: [] }));
     const weeklyPlan = form.weeklyPlan.trim() ? parseRows(form.weeklyPlan, ["week", "topic"], "Weekly plan").map((row) => ({ week: Number(row.week), topic: row.topic })) : [];
     const assessmentBlueprint = form.assessmentBlueprint.trim() ? parseRows(form.assessmentBlueprint, ["code", "assessmentType", "clo", "maximum", "taxonomyLevel", "weight"], "Assessment blueprint").map((row) => ({ ...row, maximum: Number(row.maximum), weight: Number(row.weight) })) : [];
     await api.createCourseSpecification({ courseId: form.courseId, programVersionId: form.programVersionId, source: form.source, specification: { outline: form.outline, clos, weeklyPlan, assessmentBlueprint } }); await reload();
   }, "Course specification saved as a draft."); }}>
+    <div className="flex flex-col items-start justify-between gap-md rounded-lg border border-status-info-border bg-status-info-bg p-md sm:flex-row sm:items-center"><div><strong className="text-body-sm">HEC-aligned Deep Learning example</strong><p className="mt-xs text-caption text-on-surface-muted">Fills four CLOs, a 16-week plan, and a 100% assessment blueprint. Review it before saving; institutional approval remains required.</p></div><button type="button" className="btn-secondary min-h-[44px] shrink-0 rounded-lg px-md" onClick={() => execute(useDeepLearningTemplate, "Deep Learning OBE template loaded for review.")}>Use Deep Learning template</button></div>
     <div className="grid gap-md md:grid-cols-2"><Select label="Course" required value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })}><option value="">Select course</option>{data.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</Select><Select label="Published program version" required value={form.programVersionId} onChange={(e) => setForm({ ...form, programVersionId: e.target.value })}><option value="">Select program version</option>{published.map((item) => <option key={item.id} value={item.id}>{item.program_code} · version {item.version}</option>)}</Select></div>
     <Field label="Approved source" required value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} placeholder="e.g. Curriculum Committee CC-2026-12" hint="Add the document or meeting reference that authorized this specification." /><Area label="Course outline" required value={form.outline} onChange={(e) => setForm({ ...form, outline: e.target.value })} placeholder="Describe the course scope, major topics, and delivery intent…" hint="Use a concise approved summary; detailed weekly topics belong below." />
     <Area label="CLO definitions and mappings" value={form.clos} onChange={(e) => setForm({ ...form, clos: e.target.value })} placeholder="CLO1 | Analyze algorithms | cognitive | C4 | PLO2 | 3" hint="code | description | domain | taxonomy level | PLO code | mapping strength (1–3)" />

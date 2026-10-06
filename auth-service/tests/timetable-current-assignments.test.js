@@ -14,13 +14,26 @@ test('teacher updates archive stale exact section assignments atomically', () =>
   assert.match(management, /UPDATE course_section_assignments assignment/);
   assert.match(management, /SET archived_at=NOW\(\)/);
   assert.match(management, /NOT EXISTS \(\s*SELECT 1 FROM teacher_course_qualifications qualification/);
+  assert.match(management, /NOT EXISTS \(\s*SELECT 1 FROM teacher_course_assignments active_assignment/);
 });
 
-test('faculty course selections become authoritative active-semester assignments', () => {
+test('only explicitly active enrolled courses become authoritative active-semester assignments', () => {
   assert.match(management, /syncActiveTeacherCourseAssignments/);
+  assert.match(management, /Only an enrolled teacher course can be activated/);
   assert.match(management, /UPDATE teacher_course_assignments SET archived_at=NOW\(\)/);
-  assert.match(management, /active\.academic_level=template\.academic_level/);
+  assert.match(management, /active\.id=c\.active_semester_id/);
   assert.match(management, /ON CONFLICT\(teacher_id,course_id,semester_id\) DO UPDATE/);
+});
+
+test('course semester activation is scoped, audited, and deactivation removes every teacher relationship', () => {
+  assert.match(management, /academic\/courses\/:courseId\/activation/);
+  assert.match(management, /Select an active semester from the course department/);
+  assert.match(management, /UPDATE courses SET active_semester_id=\$1/);
+  assert.match(management, /UPDATE teacher_course_assignments SET archived_at=NOW\(\)/);
+  assert.match(management, /DELETE FROM teacher_course_qualifications qualification USING teachers teacher/);
+  assert.match(management, /qualification\.course_id=\$1/);
+  assert.match(management, /teachersUnassigned/);
+  assert.match(management, /SET_COURSE_ACTIVE_SEMESTER/);
 });
 
 test('applying a generated timetable atomically replaces previous department slots', () => {
@@ -50,8 +63,21 @@ test('applied offerings and new classes synchronize enrolled students into the a
   assert.match(management, /This class roster is empty/);
 });
 
+test('enrollment year is authoritative for the changing semester of a fixed batch', () => {
+  assert.match(management, /student\.enrollment_year IS NOT NULL[\s\S]*EXTRACT\(YEAR FROM CURRENT_DATE\)/);
+  assert.match(management, /student\.enrollment_year IS NULL AND student\.semester_id=offering\.semester_id/);
+});
+
 test('ending a class converts live matches to present and remaining roster students to absent', () => {
   assert.match(management, /CASE WHEN evidence_status='live_match' THEN 'present' ELSE 'absent' END/);
+  assert.match(management, /summary=\{total:roster\.rowCount,present:/);
+  assert.match(management, /cameraReleased:true,summary,students:roster\.rows/);
+});
+
+test('attendance submission saves the complete roster and finalizes it atomically with a 48-hour edit window', () => {
+  assert.match(management, /submitted attendance must include every student in this class roster/i);
+  assert.match(management, /UPDATE attendance_records SET status=\$1[\s\S]*UPDATE class_sessions cs SET state='finalized'/);
+  assert.match(management, /teacher_editable_until=NOW\(\)\+INTERVAL '48 hours'/);
 });
 
 test('each started course session receives the next automatic class number', () => {

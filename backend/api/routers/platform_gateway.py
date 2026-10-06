@@ -223,28 +223,35 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
                         or submitted.get("active_days") != expected_days):
                     raise HTTPException(status_code=409, detail="Semester active-day settings changed. Refresh the catalog and generate again.")
 
-        submitted_pairs = set()
+        submitted_assignments = set()
         for course in payload.get("courses", []):
             try:
                 course_id = str(UUID(str(course.get("id", "")).split(":", 1)[0]))
                 teacher_id = str(UUID(str(course.get("teacher", ""))))
+                semester_id = str(UUID(str(course.get("batch", ""))))
             except ValueError:
-                raise HTTPException(status_code=400, detail="A timetable course or teacher identifier is invalid.") from None
-            submitted_pairs.add((course_id, teacher_id))
-        if submitted_pairs:
-            qualified_rows = conn.execute(
-                """SELECT qualification.course_id::text,qualification.teacher_id::text
-                   FROM teacher_course_qualifications qualification
-                   JOIN courses course ON course.id=qualification.course_id AND course.archived_at IS NULL
-                   JOIN teachers teacher ON teacher.id=qualification.teacher_id AND teacher.archived_at IS NULL
-                   WHERE course.organization_id=%s
-                     AND qualification.course_id=ANY(%s::uuid[])
-                     AND qualification.teacher_id=ANY(%s::uuid[])""",
-                (user["organization_id"], [pair[0] for pair in submitted_pairs], [pair[1] for pair in submitted_pairs]),
+                raise HTTPException(status_code=400, detail="A timetable course, teacher, or semester identifier is invalid.") from None
+            submitted_assignments.add((course_id, teacher_id, semester_id))
+        if submitted_assignments:
+            active_rows = conn.execute(
+                """SELECT assignment.course_id::text,assignment.teacher_id::text,assignment.semester_id::text
+                   FROM teacher_course_assignments assignment
+                   JOIN teacher_course_qualifications qualification
+                     ON qualification.course_id=assignment.course_id AND qualification.teacher_id=assignment.teacher_id
+                   JOIN courses course ON course.id=assignment.course_id AND course.archived_at IS NULL
+                   JOIN teachers teacher ON teacher.id=assignment.teacher_id AND teacher.archived_at IS NULL
+                   JOIN academic_semesters semester ON semester.id=assignment.semester_id
+                     AND semester.is_active AND semester.archived_at IS NULL
+                   WHERE assignment.organization_id=%s AND assignment.archived_at IS NULL
+                     AND assignment.course_id=ANY(%s::uuid[])
+                     AND assignment.teacher_id=ANY(%s::uuid[])
+                     AND assignment.semester_id=ANY(%s::uuid[])""",
+                (user["organization_id"], [item[0] for item in submitted_assignments],
+                 [item[1] for item in submitted_assignments], [item[2] for item in submitted_assignments]),
             ).fetchall()
-            qualified_pairs = {(row["course_id"], row["teacher_id"]) for row in qualified_rows}
-            if not submitted_pairs.issubset(qualified_pairs):
-                raise HTTPException(status_code=409, detail="Teacher-course assignments changed. Refresh the catalog and generate again.")
+            active_assignments = {(row["course_id"], row["teacher_id"], row["semester_id"]) for row in active_rows}
+            if not submitted_assignments.issubset(active_assignments):
+                raise HTTPException(status_code=409, detail="An active teacher-course assignment changed. Refresh the catalog and generate again.")
 
         submitted_rooms = {}
         for room in payload.get("rooms", []):

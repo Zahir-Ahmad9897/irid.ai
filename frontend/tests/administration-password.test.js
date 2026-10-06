@@ -18,5 +18,5 @@ test('organization administrators can expand department administration', () => {
   assert.match(source, />Enroll department</);
   assert.match(source, /departmentsExpanded && <div[^>]+><ProvisionForm kind="department" onCreated=/);
   assert.match(source, /<OrganizationDepartmentDirectory refreshKey=\{departmentDirectoryVersion\} \/>/);
-  assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\).*attendanceEnabled \? <AcademicAdministration \/>/);
+  assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\).*attendanceEnabled \? <>\s*<AcademicCorrectionQueue \/>\s*<AcademicAdministration \/>/);
 });

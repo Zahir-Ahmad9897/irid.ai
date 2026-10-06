@@ -35,9 +35,21 @@ test('stopping a class closes the camera and requires review before attendance s
   assert.match(page, /registrationNumber/);
 });
 
+test('initial attendance submission sends the complete reviewed roster to atomic finalization', () => {
+  assert.match(page, /const records = review\.students\.map/);
+  assert.match(page, /finalizeAttendance\(review\.sessionId, records\)/);
+});
+
 test('Stop class closes the device webcam before ending the server session', () => {
   assert.match(page, /if \(stop\) setWebcamSession\(null\);/);
   assert.doesNotMatch(page, /if \(stop && webcamSession\?\.activeSessionId === sessionId\)/);
+});
+
+test('stopping a class reports the complete present and absent roster totals', () => {
+  assert.match(page, /Full roster returned:/);
+  assert.match(page, /result\.summary\?\.total \?\? result\.students\.length/);
+  assert.match(page, /present/);
+  assert.match(page, /absent/);
 });
 
 test('start class moves focus and the viewport to the class setup panel', () => {
@@ -54,7 +66,26 @@ test('the start-now scheduling choice uses the primary action color', () => {
 test('attendance review is a compact action on each class history row', () => {
   assert.doesNotMatch(page, /entry\.sessionState === "submitted" \? "Edit submitted attendance" : "Review attendance"/);
   assert.match(history, /onReview\(session\.sessionId\)/);
-  assert.match(history, /absolute right-sm top-2/);
+  assert.match(history, /lg:absolute lg:right-sm lg:top-2/);
+});
+
+test('reviewed attendance can be submitted or rejected with an audited reason', () => {
+  assert.match(page, /Reject attendance/);
+  assert.match(page, /Submit attendance/);
+  assert.match(page, /managementApi\.rejectAttendance\(review\.sessionId, reason\)/);
+  assert.match(page, /rejectionReason/);
+});
+
+test('submitted attendance exposes review and 48-hour delete actions', () => {
+  assert.match(history, /session\.state === "finalized" && editableUntil && editableUntil > new Date\(\)/);
+  assert.match(history, /Review attendance/);
+  assert.match(history, /Delete attendance/);
+  assert.match(page, /managementApi\.deleteAttendance\(session\.sessionId, reason\.trim\(\)\)/);
+});
+
+test('each course shows its three latest sessions until the teacher selects See all', () => {
+  assert.match(history, /sort\(\(a, b\) => new Date\(b\.actualStart \|\| b\.scheduledStart\) - new Date\(a\.actualStart \|\| a\.scheduledStart\)\)/);
+  assert.match(history, /noun="class sessions" initialCount=\{3\} revealAll/);
 });
 
 test('class setup and attendance review are normal sections that receive direct focus', () => {

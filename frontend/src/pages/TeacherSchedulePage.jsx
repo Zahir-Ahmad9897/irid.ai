@@ -7,6 +7,7 @@ import {
   Square,
   CheckCircle2,
   XCircle,
+  Ban,
 } from "lucide-react";
 import StatusBanner from "../components/StatusBanner.jsx";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
@@ -349,9 +350,11 @@ export default function TeacherSchedulePage() {
       setReview({
         ...result,
         reviewConfirmed: false,
+        rejectionReason: "",
         students: result.students.map((student) => ({
           ...student,
           status: student.status,
+          originalStatus: student.status,
           reason: "",
         })),
       });
@@ -359,7 +362,7 @@ export default function TeacherSchedulePage() {
         pending: false,
         error: "",
         success: stop
-          ? "Class stopped. The camera is released and attendance is ready for review."
+          ? `Class stopped. Full roster returned: ${result.summary?.total ?? result.students.length} students · ${result.summary?.present ?? result.students.filter((student) => student.status === "present").length} present · ${result.summary?.absent ?? result.students.filter((student) => student.status === "absent").length} absent.`
           : "",
       });
       await load();
@@ -380,17 +383,18 @@ export default function TeacherSchedulePage() {
     try {
       if (review.students.some((s) => s.status === "unresolved"))
         throw new Error("Review every unresolved student before finalizing.");
-      if (review.students.length)
+      const records = review.students.map(({ id, status, reason }) => ({
+        studentId: id,
+        status,
+        reason,
+      }));
+      if (review.state === "finalized" && records.length)
         await managementApi.reviewAttendance(
           review.sessionId,
-          review.students.map(({ id, status, reason }) => ({
-            studentId: id,
-            status,
-            reason,
-          })),
+          records,
         );
       let submission = null;
-      if (review.state !== "finalized") submission = await managementApi.finalizeAttendance(review.sessionId);
+      if (review.state !== "finalized") submission = await managementApi.finalizeAttendance(review.sessionId, records);
       setReview(null);
       setState({
         pending: false,
@@ -403,6 +407,53 @@ export default function TeacherSchedulePage() {
     } catch (error) {
       setState({ pending: false, error: error.message, success: "" });
     }
+  };
+  const rejectAttendance = async () => {
+    const reason = review.rejectionReason?.trim();
+    if (!reason || reason.length < 5) {
+      setState((old) => ({ ...old, error: "Explain why you are rejecting this attendance using at least 5 characters.", success: "" }));
+      return;
+    }
+    if (!window.confirm("Reject this complete class attendance? It will not count in attendance reports.")) return;
+    setState({ pending: true, error: "", success: "" });
+    try {
+      await managementApi.rejectAttendance(review.sessionId, reason);
+      setReview(null);
+      setState({ pending: false, error: "", success: "Attendance rejected. The decision remains in the audit trail and does not count in reports." });
+      await load();
+    } catch (error) {
+      setState({ pending: false, error: error.message, success: "" });
+    }
+  };
+  const deleteAttendance = async (session) => {
+    const reason = window.prompt("Why must this submitted class attendance be deleted? Enter at least 5 characters.", "");
+    if (!reason?.trim()) return;
+    if (reason.trim().length < 5) {
+      setState((old) => ({ ...old, error: "Enter a deletion reason of at least 5 characters.", success: "" }));
+      return;
+    }
+    if (!window.confirm(`Delete attendance for Class ${session.classNumber}? This removes the class from attendance reports.`)) return;
+    setState({ pending: true, error: "", success: "" });
+    try {
+      await managementApi.deleteAttendance(session.sessionId, reason.trim());
+      if (review?.sessionId === session.sessionId) setReview(null);
+      setState({ pending: false, error: "", success: `Class ${session.classNumber} attendance deleted. The deletion remains in the audit trail.` });
+      await load();
+    } catch (error) {
+      setState({ pending: false, error: error.message, success: "" });
+    }
+  };
+  const requestAttendanceCorrection = async () => {
+    const changed = review.students.filter((student) => student.status !== student.originalStatus);
+    if (!changed.length) return setState((old) => ({ ...old, error: "Change at least one student's attendance before requesting an update.", success: "" }));
+    const reason = window.prompt("Why should this finalized attendance be changed? This reason is sent to the administrator.", "");
+    if (!reason?.trim() || reason.trim().length < 5) return;
+    setState({ pending: true, error: "", success: "" });
+    try {
+      for (const student of changed) await managementApi.requestAcademicCorrection({ kind: "attendance", sessionId: review.sessionId, studentId: student.id, proposedValue: student.status, reason: reason.trim() });
+      setReview(null);
+      setState({ pending: false, error: "", success: `${changed.length} attendance correction request(s) sent for administrator review.` });
+    } catch (error) { setState({ pending: false, error: error.message, success: "" }); }
   };
   const timetable = useMemo(() => data?.timetable || [], [data]);
   const sessionsByOffering = useMemo(() => Object.groupBy?.(data?.sessions || [], (session) => session.offeringId) ||
@@ -514,7 +565,7 @@ export default function TeacherSchedulePage() {
             </div>
             {firstEntryByOffering[entry.offeringId] === entry.id && <div>
               <h3 className="text-label-md mb-sm">Attendance by class</h3>
-              <ClassAttendanceHistory sessions={sessionsByOffering[entry.offeringId] || []} onReview={openReview} pending={state.pending} />
+              <ClassAttendanceHistory sessions={sessionsByOffering[entry.offeringId] || []} onReview={openReview} onDelete={deleteAttendance} pending={state.pending} />
             </div>}
           </article>
         ))}
@@ -595,7 +646,6 @@ export default function TeacherSchedulePage() {
                         type="checkbox"
                         className="sr-only"
                         checked={student.status === "present"}
-                        disabled={review.state === "finalized" && (!review.teacherEditableUntil || new Date(review.teacherEditableUntil) <= new Date())}
                         onChange={(event) =>
                           setStudent(student.id, "status", event.target.checked ? "present" : "absent")
                         }
@@ -608,7 +658,6 @@ export default function TeacherSchedulePage() {
                       <input
                         className="input-flat min-h-[40px] px-sm rounded"
                         value={student.reason}
-                        disabled={review.state === "finalized" && (!review.teacherEditableUntil || new Date(review.teacherEditableUntil) <= new Date())}
                         onChange={(event) =>
                           setStudent(student.id, "reason", event.target.value)
                         }
@@ -628,14 +677,29 @@ export default function TeacherSchedulePage() {
               className="btn-primary min-h-[44px] px-lg rounded-md"
             >
               I reviewed attendance
-            </button> : <button
+            </button> : review.state === "finalized" ? <button
               type="button"
               onClick={finalize}
               disabled={state.pending}
               className="btn-primary min-h-[44px] px-lg rounded-md"
             >
-              {state.pending ? "Saving…" : review.state === "finalized" ? "Save attendance changes" : "Submit attendance"}
-            </button>) : <p role="status" className="text-body-sm text-on-surface-muted">This attendance is read-only because the teacher editing window has closed.</p>}
+              {state.pending ? "Saving…" : "Save attendance changes"}
+            </button> : <div className="space-y-sm">
+              <label className="block max-w-xl text-body-sm font-semibold" htmlFor="attendance-rejection-reason">Rejection reason</label>
+              <textarea
+                id="attendance-rejection-reason"
+                className="input-flat min-h-20 w-full max-w-xl rounded-md p-sm"
+                value={review.rejectionReason || ""}
+                onChange={(event) => setReview((current) => ({ ...current, rejectionReason: event.target.value }))}
+                maxLength={2000}
+                placeholder="Required only when rejecting this generated attendance"
+              />
+              <div className="flex flex-wrap gap-sm">
+                <button type="button" onClick={rejectAttendance} disabled={state.pending} className="btn-secondary min-h-[44px] rounded-md px-lg inline-flex items-center gap-sm text-status-error"><Ban className="h-4 w-4" aria-hidden="true" />Reject attendance</button>
+                <button type="button" onClick={finalize} disabled={state.pending} className="btn-primary min-h-[44px] rounded-md px-lg">{state.pending ? "Saving…" : "Submit attendance"}</button>
+              </div>
+              <p className="text-body-sm text-on-surface-muted">Submit finalizes the complete roster. Reject records your reason and excludes this class from attendance reports.</p>
+            </div>) : <div><button type="button" onClick={requestAttendanceCorrection} disabled={state.pending} className="btn-primary min-h-[44px] rounded-md px-lg">{state.pending ? "Sending request…" : "Request attendance update"}</button><p className="mt-xs text-body-sm text-on-surface-muted">The finalized record changes only if an administrator approves your request.</p></div>}
             {review.teacherEditableUntil && <p className="mt-sm text-body-sm text-on-surface-muted">Teacher editing closes: {new Date(review.teacherEditableUntil).toLocaleString()}. After that, an administrator must record the correction and reason.</p>}
           </div>
         </section>

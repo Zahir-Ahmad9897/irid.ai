@@ -10,6 +10,7 @@ import CameraAdministration from '../components/CameraAdministration.jsx';
 import OrganizationDepartmentDirectory from '../components/OrganizationDepartmentDirectory.jsx';
 import CredentialPasswordField from '../components/CredentialPasswordField.jsx';
 import SignupApprovalQueue from '../components/SignupApprovalQueue.jsx';
+import AcademicCorrectionQueue from '../components/AcademicCorrectionQueue.jsx';
 
 const emptyAccount = { name: '', email: '', password: '' };
 
@@ -89,7 +90,7 @@ export default function AdministrationPage() {
       </button>
       {departmentsExpanded && <div id="department-administration-content" className="space-y-md"><ProvisionForm kind="department" onCreated={() => setDepartmentDirectoryVersion((value) => value + 1)} /><OrganizationDepartmentDirectory refreshKey={departmentDirectoryVersion} /></div>}
     </section>}
-    {(isOrgAdmin || isDepartmentAdmin) && <>{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
+    {(isOrgAdmin || isDepartmentAdmin) && <>{attendanceEnabled ? <><AcademicCorrectionQueue /><AcademicAdministration /></> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
     {(isOrgAdmin || isDepartmentAdmin) && cameraEnabled && <CameraAdministration />}
     {!isSuperAdmin && !isOrgAdmin && !isDepartmentAdmin && <div className="flat-card p-lg"><Users className="w-5 h-5 text-on-surface-muted" aria-hidden="true" /><h2 className="text-headline-md mt-sm">Department access</h2><p className="text-body-sm text-on-surface-muted mt-xs">No academic administration permission is assigned.</p></div>}
   </div>;

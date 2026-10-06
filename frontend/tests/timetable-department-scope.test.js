@@ -11,13 +11,13 @@ test('department admins are fixed to their catalog department and organization a
   assert.match(generator, /activeSemesters = .*semester\.isActive && selected\.has\(semester\.departmentId\)/);
   assert.match(generator, /filter\(\(section\) => activeSemesterIds\.has\(section\.batch_id\)\)/);
   assert.match(generator, /departments: \(catalog\.allDepartments \|\| departments\)\.map/);
-  assert.match(generator, /activeSemesterByDepartmentLevel/);
+  assert.match(generator, /course\.activeSemesterId/);
   assert.match(generator, /allowedDepartmentIds/);
   assert.match(generator, /allowed_departments: r\.allowedDepartmentIds \|\| \[\]/);
   assert.match(generator, /time_limit_sec: Math\.min\(300, Math\.max\(60, selectedDepartmentIds\.length \* 60\)\)/);
   assert.match(generator, /enforce_ownership: true/);
   assert.match(generator, /approvedCourseIds.*some\(\(courseId\) => scopedCourseIds\.has\(courseId\)\)/s);
-  assert.match(generator, /Registered active courses/);
+  assert.match(generator, /Active teacher courses/);
   assert.match(generator, /Teacher-assigned active courses/);
   assert.match(generator, /missingTeacherAssignments === 0/);
   assert.match(generator, /courseSectionAssignments/);

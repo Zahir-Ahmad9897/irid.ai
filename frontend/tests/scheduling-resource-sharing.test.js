@@ -14,6 +14,9 @@ test('department faculty editor exposes searchable primary and secondary course 
   assert.match(selector, /Search by course, code, or department/);
   assert.match(selector, /course\.departmentId === homeDepartmentId/);
   assert.match(selector, /course\.departmentId !== homeDepartmentId/);
+  assert.match(selector, /activeCourseIds/);
+  assert.match(selector, /Assign active home-department courses/);
+  assert.doesNotMatch(generator, /const teacher = scopedTeachers\.find/);
 });
 
 test('department resource-sharing page submits and reviews room or lab requests', () => {
@@ -32,5 +35,5 @@ test('every generation receives a fresh variation seed and true resource ownersh
   assert.match(generator, /home_dept: t\.departmentId/);
   assert.match(generator, /dept: r\.departmentId/);
   assert.match(generator, /approved_course_ids: t\.approvedCourseIds/);
-  assert.match(generator, /item\.departmentId === course\.departmentId/);
+  assert.match(generator, /assignment\.semesterId === course\.activeSemesterId/);
 });

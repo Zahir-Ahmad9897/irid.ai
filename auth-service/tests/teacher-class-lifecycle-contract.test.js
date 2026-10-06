@@ -8,7 +8,7 @@ test('expired active classes automatically enter review without finalizing atten
   assert.match(management, /transitionExpiredTeacherSessions/);
   assert.match(management, /cs\.state='active' AND cs\.actual_end<=NOW\(\)/);
   assert.match(management, /SET state='review'/);
-  assert.match(management, /evidence_status='live_match' AND status='unresolved'/);
+  assert.match(management, /CASE WHEN evidence_status='live_match' THEN 'present' ELSE 'absent' END/);
   assert.match(management, /AUTO_END_CLASS/);
   assert.doesNotMatch(management.match(/async function transitionExpiredTeacherSessions[\s\S]*?\n\}/)?.[0] || '', /state='finalized'/);
 });

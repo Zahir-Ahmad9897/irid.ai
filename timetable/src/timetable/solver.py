@@ -341,6 +341,75 @@ def solve(data):
                                                 global_start[s] + sessions[s]['len'], ''))
         model.AddNoOverlap(sec_ivs)
 
+        # Keep a student's teaching day compact. If two section sessions are
+        # separated by more than the configured limit, another session for the
+        # same section must occupy the interval between them. Applying this to
+        # every pair means two consecutive classes can never have a larger gap.
+        max_idle_minutes = config.get('max_section_idle_minutes')
+        max_idle_ticks = (int(max_idle_minutes) // tick_min
+                          if max_idle_minutes is not None else num_days * ticks_per_day)
+
+        def equivalent_and(name, literals):
+            result = model.NewBoolVar(name)
+            model.AddBoolAnd(literals).OnlyEnforceIf(result)
+            model.AddBoolOr([literal.Not() for literal in literals] + [result])
+            return result
+
+        def same_day_literal(first, second, name):
+            result = model.NewBoolVar(name)
+            model.Add(day_var[first] == day_var[second]).OnlyEnforceIf(result)
+            model.Add(day_var[first] != day_var[second]).OnlyEnforceIf(result.Not())
+            return result
+
+        def require_intermediate_if_far(first, second):
+            beyond_limit = model.NewBoolVar(f'section_{sec}_{first}_before_{second}_far')
+            model.Add(
+                global_start[second] >= global_start[first] + sessions[first]['len'] + max_idle_ticks + 1
+            ).OnlyEnforceIf(beyond_limit)
+            model.Add(
+                global_start[second] <= global_start[first] + sessions[first]['len'] + max_idle_ticks
+            ).OnlyEnforceIf(beyond_limit.Not())
+            same_day = same_day_literal(first, second, f'section_{sec}_{first}_{second}_same_day')
+            far_same_day = equivalent_and(
+                f'section_{sec}_{first}_{second}_far_same_day', [same_day, beyond_limit]
+            )
+            intermediates = []
+            for middle in sec_sess:
+                if middle in (first, second):
+                    continue
+                middle_same_day = same_day_literal(
+                    first, middle, f'section_{sec}_{first}_{middle}_same_day_for_{second}'
+                )
+                after_first = model.NewBoolVar(f'section_{sec}_{middle}_after_{first}')
+                model.Add(
+                    global_start[middle] >= global_start[first] + sessions[first]['len']
+                ).OnlyEnforceIf(after_first)
+                model.Add(
+                    global_start[middle] < global_start[first] + sessions[first]['len']
+                ).OnlyEnforceIf(after_first.Not())
+                before_second = model.NewBoolVar(f'section_{sec}_{middle}_before_{second}')
+                model.Add(
+                    global_start[middle] + sessions[middle]['len'] <= global_start[second]
+                ).OnlyEnforceIf(before_second)
+                model.Add(
+                    global_start[middle] + sessions[middle]['len'] > global_start[second]
+                ).OnlyEnforceIf(before_second.Not())
+                intermediates.append(equivalent_and(
+                    f'section_{sec}_{middle}_between_{first}_{second}',
+                    [middle_same_day, after_first, before_second],
+                ))
+            if intermediates:
+                model.AddBoolOr(intermediates).OnlyEnforceIf(far_same_day)
+            else:
+                model.Add(far_same_day == 0)
+
+        if max_idle_minutes is not None:
+            for first_index in range(len(sec_sess)):
+                for second_index in range(first_index + 1, len(sec_sess)):
+                    first, second = sec_sess[first_index], sec_sess[second_index]
+                    require_intermediate_if_far(first, second)
+                    require_intermediate_if_far(second, first)
+
         active_days = batch_active_days[sessions[sec_sess[0]]['batch']]
         for d in active_days:
             is_on_day = []

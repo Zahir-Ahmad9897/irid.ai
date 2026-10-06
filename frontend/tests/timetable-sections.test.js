@@ -56,8 +56,9 @@ test('generation reconnects to the same persisted server job after reopening the
   assert.match(generator, /saved\.status === 'completed'/);
   assert.match(generator, /pollJob\(saved\.jobId, saved\.snapshot/);
   assert.match(generator, /You may close this tab and return/);
-  assert.match(generator, /snapshotDepartments\.some\(\(id\) => !availableDepartments\.has\(id\)\)/);
-  assert.match(generator, /saved\.catalogSignature !== catalogSignature\(catalog\)/);
+  assert.match(generator, /saved\.previous\?\.status === 'completed'/);
+  assert.doesNotMatch(generator, /GENERATION_MAX_AGE_MS/);
+  assert.doesNotMatch(generator, /saved\.catalogSignature !== catalogSignature\(catalog\)/);
 });
 
 test('generation uses current teacher approvals and configurable teaching-day boundaries', () => {

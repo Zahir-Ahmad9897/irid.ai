@@ -21,9 +21,14 @@ test('publication sends authoritative resource identifiers and edited slots', ()
   assert.match(generator, /co_teacher_ids/);
 });
 
-test('generated timetable remains visible until the client explicitly hides it', () => {
-  assert.match(generator, /Hide timetable/);
-  assert.match(generator, /Show latest timetable/);
+test('generated timetable preview can be explicitly removed without deleting applied entries', () => {
+  assert.match(generator, /Delete timetable/);
+  assert.match(generator, /deleteTimetablePreview/);
+  assert.match(generator, /clearGeneration\(generationStorageKey\)/);
+  assert.match(generator, /setGenerated\(null\)/);
+  assert.match(generator, /The applied timetable remains active/);
   assert.match(generator, /setApplied\(true\)/);
-  assert.doesNotMatch(generator, /clearGeneration\(generationStorageKey\);\s*setGenerated\(null\)/);
+  assert.match(generator, /localStorage\.removeItem/);
+  assert.match(generator, /status: 'running', previous/);
+  assert.match(generator, /if \(saved\?\.previous\) saveGeneration\(generationStorageKey, saved\.previous\)/);
 });

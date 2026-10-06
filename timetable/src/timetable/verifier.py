@@ -29,6 +29,7 @@ def verify(in_file, out_file):
     t_occ, r_occ, s_occ = {}, {}, {}
     t_day_ticks = {}     # (teacher, day) -> total ticks
     sec_day_sessions = {}  # (section, day) -> count
+    sec_day_intervals = {}  # (section, day) -> (start, end, course)
 
     for sess in outdata['sessions']:
         day = sess['day']
@@ -60,6 +61,7 @@ def verify(in_file, out_file):
         for sec in sess['sections']:
             skey = (sec, day)
             sec_day_sessions[skey] = sec_day_sessions.get(skey, 0) + 1
+            sec_day_intervals.setdefault(skey, []).append((st, st + lg, sess['course']))
 
     for (t, day), ticks in t_day_ticks.items():
         cap = teacher_max.get(t)
@@ -67,6 +69,17 @@ def verify(in_file, out_file):
             errors.append(f"Teacher {t} exceeds max_daily_ticks on day {day}: {ticks} > {cap}")
 
     batch_by_section = {section['id']: section['batch_id'] for section in indata['sections']}
+    if 'max_section_idle_minutes' in cfg:
+        max_idle_ticks = int(cfg['max_section_idle_minutes']) // tick_min
+        for (sec, day), intervals in sec_day_intervals.items():
+            ordered = sorted(intervals)
+            for previous, current in zip(ordered, ordered[1:]):
+                idle_ticks = current[0] - previous[1]
+                if idle_ticks > max_idle_ticks:
+                    errors.append(
+                        f"Section {sec} has a {idle_ticks * tick_min}-minute idle gap on day {day} "
+                        f"between {previous[2]} and {current[2]}"
+                    )
     active_days_by_batch = {batch['id']: batch.get('active_days', list(range(len(cfg['working_days'])))) for batch in indata['batches']}
     if min_sess_per_day >= 2:
         for sec, batch in batch_by_section.items():

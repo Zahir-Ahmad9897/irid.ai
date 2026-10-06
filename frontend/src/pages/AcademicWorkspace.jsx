@@ -5,9 +5,49 @@ import StatusBanner from "../components/StatusBanner.jsx";
 import ObeGovernance from "../components/obe/ObeGovernance.jsx";
 import OfferingEvidence from "../components/obe/OfferingEvidence.jsx";
 import { BookOpenCheck, CheckCircle2, ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
 const inputClass = "input-flat min-h-[46px] w-full rounded-lg px-md";
 const buttonClass = "btn-secondary min-h-[44px] px-md rounded-md";
 const primaryButtonClass = "btn-primary min-h-[44px] px-md rounded-md";
+const OBE_POSITION_KEY = "irid.obe.workspace.scroll-y";
+const OBE_OFFERING_KEY = "irid.obe.workspace.offering";
+
+function useObeWorkspacePosition(module) {
+  useEffect(() => {
+    if (module !== "obe") return undefined;
+    let restoring = false;
+    let target = 0;
+    let deadline = 0;
+    try { target = Math.max(0, Number(window.sessionStorage.getItem(OBE_POSITION_KEY) || 0)); } catch { target = 0; }
+    restoring = target > 0;
+    deadline = Date.now() + 4000;
+    const save = () => {
+      if (restoring) return;
+      try { window.sessionStorage.setItem(OBE_POSITION_KEY, String(Math.round(window.scrollY))); } catch { /* Session storage can be disabled. */ }
+    };
+    const restore = () => {
+      if (!restoring) return;
+      window.scrollTo({ top: target, left: 0, behavior: "auto" });
+      if (Math.abs(window.scrollY - target) <= 2 || Date.now() >= deadline) restoring = false;
+    };
+    const frame = window.requestAnimationFrame(restore);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(restore);
+    observer?.observe(document.documentElement);
+    const visibility = () => { if (document.visibilityState === "hidden") save(); else restore(); };
+    window.addEventListener("scroll", save, { passive: true });
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("scroll", save);
+      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", visibility);
+      restoring = false;
+      save();
+    };
+  }, [module]);
+}
 const exampleFor = (label) => ({
   "Code": "e.g. CLO1",
   "Description": "e.g. Analyze and compare algorithm performance",
@@ -138,11 +178,45 @@ const blankObe = () => ({
   studentTarget: "",
   cohortTarget: "",
 });
+const deepLearningObeDraft = () => ({
+  ...blankObe(),
+  outline: "HEC Computer Science Curriculum 2025 — Deep Learning. Topics: neural-network foundations; activation and loss functions; forward propagation and backpropagation; optimization and regularization; CNNs; sequence models; transfer learning; responsible model development; implementation with PyTorch or TensorFlow; evaluation, error analysis, and improvement of real-world classification models. This is an HEC-aligned working draft and requires institutional academic approval.",
+  plos: [
+    { code: "PLO1", description: "Apply computing, mathematical, and domain knowledge to solve computing problems." },
+    { code: "PLO2", description: "Identify, formulate, research, and analyze complex computing problems using appropriate principles." },
+    { code: "PLO3", description: "Design and evaluate computing solutions that satisfy stated requirements." },
+    { code: "PLO5", description: "Select and use appropriate modern computing tools while understanding their limitations." },
+  ],
+  clos: [
+    { code: "CLO1", description: "Explain neural-network fundamentals, activation functions, loss functions, forward propagation, and backpropagation (C2).", plos: ["PLO1"] },
+    { code: "CLO2", description: "Design a suitable artificial neural-network architecture for a defined problem (C3).", plos: ["PLO3"] },
+    { code: "CLO3", description: "Implement and train a deep-learning model using an appropriate modern framework (C3).", plos: ["PLO5"] },
+    { code: "CLO4", description: "Analyze model results using appropriate evaluation metrics and recommend evidence-based improvements (C4).", plos: ["PLO2"] },
+  ],
+  studentTarget: 50,
+  cohortTarget: 60,
+  questions: [
+    { code: "QZ1", text: "Quiz: neural-network foundations", clo: "CLO1", maximum: 10 },
+    { code: "AS1", text: "Assignment: design an ANN architecture", clo: "CLO2", maximum: 10 },
+    { code: "MID1", text: "Midterm: backpropagation and optimization", clo: "CLO1", maximum: 10 },
+    { code: "MID2", text: "Midterm: architecture selection", clo: "CLO2", maximum: 10 },
+    { code: "LAB1", text: "Laboratory: implement and train a model", clo: "CLO3", maximum: 15 },
+    { code: "PRJ1", text: "Project: deep-learning implementation", clo: "CLO3", maximum: 12 },
+    { code: "PRJ2", text: "Project: evaluation and error analysis", clo: "CLO4", maximum: 8 },
+    { code: "FIN1", text: "Final: neural-network concepts", clo: "CLO1", maximum: 5 },
+    { code: "FIN2", text: "Final: model design", clo: "CLO2", maximum: 10 },
+    { code: "FIN3", text: "Final: result analysis and improvement", clo: "CLO4", maximum: 10 },
+  ],
+  weeklyPlan: [
+    "Deep learning overview and applications", "Perceptrons and multilayer neural networks", "Activation functions and loss functions", "Forward propagation and backpropagation", "Gradient-based optimization", "Regularization, normalization, and dropout", "Convolutional neural networks", "CNN implementation and mid-course review", "Sequence models, RNNs, and LSTMs", "Autoencoders and representation learning", "Transfer learning and fine-tuning", "Data preparation and responsible model development", "Evaluation metrics and error analysis", "Hyperparameter tuning and model improvement", "Applied project development", "Project evaluation and course review",
+  ].map((topic, index) => ({ week: index + 1, topic })),
+});
 function Obe({ id, administrative, run }) {
   const [data, setData] = useState(null),
     [governance, setGovernance] = useState(null),
     [doc, setDoc] = useState(blankObe),
     [dirty, setDirty] = useState(false),
+    [weeksExpanded, setWeeksExpanded] = useState(false),
     [reason, setReason] = useState(""),
     [reviewReason, setReviewReason] = useState(""),
     [workflows, setWorkflows] = useState([]);
@@ -156,15 +230,17 @@ function Obe({ id, administrative, run }) {
     setGovernance(governed);
     setWorkflows(workflowData.workflows);
     const specification = governed.courseSpecification;
-    setDoc(d.file?.document || (specification ? {
+    const deepLearning = /deep\s*learning/i.test(`${governed.offering?.courseCode || ""} ${governed.offering?.courseTitle || ""}`);
+    const nextDocument = d.file?.document || (specification ? {
       ...blankObe(), outline: specification.outline,
       clos: specification.clos.map((item) => ({ ...item, plos: item.mappings.map((mapping) => mapping.ploCode) })),
       plos: governed.plos, weeklyPlan: specification.weeklyPlan || [],
       questions: specification.assessmentBlueprint || [],
       studentTarget: d.obePolicy?.studentTarget ?? "",
       cohortTarget: d.obePolicy?.cohortTarget ?? "",
-    } : blankObe()));
-    setDirty(false);
+    } : deepLearning ? deepLearningObeDraft() : blankObe());
+    setDoc(nextDocument);
+    setDirty(!d.file && !specification && deepLearning);
   };
   useEffect(() => {
     run(load);
@@ -189,6 +265,7 @@ function Obe({ id, administrative, run }) {
         outcomes. PLO results here are this course’s contribution, not a
         complete program result.
       </p>
+      {!data.file && !governed && /deep\s*learning/i.test(`${governance.offering?.courseCode || ""} ${governance.offering?.courseTitle || ""}`) && <StatusBanner type="info" message="A complete HEC-aligned Deep Learning example has been loaded as an unsaved teaching draft. Review the PLO wording and 50%/60% attainment targets with your department or QEC before saving; this example is not institutional approval." />}
       <Area
         label="Course outline / approved source references"
         value={doc.outline}
@@ -301,127 +378,15 @@ function Obe({ id, administrative, run }) {
           Add question
         </button>
       </section>
-      <section>
-        <h3 className="text-headline-sm mb-sm">Question marks</h3>
-        <p className="text-body-sm mb-sm">
-          Blank marks remain incomplete; they are not converted to zero.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr>
-                <th scope="col">Student</th>
-                {doc.questions.map((q, i) => (
-                  <th key={i} scope="col">
-                    {q.code || "Question"} / {q.maximum}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.students.map((s) => (
-                <tr key={s.id}>
-                  <th scope="row" className="pr-md">
-                    {s.registration_number} · {s.name}
-                  </th>
-                  {doc.questions.map((q, i) => (
-                    <td key={i}>
-                      <input
-                        className={inputClass}
-                        type="number"
-                        min="0"
-                        max={q.maximum}
-                        step="any"
-                        disabled={locked || !q.code}
-                        aria-label={`${s.name}: ${q.code}`}
-                        value={
-                          doc.marks.find(
-                            (m) =>
-                              m.studentId === s.id && m.question === q.code,
-                          )?.score ?? ""
-                        }
-                        onChange={(e) =>
-                          change("marks", [
-                            ...doc.marks.filter(
-                              (m) =>
-                                !(
-                                  m.studentId === s.id && m.question === q.code
-                                ),
-                            ),
-                            ...(e.target.value === ""
-                              ? []
-                              : [
-                                  {
-                                    studentId: s.id,
-                                    question: q.code,
-                                    score: Number(e.target.value),
-                                  },
-                                ]),
-                          ])
-                        }
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!data.students.length && (
-          <p>
-            Enroll students using the roster section below before entering
-            marks.
-          </p>
-        )}
-        <label className="block mt-md">
-          Import marks CSV (registration,question,score)
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            disabled={locked}
-            className="block mt-xs"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              run(async () => {
-                if (file.size > 1000000)
-                  throw new Error("CSV must be under 1 MB.");
-                const rows = (await file.text()).trim().split(/\r?\n/);
-                const marks = rows
-                  .slice(1)
-                  .filter(Boolean)
-                  .map((line) => {
-                    const [registration, question, value, ...extra] = line
-                      .split(",")
-                      .map((s) => s.trim());
-                    const student = data.students.find(
-                      (s) => s.registration_number === registration,
-                    );
-                    if (
-                      !student ||
-                      extra.length ||
-                      !value ||
-                      !Number.isFinite(Number(value))
-                    )
-                      throw new Error(
-                        "Use plain CSV without quoted commas and valid roster registration numbers.",
-                      );
-                    return {
-                      studentId: student.id,
-                      question,
-                      score: Number(value),
-                    };
-                  });
-                change("marks", marks);
-              });
-            }}
-          />
-        </label>
+      <section className="rounded-lg border border-border-subtle bg-surface-base p-md">
+        <h3 className="text-headline-sm">Student marks</h3>
+        <p className="mt-xs text-body-sm text-on-surface-muted">Enter and review assessment marks in the dedicated marks workspace for this course offering.</p>
+        <Link to={`/gradebook?offering=${encodeURIComponent(id)}`} className="btn-primary mt-md inline-flex min-h-[44px] items-center rounded-md px-md">Open marks page</Link>
       </section>
       {data.obePolicy?.indirectWeight > 0 && <section className="space-y-sm"><h3 className="text-headline-sm">Indirect CLO evidence</h3><p className="text-body-sm text-on-surface-muted">Enter the approved survey or rubric percentage for each CLO. The policy combines it with direct assessment using fixed weights.</p><div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-3">{doc.clos.map((clo) => <Field key={clo.code} label={`${clo.code} indirect attainment (%)`} type="number" min="0" max="100" disabled={locked} value={(doc.indirectResults || []).find((item) => item.clo === clo.code)?.percentage ?? ""} onChange={(e) => change("indirectResults", [...(doc.indirectResults || []).filter((item) => item.clo !== clo.code), ...(e.target.value === "" ? [] : [{ clo: clo.code, percentage: Number(e.target.value) }])])} />)}</div></section>}
       <section className="space-y-sm">
         <h3 className="text-headline-sm">Weekly teaching plan</h3>
-        {doc.weeklyPlan.map((w, i) => (
+        {doc.weeklyPlan.slice(0, weeksExpanded ? doc.weeklyPlan.length : 3).map((w, i) => (
           <div key={i} className="grid gap-sm sm:grid-cols-3">
             <Field
               label="Week"
@@ -464,6 +429,7 @@ function Obe({ id, administrative, run }) {
             </button>
           </div>
         ))}
+        {doc.weeklyPlan.length > 3 && <button type="button" className={buttonClass} aria-expanded={weeksExpanded} onClick={() => setWeeksExpanded((expanded) => !expanded)}>{weeksExpanded ? "Show fewer weeks" : `See more weeks (${doc.weeklyPlan.length - 3})`}</button>}
         <button
           disabled={locked}
           className={buttonClass}
@@ -905,10 +871,10 @@ function Attendance({ id, run }) {
           <thead>
             <tr>
               <th>Student</th>
-              <th>Attendance</th>
               <th>Classes</th>
               <th>Present</th>
               <th>Absent</th>
+              <th>Attendance</th>
               <th>Pending</th>
               <th>Eligibility</th>
             </tr>
@@ -1123,10 +1089,16 @@ function Policy({ id, run, refresh }) {
   );
 }
 export default function AcademicWorkspace({ module = "obe" }) {
+  useObeWorkspacePosition(module);
   const { role } = useAuth(),
     administrative = ["org_admin", "department_admin"].includes(role);
   const [courses, setCourses] = useState([]),
-    [id, setId] = useState(""),
+    [id, setId] = useState(() => {
+      const linkedOffering = new URLSearchParams(window.location.search).get("offering") || "";
+      if (linkedOffering) return linkedOffering;
+      if (module !== "obe") return "";
+      try { return window.sessionStorage.getItem(OBE_OFFERING_KEY) || ""; } catch { return ""; }
+    }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
@@ -1149,6 +1121,13 @@ export default function AcademicWorkspace({ module = "obe" }) {
   useEffect(() => {
     run(refresh);
   }, []);
+  useEffect(() => {
+    if (module !== "obe") return;
+    try { window.sessionStorage.setItem(OBE_OFFERING_KEY, id); } catch { /* Session storage can be disabled. */ }
+  }, [id, module]);
+  useEffect(() => {
+    if (courses.length && id && !courses.some((course) => course.id === id)) setId("");
+  }, [courses, id]);
   const selected = courses.find((c) => c.id === id);
   return (
     <div className="mx-auto max-w-6xl space-y-lg">

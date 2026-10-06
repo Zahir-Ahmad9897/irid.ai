@@ -5,7 +5,7 @@ import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
  * Inline feedback banner shown instead of browser alerts.
  *
  * @param {Object} props
- * @param {'success'|'error'|'info'} props.type - Visual style / icon of the banner.
+ * @param {'success'|'error'|'warning'|'info'} props.type - Visual style / icon of the banner.
  * @param {string} props.message - Message text to display.
  * @param {() => void} [props.onDismiss] - Optional dismiss handler; renders a close button when provided.
  */
@@ -24,6 +24,12 @@ export default function StatusBanner({ type = 'info', message, onDismiss }) {
       text: 'text-status-error',
       border: 'border-l-2 border-status-error-border',
       Icon: AlertCircle,
+    },
+    warning: {
+      bg: 'status-banner-warning',
+      text: '',
+      border: 'border-l-2',
+      Icon: Info,
     },
     info: {
       bg: 'bg-status-info-bg',
