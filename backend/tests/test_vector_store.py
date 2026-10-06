@@ -53,6 +53,15 @@ def test_first_and_multiple_embeddings_are_counted(store):
     assert store.list_identities("org-a") == [{"id": "person-a", "name": "Name person-a", "samples": 3}]
 
 
+def test_deterministic_enrollment_is_idempotent_and_tenant_verified(store):
+    point_id = "8ec57b20-31e2-5db0-b91c-47908a47da1a"
+    store.upsert_embeddings(identity(), [vector(1)], point_ids=[point_id], idempotency_key="request-1")
+    store.upsert_embeddings(identity(), [vector(1)], point_ids=[point_id], idempotency_key="request-1")
+    assert store.count_person("org-a", "person-a") == 1
+    assert store.verify_enrollment("org-a", "person-a", point_id, "request-1") is True
+    assert store.verify_enrollment("org-b", "person-a", point_id, "request-1") is False
+
+
 def test_multiple_people_return_best_cosine_candidate(store):
     store.upsert_embeddings(identity(person="person-a"), [vector(1)])
     store.upsert_embeddings(identity(person="person-b"), [vector(2)])
@@ -67,6 +76,17 @@ def test_identical_embeddings_are_isolated_by_organization_filter(store):
     store.upsert_embeddings(identity(org="org-b", person="b"), [sample])
     assert store.search("org-a", sample, model_version="arcface-v1")[0].person_id == "a"
     assert store.search("org-b", sample, model_version="arcface-v1")[0].person_id == "b"
+
+
+def test_session_roster_filter_excludes_closer_outsider(store):
+    outsider, roster_member = vector(77), vector(78)
+    store.upsert_embeddings(identity(person="outsider"), [outsider])
+    store.upsert_embeddings(identity(person="roster-member"), [roster_member])
+    unrestricted = store.search("org-a", outsider, model_version="arcface-v1")
+    restricted = store.search("org-a", outsider, model_version="arcface-v1", person_ids=["roster-member"])
+    assert unrestricted[0].person_id == "outsider"
+    assert restricted[0].person_id == "roster-member"
+    assert store.search("org-a", outsider, model_version="arcface-v1", person_ids=[]) == []
 
 
 @pytest.mark.parametrize("org", ["", " ", None])

@@ -41,7 +41,7 @@ function blobToBase64(blob) {
  * Decode, resize and rewrite an image before transport. Rewriting strips most
  * metadata and avoids sending the original biometric image to the API.
  */
-export async function prepareImagePayload(
+export async function prepareImageForUpload(
   file,
   {
     maxDimension = DEFAULT_MAX_DIMENSION,
@@ -78,10 +78,15 @@ export async function prepareImagePayload(
     throw new Error('The prepared image is still too large. Try a smaller image.');
   }
 
+  return { blob, media_type: 'image/jpeg', width, height };
+}
+
+export async function prepareImagePayload(file, options = {}) {
+  const prepared = await prepareImageForUpload(file, options);
   return {
-    image_base64: await blobToBase64(blob),
-    media_type: 'image/jpeg',
-    width,
-    height,
+    image_base64: await blobToBase64(prepared.blob),
+    media_type: prepared.media_type,
+    width: prepared.width,
+    height: prepared.height,
   };
 }

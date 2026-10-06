@@ -1,0 +1,5107 @@
+{
+  "config": {
+    "tick_minutes": 30,
+    "day_start_time": "08:00",
+    "break_start_time": "13:00",
+    "break_end_time": "14:00",
+    "day_end_time": "16:00",
+    "working_days": [
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu"
+    ],
+    "min_sessions_per_active_day": 2,
+    "walking_speed_m_per_min": 80,
+    "max_borrow_distance_m": 1500,
+    "time_limit_sec": 60,
+    "num_workers": 8,
+    "weights": {
+      "borrowed_room_dist": 1,
+      "consecutive_days_penalty": 10,
+      "teacher_gaps": 2,
+      "max_daily_ticks_penalty": 5
+    }
+  },
+  "departments": [
+    {
+      "id": "D1",
+      "name": "Dept D1",
+      "x": 654,
+      "y": 114
+    },
+    {
+      "id": "D2",
+      "name": "Dept D2",
+      "x": 25,
+      "y": 759
+    },
+    {
+      "id": "D3",
+      "name": "Dept D3",
+      "x": 281,
+      "y": 250
+    },
+    {
+      "id": "D4",
+      "name": "Dept D4",
+      "x": 228,
+      "y": 142
+    },
+    {
+      "id": "D5",
+      "name": "Dept D5",
+      "x": 754,
+      "y": 104
+    },
+    {
+      "id": "D6",
+      "name": "Dept D6",
+      "x": 692,
+      "y": 758
+    },
+    {
+      "id": "D7",
+      "name": "Dept D7",
+      "x": 913,
+      "y": 558
+    },
+    {
+      "id": "D8",
+      "name": "Dept D8",
+      "x": 89,
+      "y": 604
+    },
+    {
+      "id": "D9",
+      "name": "Dept D9",
+      "x": 432,
+      "y": 32
+    },
+    {
+      "id": "D10",
+      "name": "Dept D10",
+      "x": 30,
+      "y": 95
+    }
+  ],
+  "teachers": [
+    {
+      "id": "T_D1_0",
+      "name": "Dr. Zubair Mahmood (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_1",
+      "name": "Dr. Maryam Farooq (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_2",
+      "name": "Dr. Khalid Farooq (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_3",
+      "name": "Dr. Ali Hussain (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_4",
+      "name": "Dr. Ali Ahmed (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_5",
+      "name": "Dr. Usman Mahmood (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_6",
+      "name": "Dr. Saad Mahmood (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_7",
+      "name": "Dr. Bilal Iqbal (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_8",
+      "name": "Dr. Zubair Shah (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_9",
+      "name": "Dr. Maryam Khan (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D1_10",
+      "name": "Dr. Fatima Hussain (D1)",
+      "home_dept": "D1",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_0",
+      "name": "Dr. Ibrar Ahmed (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_1",
+      "name": "Dr. Hamza Raza (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_2",
+      "name": "Dr. Umar Iqbal (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_3",
+      "name": "Dr. Zainab Khan (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_4",
+      "name": "Dr. Saad Shah (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_5",
+      "name": "Dr. Fatima Iqbal (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_6",
+      "name": "Dr. Hamza Iqbal (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_7",
+      "name": "Dr. Umar Siddique (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_8",
+      "name": "Dr. Ibrar Shah (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_9",
+      "name": "Dr. Zainab Farooq (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_10",
+      "name": "Dr. Usman Shah (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_11",
+      "name": "Dr. Bilal Malik (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D2_12",
+      "name": "Dr. Ali Raza (D2)",
+      "home_dept": "D2",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_0",
+      "name": "Dr. Ali Mahmood (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_1",
+      "name": "Dr. Fatima Siddique (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_2",
+      "name": "Dr. Maryam Mahmood (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_3",
+      "name": "Dr. Maryam Shah (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_4",
+      "name": "Dr. Khalid Mahmood (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_5",
+      "name": "Dr. Fatima Malik (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_6",
+      "name": "Dr. Ayesha Ahmed (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_7",
+      "name": "Dr. Umar Malik (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_8",
+      "name": "Dr. Khalid Hussain (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_9",
+      "name": "Dr. Maryam Raza (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_10",
+      "name": "Dr. Ayesha Iqbal (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D3_11",
+      "name": "Dr. Maryam Hussain (D3)",
+      "home_dept": "D3",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_0",
+      "name": "Dr. Fatima Mahmood (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_1",
+      "name": "Dr. Saad Iqbal (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_2",
+      "name": "Dr. Tariq Farooq (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_3",
+      "name": "Dr. Tariq Siddique (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_4",
+      "name": "Dr. Umar Mahmood (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_5",
+      "name": "Dr. Zainab Hussain (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_6",
+      "name": "Dr. Khalid Iqbal (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_7",
+      "name": "Dr. Hamza Malik (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_8",
+      "name": "Dr. Umar Hussain (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_9",
+      "name": "Dr. Zainab Shah (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_10",
+      "name": "Dr. Ibrar Raza (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_11",
+      "name": "Dr. Usman Khan (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_12",
+      "name": "Dr. Umar Raza (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_13",
+      "name": "Dr. Hamza Shah (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D4_14",
+      "name": "Dr. Ibrar Malik (D4)",
+      "home_dept": "D4",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_0",
+      "name": "Dr. Usman Ahmed (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_1",
+      "name": "Dr. Maryam Malik (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_2",
+      "name": "Dr. Tariq Ahmed (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_3",
+      "name": "Dr. Usman Iqbal (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_4",
+      "name": "Dr. Ibrar Siddique (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_5",
+      "name": "Dr. Bilal Farooq (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_6",
+      "name": "Dr. Zubair Siddique (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_7",
+      "name": "Dr. Hamza Ahmed (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_8",
+      "name": "Dr. Ibrar Hussain (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_9",
+      "name": "Dr. Bilal Siddique (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D5_10",
+      "name": "Dr. Khalid Ahmed (D5)",
+      "home_dept": "D5",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_0",
+      "name": "Dr. Maryam Siddique (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_1",
+      "name": "Dr. Zainab Ahmed (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_2",
+      "name": "Dr. Hamza Siddique (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_3",
+      "name": "Dr. Fatima Shah (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_4",
+      "name": "Dr. Ali Farooq (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_5",
+      "name": "Dr. Zainab Malik (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_6",
+      "name": "Dr. Zubair Hussain (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_7",
+      "name": "Dr. Ayesha Shah (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_8",
+      "name": "Dr. Usman Hussain (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_9",
+      "name": "Dr. Ayesha Raza (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_10",
+      "name": "Dr. Fatima Khan (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_11",
+      "name": "Dr. Saad Farooq (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D6_12",
+      "name": "Dr. Tariq Raza (D6)",
+      "home_dept": "D6",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_0",
+      "name": "Dr. Tariq Khan (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_1",
+      "name": "Dr. Ibrar Iqbal (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_2",
+      "name": "Dr. Ali Khan (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_3",
+      "name": "Dr. Bilal Shah (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_4",
+      "name": "Dr. Hamza Hussain (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_5",
+      "name": "Dr. Ibrar Mahmood (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_6",
+      "name": "Dr. Tariq Mahmood (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_7",
+      "name": "Dr. Ali Iqbal (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_8",
+      "name": "Dr. Tariq Hussain (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_9",
+      "name": "Dr. Umar Khan (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D7_10",
+      "name": "Dr. Saad Malik (D7)",
+      "home_dept": "D7",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_0",
+      "name": "Dr. Umar Ahmed (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_1",
+      "name": "Dr. Bilal Ahmed (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_2",
+      "name": "Dr. Zainab Raza (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_3",
+      "name": "Dr. Ayesha Malik (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_4",
+      "name": "Dr. Khalid Malik (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_5",
+      "name": "Dr. Zubair Khan (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_6",
+      "name": "Dr. Zainab Siddique (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_7",
+      "name": "Dr. Bilal Khan (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_8",
+      "name": "Dr. Tariq Shah (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_9",
+      "name": "Dr. Khalid Khan (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D8_10",
+      "name": "Dr. Zainab Mahmood (D8)",
+      "home_dept": "D8",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_0",
+      "name": "Dr. Ayesha Khan (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_1",
+      "name": "Dr. Ali Shah (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_2",
+      "name": "Dr. Umar Shah (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_3",
+      "name": "Dr. Bilal Raza (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_4",
+      "name": "Dr. Zubair Farooq (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_5",
+      "name": "Dr. Khalid Siddique (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_6",
+      "name": "Dr. Zubair Iqbal (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_7",
+      "name": "Dr. Bilal Mahmood (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_8",
+      "name": "Dr. Zubair Raza (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_9",
+      "name": "Dr. Usman Malik (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_10",
+      "name": "Dr. Umar Farooq (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D9_11",
+      "name": "Dr. Maryam Ahmed (D9)",
+      "home_dept": "D9",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_0",
+      "name": "Dr. Zainab Iqbal (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_1",
+      "name": "Dr. Usman Farooq (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_2",
+      "name": "Dr. Hamza Khan (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_3",
+      "name": "Dr. Hamza Mahmood (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_4",
+      "name": "Dr. Zubair Malik (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_5",
+      "name": "Dr. Khalid Shah (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_6",
+      "name": "Dr. Usman Raza (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_7",
+      "name": "Dr. Bilal Hussain (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_8",
+      "name": "Dr. Maryam Iqbal (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_9",
+      "name": "Dr. Ayesha Siddique (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_10",
+      "name": "Dr. Tariq Malik (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    },
+    {
+      "id": "T_D10_11",
+      "name": "Dr. Hamza Farooq (D10)",
+      "home_dept": "D10",
+      "max_daily_ticks": 10
+    }
+  ],
+  "rooms": [
+    {
+      "id": "R_D1_Lec0",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec1",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec2",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec3",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec4",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec5",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec6",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lec7",
+      "dept": "D1",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D1_Lab0",
+      "dept": "D1",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D1_Lab1",
+      "dept": "D1",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D2_Lec0",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec1",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec2",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec3",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec4",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec5",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec6",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lec7",
+      "dept": "D2",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D2_Lab0",
+      "dept": "D2",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D2_Lab1",
+      "dept": "D2",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D2_Lab2",
+      "dept": "D2",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D3_Lec0",
+      "dept": "D3",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D3_Lec1",
+      "dept": "D3",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D3_Lec2",
+      "dept": "D3",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D3_Lec3",
+      "dept": "D3",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D3_Lec4",
+      "dept": "D3",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D3_Lec5",
+      "dept": "D3",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D3_Lab0",
+      "dept": "D3",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D3_Lab1",
+      "dept": "D3",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D3_Lab2",
+      "dept": "D3",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D4_Lec0",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec1",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec2",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec3",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec4",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec5",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec6",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lec7",
+      "dept": "D4",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D4_Lab0",
+      "dept": "D4",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D4_Lab1",
+      "dept": "D4",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D5_Lec0",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lec1",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lec2",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lec3",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lec4",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lec5",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lec6",
+      "dept": "D5",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D5_Lab0",
+      "dept": "D5",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D5_Lab1",
+      "dept": "D5",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D6_Lec0",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lec1",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lec2",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lec3",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lec4",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lec5",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lec6",
+      "dept": "D6",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D6_Lab0",
+      "dept": "D6",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D6_Lab1",
+      "dept": "D6",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D6_Lab2",
+      "dept": "D6",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D7_Lec0",
+      "dept": "D7",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D7_Lec1",
+      "dept": "D7",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D7_Lec2",
+      "dept": "D7",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D7_Lec3",
+      "dept": "D7",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D7_Lec4",
+      "dept": "D7",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D7_Lec5",
+      "dept": "D7",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D7_Lab0",
+      "dept": "D7",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D7_Lab1",
+      "dept": "D7",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D8_Lec0",
+      "dept": "D8",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D8_Lec1",
+      "dept": "D8",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D8_Lec2",
+      "dept": "D8",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D8_Lec3",
+      "dept": "D8",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D8_Lec4",
+      "dept": "D8",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D8_Lec5",
+      "dept": "D8",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D8_Lab0",
+      "dept": "D8",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D8_Lab1",
+      "dept": "D8",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D8_Lab2",
+      "dept": "D8",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D9_Lec0",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec1",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec2",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec3",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec4",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec5",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec6",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lec7",
+      "dept": "D9",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D9_Lab0",
+      "dept": "D9",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D9_Lab1",
+      "dept": "D9",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D10_Lec0",
+      "dept": "D10",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D10_Lec1",
+      "dept": "D10",
+      "type": "lecture",
+      "capacity": 60
+    },
+    {
+      "id": "R_D10_Lab0",
+      "dept": "D10",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D10_Lab1",
+      "dept": "D10",
+      "type": "lab",
+      "capacity": 30
+    },
+    {
+      "id": "R_D10_Lab2",
+      "dept": "D10",
+      "type": "lab",
+      "capacity": 30
+    }
+  ],
+  "batches": [
+    {
+      "id": "B_D1_1",
+      "dept": "D1",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D1_3",
+      "dept": "D1",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D1_5",
+      "dept": "D1",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D1_7",
+      "dept": "D1",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D2_1",
+      "dept": "D2",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D2_3",
+      "dept": "D2",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D2_5",
+      "dept": "D2",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D2_7",
+      "dept": "D2",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D3_1",
+      "dept": "D3",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D3_3",
+      "dept": "D3",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D3_5",
+      "dept": "D3",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D3_7",
+      "dept": "D3",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D4_1",
+      "dept": "D4",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D4_3",
+      "dept": "D4",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D4_5",
+      "dept": "D4",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D4_7",
+      "dept": "D4",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D5_1",
+      "dept": "D5",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D5_3",
+      "dept": "D5",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D5_5",
+      "dept": "D5",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D5_7",
+      "dept": "D5",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D6_1",
+      "dept": "D6",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D6_3",
+      "dept": "D6",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D6_5",
+      "dept": "D6",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D6_7",
+      "dept": "D6",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D7_1",
+      "dept": "D7",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D7_3",
+      "dept": "D7",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D7_5",
+      "dept": "D7",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D7_7",
+      "dept": "D7",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D8_1",
+      "dept": "D8",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D8_3",
+      "dept": "D8",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D8_5",
+      "dept": "D8",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D8_7",
+      "dept": "D8",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D9_1",
+      "dept": "D9",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D9_3",
+      "dept": "D9",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D9_5",
+      "dept": "D9",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D9_7",
+      "dept": "D9",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D10_1",
+      "dept": "D10",
+      "semester": 1,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D10_3",
+      "dept": "D10",
+      "semester": 3,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D10_5",
+      "dept": "D10",
+      "semester": 5,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "id": "B_D10_7",
+      "dept": "D10",
+      "semester": 7,
+      "active_days": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "id": "B_D1_1_A",
+      "batch_id": "B_D1_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_1_B",
+      "batch_id": "B_D1_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_3_A",
+      "batch_id": "B_D1_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_3_B",
+      "batch_id": "B_D1_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_5_A",
+      "batch_id": "B_D1_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_5_B",
+      "batch_id": "B_D1_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_7_A",
+      "batch_id": "B_D1_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D1_7_B",
+      "batch_id": "B_D1_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_1_A",
+      "batch_id": "B_D2_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_1_B",
+      "batch_id": "B_D2_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_3_A",
+      "batch_id": "B_D2_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_3_B",
+      "batch_id": "B_D2_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_5_A",
+      "batch_id": "B_D2_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_5_B",
+      "batch_id": "B_D2_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_7_A",
+      "batch_id": "B_D2_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D2_7_B",
+      "batch_id": "B_D2_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_1_A",
+      "batch_id": "B_D3_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_1_B",
+      "batch_id": "B_D3_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_3_A",
+      "batch_id": "B_D3_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_3_B",
+      "batch_id": "B_D3_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_5_A",
+      "batch_id": "B_D3_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_5_B",
+      "batch_id": "B_D3_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_7_A",
+      "batch_id": "B_D3_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D3_7_B",
+      "batch_id": "B_D3_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_1_A",
+      "batch_id": "B_D4_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_1_B",
+      "batch_id": "B_D4_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_3_A",
+      "batch_id": "B_D4_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_3_B",
+      "batch_id": "B_D4_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_5_A",
+      "batch_id": "B_D4_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_5_B",
+      "batch_id": "B_D4_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_7_A",
+      "batch_id": "B_D4_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D4_7_B",
+      "batch_id": "B_D4_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_1_A",
+      "batch_id": "B_D5_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_1_B",
+      "batch_id": "B_D5_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_3_A",
+      "batch_id": "B_D5_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_3_B",
+      "batch_id": "B_D5_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_5_A",
+      "batch_id": "B_D5_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_5_B",
+      "batch_id": "B_D5_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_7_A",
+      "batch_id": "B_D5_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D5_7_B",
+      "batch_id": "B_D5_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_1_A",
+      "batch_id": "B_D6_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_1_B",
+      "batch_id": "B_D6_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_3_A",
+      "batch_id": "B_D6_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_3_B",
+      "batch_id": "B_D6_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_5_A",
+      "batch_id": "B_D6_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_5_B",
+      "batch_id": "B_D6_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_7_A",
+      "batch_id": "B_D6_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D6_7_B",
+      "batch_id": "B_D6_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_1_A",
+      "batch_id": "B_D7_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_1_B",
+      "batch_id": "B_D7_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_3_A",
+      "batch_id": "B_D7_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_3_B",
+      "batch_id": "B_D7_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_5_A",
+      "batch_id": "B_D7_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_5_B",
+      "batch_id": "B_D7_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_7_A",
+      "batch_id": "B_D7_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D7_7_B",
+      "batch_id": "B_D7_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_1_A",
+      "batch_id": "B_D8_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_1_B",
+      "batch_id": "B_D8_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_3_A",
+      "batch_id": "B_D8_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_3_B",
+      "batch_id": "B_D8_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_5_A",
+      "batch_id": "B_D8_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_5_B",
+      "batch_id": "B_D8_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_7_A",
+      "batch_id": "B_D8_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D8_7_B",
+      "batch_id": "B_D8_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_1_A",
+      "batch_id": "B_D9_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_1_B",
+      "batch_id": "B_D9_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_3_A",
+      "batch_id": "B_D9_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_3_B",
+      "batch_id": "B_D9_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_5_A",
+      "batch_id": "B_D9_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_5_B",
+      "batch_id": "B_D9_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_7_A",
+      "batch_id": "B_D9_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D9_7_B",
+      "batch_id": "B_D9_7",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_1_A",
+      "batch_id": "B_D10_1",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_1_B",
+      "batch_id": "B_D10_1",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_3_A",
+      "batch_id": "B_D10_3",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_3_B",
+      "batch_id": "B_D10_3",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_5_A",
+      "batch_id": "B_D10_5",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_5_B",
+      "batch_id": "B_D10_5",
+      "name": "B",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_7_A",
+      "batch_id": "B_D10_7",
+      "name": "A",
+      "student_count": 25
+    },
+    {
+      "id": "B_D10_7_B",
+      "batch_id": "B_D10_7",
+      "name": "B",
+      "student_count": 25
+    }
+  ],
+  "courses": [
+    {
+      "id": "C_1",
+      "name": "Subj 1",
+      "batch": "B_D1_1",
+      "credit_hours": 3,
+      "teacher": "T_D1_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_2",
+      "name": "Subj 2",
+      "batch": "B_D1_1",
+      "credit_hours": 3,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_3",
+      "name": "Subj 3",
+      "batch": "B_D1_1",
+      "credit_hours": 3,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_4",
+      "name": "Subj 4",
+      "batch": "B_D1_1",
+      "credit_hours": 3,
+      "teacher": "T_D1_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_5",
+      "name": "Minor 5",
+      "batch": "B_D1_1",
+      "credit_hours": 2,
+      "teacher": "T_D1_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_6",
+      "name": "Minor 6",
+      "batch": "B_D1_1",
+      "credit_hours": 2,
+      "teacher": "T_D1_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_7",
+      "name": "Lab 7",
+      "batch": "B_D1_1",
+      "credit_hours": 1,
+      "teacher": "T_D1_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_8",
+      "name": "Lab 8",
+      "batch": "B_D1_1",
+      "credit_hours": 1,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_9",
+      "name": "Lab 9",
+      "batch": "B_D1_1",
+      "credit_hours": 1,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_10",
+      "name": "Subj 10",
+      "batch": "B_D1_3",
+      "credit_hours": 3,
+      "teacher": "T_D1_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_11",
+      "name": "Subj 11",
+      "batch": "B_D1_3",
+      "credit_hours": 3,
+      "teacher": "T_D1_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_12",
+      "name": "Subj 12",
+      "batch": "B_D1_3",
+      "credit_hours": 3,
+      "teacher": "T_D1_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_13",
+      "name": "Minor 13",
+      "batch": "B_D1_3",
+      "credit_hours": 2,
+      "teacher": "T_D1_3",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_14",
+      "name": "Lab 14",
+      "batch": "B_D1_3",
+      "credit_hours": 1,
+      "teacher": "T_D1_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_15",
+      "name": "Lab 15",
+      "batch": "B_D1_3",
+      "credit_hours": 1,
+      "teacher": "T_D1_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_16",
+      "name": "Subj 16",
+      "batch": "B_D1_5",
+      "credit_hours": 3,
+      "teacher": "T_D1_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_17",
+      "name": "Subj 17",
+      "batch": "B_D1_5",
+      "credit_hours": 3,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_18",
+      "name": "Subj 18",
+      "batch": "B_D1_5",
+      "credit_hours": 3,
+      "teacher": "T_D1_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_19",
+      "name": "Minor 19",
+      "batch": "B_D1_5",
+      "credit_hours": 2,
+      "teacher": "T_D1_3",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_20",
+      "name": "Minor 20",
+      "batch": "B_D1_5",
+      "credit_hours": 2,
+      "teacher": "T_D1_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_21",
+      "name": "Lab 21",
+      "batch": "B_D1_5",
+      "credit_hours": 1,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_22",
+      "name": "Lab 22",
+      "batch": "B_D1_5",
+      "credit_hours": 1,
+      "teacher": "T_D1_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_23",
+      "name": "Lab 23",
+      "batch": "B_D1_5",
+      "credit_hours": 1,
+      "teacher": "T_D1_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_24",
+      "name": "Subj 24",
+      "batch": "B_D1_7",
+      "credit_hours": 3,
+      "teacher": "T_D1_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_25",
+      "name": "Subj 25",
+      "batch": "B_D1_7",
+      "credit_hours": 3,
+      "teacher": "T_D1_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_26",
+      "name": "Subj 26",
+      "batch": "B_D1_7",
+      "credit_hours": 3,
+      "teacher": "T_D1_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_27",
+      "name": "Subj 27",
+      "batch": "B_D1_7",
+      "credit_hours": 3,
+      "teacher": "T_D6_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_28",
+      "name": "Subj 28",
+      "batch": "B_D1_7",
+      "credit_hours": 3,
+      "teacher": "T_D1_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_29",
+      "name": "Minor 29",
+      "batch": "B_D1_7",
+      "credit_hours": 2,
+      "teacher": "T_D1_3",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_30",
+      "name": "Lab 30",
+      "batch": "B_D1_7",
+      "credit_hours": 1,
+      "teacher": "T_D1_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_31",
+      "name": "Lab 31",
+      "batch": "B_D1_7",
+      "credit_hours": 1,
+      "teacher": "T_D1_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_32",
+      "name": "Subj 32",
+      "batch": "B_D2_1",
+      "credit_hours": 3,
+      "teacher": "T_D2_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_33",
+      "name": "Subj 33",
+      "batch": "B_D2_1",
+      "credit_hours": 3,
+      "teacher": "T_D2_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_34",
+      "name": "Subj 34",
+      "batch": "B_D2_1",
+      "credit_hours": 3,
+      "teacher": "T_D2_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_35",
+      "name": "Minor 35",
+      "batch": "B_D2_1",
+      "credit_hours": 2,
+      "teacher": "T_D2_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_36",
+      "name": "Lab 36",
+      "batch": "B_D2_1",
+      "credit_hours": 1,
+      "teacher": "T_D2_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_37",
+      "name": "Lab 37",
+      "batch": "B_D2_1",
+      "credit_hours": 1,
+      "teacher": "T_D2_12",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_38",
+      "name": "Subj 38",
+      "batch": "B_D2_3",
+      "credit_hours": 3,
+      "teacher": "T_D2_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_39",
+      "name": "Subj 39",
+      "batch": "B_D2_3",
+      "credit_hours": 3,
+      "teacher": "T_D2_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_40",
+      "name": "Subj 40",
+      "batch": "B_D2_3",
+      "credit_hours": 3,
+      "teacher": "T_D2_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_41",
+      "name": "Minor 41",
+      "batch": "B_D2_3",
+      "credit_hours": 2,
+      "teacher": "T_D2_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_42",
+      "name": "Minor 42",
+      "batch": "B_D2_3",
+      "credit_hours": 2,
+      "teacher": "T_D2_6",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_43",
+      "name": "Lab 43",
+      "batch": "B_D2_3",
+      "credit_hours": 1,
+      "teacher": "T_D2_12",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_44",
+      "name": "Lab 44",
+      "batch": "B_D2_3",
+      "credit_hours": 1,
+      "teacher": "T_D2_12",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_45",
+      "name": "Lab 45",
+      "batch": "B_D2_3",
+      "credit_hours": 1,
+      "teacher": "T_D2_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_46",
+      "name": "Subj 46",
+      "batch": "B_D2_5",
+      "credit_hours": 3,
+      "teacher": "T_D2_11",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_47",
+      "name": "Subj 47",
+      "batch": "B_D2_5",
+      "credit_hours": 3,
+      "teacher": "T_D2_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_48",
+      "name": "Subj 48",
+      "batch": "B_D2_5",
+      "credit_hours": 3,
+      "teacher": "T_D2_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_49",
+      "name": "Subj 49",
+      "batch": "B_D2_5",
+      "credit_hours": 3,
+      "teacher": "T_D2_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_50",
+      "name": "Minor 50",
+      "batch": "B_D2_5",
+      "credit_hours": 2,
+      "teacher": "T_D2_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_51",
+      "name": "Lab 51",
+      "batch": "B_D2_5",
+      "credit_hours": 1,
+      "teacher": "T_D2_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_52",
+      "name": "Lab 52",
+      "batch": "B_D2_5",
+      "credit_hours": 1,
+      "teacher": "T_D2_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_53",
+      "name": "Subj 53",
+      "batch": "B_D2_7",
+      "credit_hours": 3,
+      "teacher": "T_D6_12",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_54",
+      "name": "Subj 54",
+      "batch": "B_D2_7",
+      "credit_hours": 3,
+      "teacher": "T_D2_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_55",
+      "name": "Subj 55",
+      "batch": "B_D2_7",
+      "credit_hours": 3,
+      "teacher": "T_D2_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_56",
+      "name": "Minor 56",
+      "batch": "B_D2_7",
+      "credit_hours": 2,
+      "teacher": "T_D2_2",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_57",
+      "name": "Lab 57",
+      "batch": "B_D2_7",
+      "credit_hours": 1,
+      "teacher": "T_D2_9",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_58",
+      "name": "Lab 58",
+      "batch": "B_D2_7",
+      "credit_hours": 1,
+      "teacher": "T_D2_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_59",
+      "name": "Subj 59",
+      "batch": "B_D3_1",
+      "credit_hours": 3,
+      "teacher": "T_D3_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_60",
+      "name": "Subj 60",
+      "batch": "B_D3_1",
+      "credit_hours": 3,
+      "teacher": "T_D3_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_61",
+      "name": "Subj 61",
+      "batch": "B_D3_1",
+      "credit_hours": 3,
+      "teacher": "T_D3_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_62",
+      "name": "Subj 62",
+      "batch": "B_D3_1",
+      "credit_hours": 3,
+      "teacher": "T_D1_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_63",
+      "name": "Subj 63",
+      "batch": "B_D3_1",
+      "credit_hours": 3,
+      "teacher": "T_D3_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_64",
+      "name": "Minor 64",
+      "batch": "B_D3_1",
+      "credit_hours": 2,
+      "teacher": "T_D3_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_65",
+      "name": "Minor 65",
+      "batch": "B_D3_1",
+      "credit_hours": 2,
+      "teacher": "T_D3_3",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_66",
+      "name": "Lab 66",
+      "batch": "B_D3_1",
+      "credit_hours": 1,
+      "teacher": "T_D3_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_67",
+      "name": "Lab 67",
+      "batch": "B_D3_1",
+      "credit_hours": 1,
+      "teacher": "T_D3_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_68",
+      "name": "Lab 68",
+      "batch": "B_D3_1",
+      "credit_hours": 1,
+      "teacher": "T_D3_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_69",
+      "name": "Subj 69",
+      "batch": "B_D3_3",
+      "credit_hours": 3,
+      "teacher": "T_D3_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_70",
+      "name": "Subj 70",
+      "batch": "B_D3_3",
+      "credit_hours": 3,
+      "teacher": "T_D3_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_71",
+      "name": "Subj 71",
+      "batch": "B_D3_3",
+      "credit_hours": 3,
+      "teacher": "T_D8_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_72",
+      "name": "Minor 72",
+      "batch": "B_D3_3",
+      "credit_hours": 2,
+      "teacher": "T_D3_1",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_73",
+      "name": "Lab 73",
+      "batch": "B_D3_3",
+      "credit_hours": 1,
+      "teacher": "T_D3_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_74",
+      "name": "Lab 74",
+      "batch": "B_D3_3",
+      "credit_hours": 1,
+      "teacher": "T_D3_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_75",
+      "name": "Subj 75",
+      "batch": "B_D3_5",
+      "credit_hours": 3,
+      "teacher": "T_D3_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_76",
+      "name": "Subj 76",
+      "batch": "B_D3_5",
+      "credit_hours": 3,
+      "teacher": "T_D3_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_77",
+      "name": "Subj 77",
+      "batch": "B_D3_5",
+      "credit_hours": 3,
+      "teacher": "T_D3_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_78",
+      "name": "Minor 78",
+      "batch": "B_D3_5",
+      "credit_hours": 2,
+      "teacher": "T_D3_9",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_79",
+      "name": "Minor 79",
+      "batch": "B_D3_5",
+      "credit_hours": 2,
+      "teacher": "T_D3_10",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_80",
+      "name": "Lab 80",
+      "batch": "B_D3_5",
+      "credit_hours": 1,
+      "teacher": "T_D3_10",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_81",
+      "name": "Lab 81",
+      "batch": "B_D3_5",
+      "credit_hours": 1,
+      "teacher": "T_D3_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_82",
+      "name": "Subj 82",
+      "batch": "B_D3_7",
+      "credit_hours": 3,
+      "teacher": "T_D3_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_83",
+      "name": "Subj 83",
+      "batch": "B_D3_7",
+      "credit_hours": 3,
+      "teacher": "T_D3_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_84",
+      "name": "Subj 84",
+      "batch": "B_D3_7",
+      "credit_hours": 3,
+      "teacher": "T_D3_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_85",
+      "name": "Subj 85",
+      "batch": "B_D3_7",
+      "credit_hours": 3,
+      "teacher": "T_D3_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_86",
+      "name": "Minor 86",
+      "batch": "B_D3_7",
+      "credit_hours": 2,
+      "teacher": "T_D3_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_87",
+      "name": "Minor 87",
+      "batch": "B_D3_7",
+      "credit_hours": 2,
+      "teacher": "T_D3_9",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_88",
+      "name": "Lab 88",
+      "batch": "B_D3_7",
+      "credit_hours": 1,
+      "teacher": "T_D3_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_89",
+      "name": "Lab 89",
+      "batch": "B_D3_7",
+      "credit_hours": 1,
+      "teacher": "T_D3_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_90",
+      "name": "Subj 90",
+      "batch": "B_D4_1",
+      "credit_hours": 3,
+      "teacher": "T_D4_13",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_91",
+      "name": "Subj 91",
+      "batch": "B_D4_1",
+      "credit_hours": 3,
+      "teacher": "T_D4_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_92",
+      "name": "Subj 92",
+      "batch": "B_D4_1",
+      "credit_hours": 3,
+      "teacher": "T_D4_14",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_93",
+      "name": "Minor 93",
+      "batch": "B_D4_1",
+      "credit_hours": 2,
+      "teacher": "T_D4_1",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_94",
+      "name": "Lab 94",
+      "batch": "B_D4_1",
+      "credit_hours": 1,
+      "teacher": "T_D4_13",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_95",
+      "name": "Lab 95",
+      "batch": "B_D4_1",
+      "credit_hours": 1,
+      "teacher": "T_D4_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_96",
+      "name": "Lab 96",
+      "batch": "B_D4_1",
+      "credit_hours": 1,
+      "teacher": "T_D4_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_97",
+      "name": "Subj 97",
+      "batch": "B_D4_3",
+      "credit_hours": 3,
+      "teacher": "T_D4_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_98",
+      "name": "Subj 98",
+      "batch": "B_D4_3",
+      "credit_hours": 3,
+      "teacher": "T_D4_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_99",
+      "name": "Subj 99",
+      "batch": "B_D4_3",
+      "credit_hours": 3,
+      "teacher": "T_D4_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_100",
+      "name": "Minor 100",
+      "batch": "B_D4_3",
+      "credit_hours": 2,
+      "teacher": "T_D4_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_101",
+      "name": "Minor 101",
+      "batch": "B_D4_3",
+      "credit_hours": 2,
+      "teacher": "T_D4_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_102",
+      "name": "Lab 102",
+      "batch": "B_D4_3",
+      "credit_hours": 1,
+      "teacher": "T_D4_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_103",
+      "name": "Lab 103",
+      "batch": "B_D4_3",
+      "credit_hours": 1,
+      "teacher": "T_D4_14",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_104",
+      "name": "Subj 104",
+      "batch": "B_D4_5",
+      "credit_hours": 3,
+      "teacher": "T_D4_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_105",
+      "name": "Subj 105",
+      "batch": "B_D4_5",
+      "credit_hours": 3,
+      "teacher": "T_D6_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_106",
+      "name": "Subj 106",
+      "batch": "B_D4_5",
+      "credit_hours": 3,
+      "teacher": "T_D4_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_107",
+      "name": "Subj 107",
+      "batch": "B_D4_5",
+      "credit_hours": 3,
+      "teacher": "T_D4_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_108",
+      "name": "Subj 108",
+      "batch": "B_D4_5",
+      "credit_hours": 3,
+      "teacher": "T_D4_14",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_109",
+      "name": "Minor 109",
+      "batch": "B_D4_5",
+      "credit_hours": 2,
+      "teacher": "T_D4_14",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_110",
+      "name": "Lab 110",
+      "batch": "B_D4_5",
+      "credit_hours": 1,
+      "teacher": "T_D4_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_111",
+      "name": "Lab 111",
+      "batch": "B_D4_5",
+      "credit_hours": 1,
+      "teacher": "T_D4_10",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_112",
+      "name": "Lab 112",
+      "batch": "B_D4_5",
+      "credit_hours": 1,
+      "teacher": "T_D4_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_113",
+      "name": "Subj 113",
+      "batch": "B_D4_7",
+      "credit_hours": 3,
+      "teacher": "T_D4_12",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_114",
+      "name": "Subj 114",
+      "batch": "B_D4_7",
+      "credit_hours": 3,
+      "teacher": "T_D4_13",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_115",
+      "name": "Subj 115",
+      "batch": "B_D4_7",
+      "credit_hours": 3,
+      "teacher": "T_D4_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_116",
+      "name": "Subj 116",
+      "batch": "B_D4_7",
+      "credit_hours": 3,
+      "teacher": "T_D4_14",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_117",
+      "name": "Subj 117",
+      "batch": "B_D4_7",
+      "credit_hours": 3,
+      "teacher": "T_D4_13",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_118",
+      "name": "Minor 118",
+      "batch": "B_D4_7",
+      "credit_hours": 2,
+      "teacher": "T_D4_12",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_119",
+      "name": "Lab 119",
+      "batch": "B_D4_7",
+      "credit_hours": 1,
+      "teacher": "T_D4_14",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_120",
+      "name": "Lab 120",
+      "batch": "B_D4_7",
+      "credit_hours": 1,
+      "teacher": "T_D4_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_121",
+      "name": "Subj 121",
+      "batch": "B_D5_1",
+      "credit_hours": 3,
+      "teacher": "T_D5_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_122",
+      "name": "Subj 122",
+      "batch": "B_D5_1",
+      "credit_hours": 3,
+      "teacher": "T_D5_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_123",
+      "name": "Subj 123",
+      "batch": "B_D5_1",
+      "credit_hours": 3,
+      "teacher": "T_D5_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_124",
+      "name": "Minor 124",
+      "batch": "B_D5_1",
+      "credit_hours": 2,
+      "teacher": "T_D5_2",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_125",
+      "name": "Minor 125",
+      "batch": "B_D5_1",
+      "credit_hours": 2,
+      "teacher": "T_D5_1",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_126",
+      "name": "Lab 126",
+      "batch": "B_D5_1",
+      "credit_hours": 1,
+      "teacher": "T_D5_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_127",
+      "name": "Lab 127",
+      "batch": "B_D5_1",
+      "credit_hours": 1,
+      "teacher": "T_D5_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_128",
+      "name": "Lab 128",
+      "batch": "B_D5_1",
+      "credit_hours": 1,
+      "teacher": "T_D5_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_129",
+      "name": "Subj 129",
+      "batch": "B_D5_3",
+      "credit_hours": 3,
+      "teacher": "T_D5_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_130",
+      "name": "Subj 130",
+      "batch": "B_D5_3",
+      "credit_hours": 3,
+      "teacher": "T_D5_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_131",
+      "name": "Subj 131",
+      "batch": "B_D5_3",
+      "credit_hours": 3,
+      "teacher": "T_D5_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_132",
+      "name": "Minor 132",
+      "batch": "B_D5_3",
+      "credit_hours": 2,
+      "teacher": "T_D5_6",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_133",
+      "name": "Lab 133",
+      "batch": "B_D5_3",
+      "credit_hours": 1,
+      "teacher": "T_D5_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_134",
+      "name": "Lab 134",
+      "batch": "B_D5_3",
+      "credit_hours": 1,
+      "teacher": "T_D5_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_135",
+      "name": "Lab 135",
+      "batch": "B_D5_3",
+      "credit_hours": 1,
+      "teacher": "T_D5_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_136",
+      "name": "Subj 136",
+      "batch": "B_D5_5",
+      "credit_hours": 3,
+      "teacher": "T_D5_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_137",
+      "name": "Subj 137",
+      "batch": "B_D5_5",
+      "credit_hours": 3,
+      "teacher": "T_D5_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_138",
+      "name": "Subj 138",
+      "batch": "B_D5_5",
+      "credit_hours": 3,
+      "teacher": "T_D5_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_139",
+      "name": "Subj 139",
+      "batch": "B_D5_5",
+      "credit_hours": 3,
+      "teacher": "T_D5_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_140",
+      "name": "Minor 140",
+      "batch": "B_D5_5",
+      "credit_hours": 2,
+      "teacher": "T_D5_9",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_141",
+      "name": "Lab 141",
+      "batch": "B_D5_5",
+      "credit_hours": 1,
+      "teacher": "T_D5_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_142",
+      "name": "Lab 142",
+      "batch": "B_D5_5",
+      "credit_hours": 1,
+      "teacher": "T_D5_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_143",
+      "name": "Lab 143",
+      "batch": "B_D5_5",
+      "credit_hours": 1,
+      "teacher": "T_D5_9",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_144",
+      "name": "Subj 144",
+      "batch": "B_D5_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_145",
+      "name": "Subj 145",
+      "batch": "B_D5_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_146",
+      "name": "Subj 146",
+      "batch": "B_D5_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_147",
+      "name": "Subj 147",
+      "batch": "B_D5_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_148",
+      "name": "Minor 148",
+      "batch": "B_D5_7",
+      "credit_hours": 2,
+      "teacher": "T_D5_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_149",
+      "name": "Minor 149",
+      "batch": "B_D5_7",
+      "credit_hours": 2,
+      "teacher": "T_D5_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_150",
+      "name": "Lab 150",
+      "batch": "B_D5_7",
+      "credit_hours": 1,
+      "teacher": "T_D5_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_151",
+      "name": "Lab 151",
+      "batch": "B_D5_7",
+      "credit_hours": 1,
+      "teacher": "T_D5_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_152",
+      "name": "Subj 152",
+      "batch": "B_D6_1",
+      "credit_hours": 3,
+      "teacher": "T_D6_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_153",
+      "name": "Subj 153",
+      "batch": "B_D6_1",
+      "credit_hours": 3,
+      "teacher": "T_D6_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_154",
+      "name": "Subj 154",
+      "batch": "B_D6_1",
+      "credit_hours": 3,
+      "teacher": "T_D6_11",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_155",
+      "name": "Minor 155",
+      "batch": "B_D6_1",
+      "credit_hours": 2,
+      "teacher": "T_D6_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_156",
+      "name": "Minor 156",
+      "batch": "B_D6_1",
+      "credit_hours": 2,
+      "teacher": "T_D6_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_157",
+      "name": "Lab 157",
+      "batch": "B_D6_1",
+      "credit_hours": 1,
+      "teacher": "T_D6_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_158",
+      "name": "Lab 158",
+      "batch": "B_D6_1",
+      "credit_hours": 1,
+      "teacher": "T_D6_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_159",
+      "name": "Lab 159",
+      "batch": "B_D6_1",
+      "credit_hours": 1,
+      "teacher": "T_D6_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_160",
+      "name": "Subj 160",
+      "batch": "B_D6_3",
+      "credit_hours": 3,
+      "teacher": "T_D6_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_161",
+      "name": "Subj 161",
+      "batch": "B_D6_3",
+      "credit_hours": 3,
+      "teacher": "T_D6_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_162",
+      "name": "Subj 162",
+      "batch": "B_D6_3",
+      "credit_hours": 3,
+      "teacher": "T_D6_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_163",
+      "name": "Subj 163",
+      "batch": "B_D6_3",
+      "credit_hours": 3,
+      "teacher": "T_D6_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_164",
+      "name": "Minor 164",
+      "batch": "B_D6_3",
+      "credit_hours": 2,
+      "teacher": "T_D6_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_165",
+      "name": "Minor 165",
+      "batch": "B_D6_3",
+      "credit_hours": 2,
+      "teacher": "T_D6_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_166",
+      "name": "Lab 166",
+      "batch": "B_D6_3",
+      "credit_hours": 1,
+      "teacher": "T_D6_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_167",
+      "name": "Lab 167",
+      "batch": "B_D6_3",
+      "credit_hours": 1,
+      "teacher": "T_D6_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_168",
+      "name": "Lab 168",
+      "batch": "B_D6_3",
+      "credit_hours": 1,
+      "teacher": "T_D6_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_169",
+      "name": "Subj 169",
+      "batch": "B_D6_5",
+      "credit_hours": 3,
+      "teacher": "T_D6_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_170",
+      "name": "Subj 170",
+      "batch": "B_D6_5",
+      "credit_hours": 3,
+      "teacher": "T_D6_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_171",
+      "name": "Subj 171",
+      "batch": "B_D6_5",
+      "credit_hours": 3,
+      "teacher": "T_D6_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_172",
+      "name": "Subj 172",
+      "batch": "B_D6_5",
+      "credit_hours": 3,
+      "teacher": "T_D6_12",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_173",
+      "name": "Subj 173",
+      "batch": "B_D6_5",
+      "credit_hours": 3,
+      "teacher": "T_D6_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_174",
+      "name": "Minor 174",
+      "batch": "B_D6_5",
+      "credit_hours": 2,
+      "teacher": "T_D6_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_175",
+      "name": "Lab 175",
+      "batch": "B_D6_5",
+      "credit_hours": 1,
+      "teacher": "T_D6_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_176",
+      "name": "Lab 176",
+      "batch": "B_D6_5",
+      "credit_hours": 1,
+      "teacher": "T_D6_12",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_177",
+      "name": "Lab 177",
+      "batch": "B_D6_5",
+      "credit_hours": 1,
+      "teacher": "T_D6_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_178",
+      "name": "Subj 178",
+      "batch": "B_D6_7",
+      "credit_hours": 3,
+      "teacher": "T_D6_12",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_179",
+      "name": "Subj 179",
+      "batch": "B_D6_7",
+      "credit_hours": 3,
+      "teacher": "T_D6_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_180",
+      "name": "Subj 180",
+      "batch": "B_D6_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_181",
+      "name": "Subj 181",
+      "batch": "B_D6_7",
+      "credit_hours": 3,
+      "teacher": "T_D6_12",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_182",
+      "name": "Subj 182",
+      "batch": "B_D6_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_183",
+      "name": "Minor 183",
+      "batch": "B_D6_7",
+      "credit_hours": 2,
+      "teacher": "T_D6_11",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_184",
+      "name": "Lab 184",
+      "batch": "B_D6_7",
+      "credit_hours": 1,
+      "teacher": "T_D6_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_185",
+      "name": "Lab 185",
+      "batch": "B_D6_7",
+      "credit_hours": 1,
+      "teacher": "T_D6_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_186",
+      "name": "Lab 186",
+      "batch": "B_D6_7",
+      "credit_hours": 1,
+      "teacher": "T_D6_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_187",
+      "name": "Subj 187",
+      "batch": "B_D7_1",
+      "credit_hours": 3,
+      "teacher": "T_D7_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_188",
+      "name": "Subj 188",
+      "batch": "B_D7_1",
+      "credit_hours": 3,
+      "teacher": "T_D7_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_189",
+      "name": "Subj 189",
+      "batch": "B_D7_1",
+      "credit_hours": 3,
+      "teacher": "T_D7_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_190",
+      "name": "Minor 190",
+      "batch": "B_D7_1",
+      "credit_hours": 2,
+      "teacher": "T_D7_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_191",
+      "name": "Lab 191",
+      "batch": "B_D7_1",
+      "credit_hours": 1,
+      "teacher": "T_D7_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_192",
+      "name": "Lab 192",
+      "batch": "B_D7_1",
+      "credit_hours": 1,
+      "teacher": "T_D7_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_193",
+      "name": "Lab 193",
+      "batch": "B_D7_1",
+      "credit_hours": 1,
+      "teacher": "T_D7_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_194",
+      "name": "Subj 194",
+      "batch": "B_D7_3",
+      "credit_hours": 3,
+      "teacher": "T_D7_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_195",
+      "name": "Subj 195",
+      "batch": "B_D7_3",
+      "credit_hours": 3,
+      "teacher": "T_D7_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_196",
+      "name": "Subj 196",
+      "batch": "B_D7_3",
+      "credit_hours": 3,
+      "teacher": "T_D7_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_197",
+      "name": "Minor 197",
+      "batch": "B_D7_3",
+      "credit_hours": 2,
+      "teacher": "T_D7_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_198",
+      "name": "Minor 198",
+      "batch": "B_D7_3",
+      "credit_hours": 2,
+      "teacher": "T_D7_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_199",
+      "name": "Lab 199",
+      "batch": "B_D7_3",
+      "credit_hours": 1,
+      "teacher": "T_D7_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_200",
+      "name": "Lab 200",
+      "batch": "B_D7_3",
+      "credit_hours": 1,
+      "teacher": "T_D7_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_201",
+      "name": "Subj 201",
+      "batch": "B_D7_5",
+      "credit_hours": 3,
+      "teacher": "T_D7_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_202",
+      "name": "Subj 202",
+      "batch": "B_D7_5",
+      "credit_hours": 3,
+      "teacher": "T_D7_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_203",
+      "name": "Subj 203",
+      "batch": "B_D7_5",
+      "credit_hours": 3,
+      "teacher": "T_D7_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_204",
+      "name": "Subj 204",
+      "batch": "B_D7_5",
+      "credit_hours": 3,
+      "teacher": "T_D7_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_205",
+      "name": "Minor 205",
+      "batch": "B_D7_5",
+      "credit_hours": 2,
+      "teacher": "T_D7_3",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_206",
+      "name": "Minor 206",
+      "batch": "B_D7_5",
+      "credit_hours": 2,
+      "teacher": "T_D7_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_207",
+      "name": "Lab 207",
+      "batch": "B_D7_5",
+      "credit_hours": 1,
+      "teacher": "T_D7_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_208",
+      "name": "Lab 208",
+      "batch": "B_D7_5",
+      "credit_hours": 1,
+      "teacher": "T_D7_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_209",
+      "name": "Lab 209",
+      "batch": "B_D7_5",
+      "credit_hours": 1,
+      "teacher": "T_D7_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_210",
+      "name": "Subj 210",
+      "batch": "B_D7_7",
+      "credit_hours": 3,
+      "teacher": "T_D7_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_211",
+      "name": "Subj 211",
+      "batch": "B_D7_7",
+      "credit_hours": 3,
+      "teacher": "T_D7_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_212",
+      "name": "Subj 212",
+      "batch": "B_D7_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_213",
+      "name": "Minor 213",
+      "batch": "B_D7_7",
+      "credit_hours": 2,
+      "teacher": "T_D7_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_214",
+      "name": "Minor 214",
+      "batch": "B_D7_7",
+      "credit_hours": 2,
+      "teacher": "T_D7_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_215",
+      "name": "Lab 215",
+      "batch": "B_D7_7",
+      "credit_hours": 1,
+      "teacher": "T_D7_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_216",
+      "name": "Lab 216",
+      "batch": "B_D7_7",
+      "credit_hours": 1,
+      "teacher": "T_D7_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_217",
+      "name": "Lab 217",
+      "batch": "B_D7_7",
+      "credit_hours": 1,
+      "teacher": "T_D7_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_218",
+      "name": "Subj 218",
+      "batch": "B_D8_1",
+      "credit_hours": 3,
+      "teacher": "T_D8_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_219",
+      "name": "Subj 219",
+      "batch": "B_D8_1",
+      "credit_hours": 3,
+      "teacher": "T_D8_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_220",
+      "name": "Subj 220",
+      "batch": "B_D8_1",
+      "credit_hours": 3,
+      "teacher": "T_D8_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_221",
+      "name": "Subj 221",
+      "batch": "B_D8_1",
+      "credit_hours": 3,
+      "teacher": "T_D8_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_222",
+      "name": "Minor 222",
+      "batch": "B_D8_1",
+      "credit_hours": 2,
+      "teacher": "T_D8_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_223",
+      "name": "Minor 223",
+      "batch": "B_D8_1",
+      "credit_hours": 2,
+      "teacher": "T_D8_6",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_224",
+      "name": "Lab 224",
+      "batch": "B_D8_1",
+      "credit_hours": 1,
+      "teacher": "T_D8_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_225",
+      "name": "Lab 225",
+      "batch": "B_D8_1",
+      "credit_hours": 1,
+      "teacher": "T_D8_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_226",
+      "name": "Lab 226",
+      "batch": "B_D8_1",
+      "credit_hours": 1,
+      "teacher": "T_D8_9",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_227",
+      "name": "Subj 227",
+      "batch": "B_D8_3",
+      "credit_hours": 3,
+      "teacher": "T_D8_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_228",
+      "name": "Subj 228",
+      "batch": "B_D8_3",
+      "credit_hours": 3,
+      "teacher": "T_D8_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_229",
+      "name": "Subj 229",
+      "batch": "B_D8_3",
+      "credit_hours": 3,
+      "teacher": "T_D8_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_230",
+      "name": "Minor 230",
+      "batch": "B_D8_3",
+      "credit_hours": 2,
+      "teacher": "T_D8_2",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_231",
+      "name": "Minor 231",
+      "batch": "B_D8_3",
+      "credit_hours": 2,
+      "teacher": "T_D8_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_232",
+      "name": "Lab 232",
+      "batch": "B_D8_3",
+      "credit_hours": 1,
+      "teacher": "T_D8_9",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_233",
+      "name": "Lab 233",
+      "batch": "B_D8_3",
+      "credit_hours": 1,
+      "teacher": "T_D8_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_234",
+      "name": "Subj 234",
+      "batch": "B_D8_5",
+      "credit_hours": 3,
+      "teacher": "T_D8_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_235",
+      "name": "Subj 235",
+      "batch": "B_D8_5",
+      "credit_hours": 3,
+      "teacher": "T_D8_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_236",
+      "name": "Subj 236",
+      "batch": "B_D8_5",
+      "credit_hours": 3,
+      "teacher": "T_D5_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_237",
+      "name": "Minor 237",
+      "batch": "B_D8_5",
+      "credit_hours": 2,
+      "teacher": "T_D8_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_238",
+      "name": "Lab 238",
+      "batch": "B_D8_5",
+      "credit_hours": 1,
+      "teacher": "T_D8_0",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_239",
+      "name": "Lab 239",
+      "batch": "B_D8_5",
+      "credit_hours": 1,
+      "teacher": "T_D8_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_240",
+      "name": "Subj 240",
+      "batch": "B_D8_7",
+      "credit_hours": 3,
+      "teacher": "T_D8_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_241",
+      "name": "Subj 241",
+      "batch": "B_D8_7",
+      "credit_hours": 3,
+      "teacher": "T_D8_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_242",
+      "name": "Subj 242",
+      "batch": "B_D8_7",
+      "credit_hours": 3,
+      "teacher": "T_D8_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_243",
+      "name": "Subj 243",
+      "batch": "B_D8_7",
+      "credit_hours": 3,
+      "teacher": "T_D8_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_244",
+      "name": "Minor 244",
+      "batch": "B_D8_7",
+      "credit_hours": 2,
+      "teacher": "T_D8_0",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_245",
+      "name": "Minor 245",
+      "batch": "B_D8_7",
+      "credit_hours": 2,
+      "teacher": "T_D8_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_246",
+      "name": "Lab 246",
+      "batch": "B_D8_7",
+      "credit_hours": 1,
+      "teacher": "T_D8_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_247",
+      "name": "Lab 247",
+      "batch": "B_D8_7",
+      "credit_hours": 1,
+      "teacher": "T_D8_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_248",
+      "name": "Subj 248",
+      "batch": "B_D9_1",
+      "credit_hours": 3,
+      "teacher": "T_D7_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_249",
+      "name": "Subj 249",
+      "batch": "B_D9_1",
+      "credit_hours": 3,
+      "teacher": "T_D1_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_250",
+      "name": "Subj 250",
+      "batch": "B_D9_1",
+      "credit_hours": 3,
+      "teacher": "T_D9_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_251",
+      "name": "Subj 251",
+      "batch": "B_D9_1",
+      "credit_hours": 3,
+      "teacher": "T_D9_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_252",
+      "name": "Subj 252",
+      "batch": "B_D9_1",
+      "credit_hours": 3,
+      "teacher": "T_D9_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_253",
+      "name": "Minor 253",
+      "batch": "B_D9_1",
+      "credit_hours": 2,
+      "teacher": "T_D9_10",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_254",
+      "name": "Minor 254",
+      "batch": "B_D9_1",
+      "credit_hours": 2,
+      "teacher": "T_D9_1",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_255",
+      "name": "Lab 255",
+      "batch": "B_D9_1",
+      "credit_hours": 1,
+      "teacher": "T_D9_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_256",
+      "name": "Lab 256",
+      "batch": "B_D9_1",
+      "credit_hours": 1,
+      "teacher": "T_D9_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_257",
+      "name": "Subj 257",
+      "batch": "B_D9_3",
+      "credit_hours": 3,
+      "teacher": "T_D9_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_258",
+      "name": "Subj 258",
+      "batch": "B_D9_3",
+      "credit_hours": 3,
+      "teacher": "T_D9_11",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_259",
+      "name": "Subj 259",
+      "batch": "B_D9_3",
+      "credit_hours": 3,
+      "teacher": "T_D9_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_260",
+      "name": "Subj 260",
+      "batch": "B_D9_3",
+      "credit_hours": 3,
+      "teacher": "T_D9_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_261",
+      "name": "Minor 261",
+      "batch": "B_D9_3",
+      "credit_hours": 2,
+      "teacher": "T_D9_4",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_262",
+      "name": "Lab 262",
+      "batch": "B_D9_3",
+      "credit_hours": 1,
+      "teacher": "T_D9_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_263",
+      "name": "Lab 263",
+      "batch": "B_D9_3",
+      "credit_hours": 1,
+      "teacher": "T_D9_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_264",
+      "name": "Lab 264",
+      "batch": "B_D9_3",
+      "credit_hours": 1,
+      "teacher": "T_D9_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_265",
+      "name": "Subj 265",
+      "batch": "B_D9_5",
+      "credit_hours": 3,
+      "teacher": "T_D9_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_266",
+      "name": "Subj 266",
+      "batch": "B_D9_5",
+      "credit_hours": 3,
+      "teacher": "T_D9_11",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_267",
+      "name": "Subj 267",
+      "batch": "B_D9_5",
+      "credit_hours": 3,
+      "teacher": "T_D9_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_268",
+      "name": "Minor 268",
+      "batch": "B_D9_5",
+      "credit_hours": 2,
+      "teacher": "T_D9_9",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_269",
+      "name": "Lab 269",
+      "batch": "B_D9_5",
+      "credit_hours": 1,
+      "teacher": "T_D9_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_270",
+      "name": "Lab 270",
+      "batch": "B_D9_5",
+      "credit_hours": 1,
+      "teacher": "T_D9_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_271",
+      "name": "Subj 271",
+      "batch": "B_D9_7",
+      "credit_hours": 3,
+      "teacher": "T_D9_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_272",
+      "name": "Subj 272",
+      "batch": "B_D9_7",
+      "credit_hours": 3,
+      "teacher": "T_D9_5",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_273",
+      "name": "Subj 273",
+      "batch": "B_D9_7",
+      "credit_hours": 3,
+      "teacher": "T_D5_2",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_274",
+      "name": "Subj 274",
+      "batch": "B_D9_7",
+      "credit_hours": 3,
+      "teacher": "T_D9_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_275",
+      "name": "Minor 275",
+      "batch": "B_D9_7",
+      "credit_hours": 2,
+      "teacher": "T_D9_5",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_276",
+      "name": "Minor 276",
+      "batch": "B_D9_7",
+      "credit_hours": 2,
+      "teacher": "T_D9_10",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_277",
+      "name": "Lab 277",
+      "batch": "B_D9_7",
+      "credit_hours": 1,
+      "teacher": "T_D9_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_278",
+      "name": "Lab 278",
+      "batch": "B_D9_7",
+      "credit_hours": 1,
+      "teacher": "T_D9_2",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_279",
+      "name": "Lab 279",
+      "batch": "B_D9_7",
+      "credit_hours": 1,
+      "teacher": "T_D9_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_280",
+      "name": "Subj 280",
+      "batch": "B_D10_1",
+      "credit_hours": 3,
+      "teacher": "T_D10_10",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_281",
+      "name": "Subj 281",
+      "batch": "B_D10_1",
+      "credit_hours": 3,
+      "teacher": "T_D10_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_282",
+      "name": "Subj 282",
+      "batch": "B_D10_1",
+      "credit_hours": 3,
+      "teacher": "T_D10_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_283",
+      "name": "Minor 283",
+      "batch": "B_D10_1",
+      "credit_hours": 2,
+      "teacher": "T_D10_11",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_284",
+      "name": "Minor 284",
+      "batch": "B_D10_1",
+      "credit_hours": 2,
+      "teacher": "T_D10_9",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_285",
+      "name": "Lab 285",
+      "batch": "B_D10_1",
+      "credit_hours": 1,
+      "teacher": "T_D10_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_286",
+      "name": "Lab 286",
+      "batch": "B_D10_1",
+      "credit_hours": 1,
+      "teacher": "T_D10_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_287",
+      "name": "Lab 287",
+      "batch": "B_D10_1",
+      "credit_hours": 1,
+      "teacher": "T_D10_1",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_288",
+      "name": "Subj 288",
+      "batch": "B_D10_3",
+      "credit_hours": 3,
+      "teacher": "T_D10_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_289",
+      "name": "Subj 289",
+      "batch": "B_D10_3",
+      "credit_hours": 3,
+      "teacher": "T_D10_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_290",
+      "name": "Subj 290",
+      "batch": "B_D10_3",
+      "credit_hours": 3,
+      "teacher": "T_D10_6",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_291",
+      "name": "Subj 291",
+      "batch": "B_D10_3",
+      "credit_hours": 3,
+      "teacher": "T_D10_7",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_292",
+      "name": "Minor 292",
+      "batch": "B_D10_3",
+      "credit_hours": 2,
+      "teacher": "T_D10_2",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_293",
+      "name": "Minor 293",
+      "batch": "B_D10_3",
+      "credit_hours": 2,
+      "teacher": "T_D10_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_294",
+      "name": "Lab 294",
+      "batch": "B_D10_3",
+      "credit_hours": 1,
+      "teacher": "T_D10_5",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_295",
+      "name": "Lab 295",
+      "batch": "B_D10_3",
+      "credit_hours": 1,
+      "teacher": "T_D10_4",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_296",
+      "name": "Subj 296",
+      "batch": "B_D10_5",
+      "credit_hours": 3,
+      "teacher": "T_D10_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_297",
+      "name": "Subj 297",
+      "batch": "B_D10_5",
+      "credit_hours": 3,
+      "teacher": "T_D10_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_298",
+      "name": "Subj 298",
+      "batch": "B_D10_5",
+      "credit_hours": 3,
+      "teacher": "T_D10_8",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_299",
+      "name": "Subj 299",
+      "batch": "B_D10_5",
+      "credit_hours": 3,
+      "teacher": "T_D10_1",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_300",
+      "name": "Minor 300",
+      "batch": "B_D10_5",
+      "credit_hours": 2,
+      "teacher": "T_D10_11",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_301",
+      "name": "Lab 301",
+      "batch": "B_D10_5",
+      "credit_hours": 1,
+      "teacher": "T_D10_7",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_302",
+      "name": "Lab 302",
+      "batch": "B_D10_5",
+      "credit_hours": 1,
+      "teacher": "T_D10_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_303",
+      "name": "Lab 303",
+      "batch": "B_D10_5",
+      "credit_hours": 1,
+      "teacher": "T_D10_3",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_304",
+      "name": "Subj 304",
+      "batch": "B_D10_7",
+      "credit_hours": 3,
+      "teacher": "T_D10_11",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_305",
+      "name": "Subj 305",
+      "batch": "B_D10_7",
+      "credit_hours": 3,
+      "teacher": "T_D10_0",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_306",
+      "name": "Subj 306",
+      "batch": "B_D10_7",
+      "credit_hours": 3,
+      "teacher": "T_D3_4",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_307",
+      "name": "Subj 307",
+      "batch": "B_D10_7",
+      "credit_hours": 3,
+      "teacher": "T_D10_3",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_308",
+      "name": "Subj 308",
+      "batch": "B_D10_7",
+      "credit_hours": 3,
+      "teacher": "T_D10_9",
+      "is_merged": false,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_309",
+      "name": "Minor 309",
+      "batch": "B_D10_7",
+      "credit_hours": 2,
+      "teacher": "T_D10_7",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_310",
+      "name": "Minor 310",
+      "batch": "B_D10_7",
+      "credit_hours": 2,
+      "teacher": "T_D10_8",
+      "is_merged": true,
+      "req_room_type": "lecture"
+    },
+    {
+      "id": "C_311",
+      "name": "Lab 311",
+      "batch": "B_D10_7",
+      "credit_hours": 1,
+      "teacher": "T_D10_6",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_312",
+      "name": "Lab 312",
+      "batch": "B_D10_7",
+      "credit_hours": 1,
+      "teacher": "T_D10_11",
+      "is_merged": false,
+      "req_room_type": "lab"
+    },
+    {
+      "id": "C_313",
+      "name": "Lab 313",
+      "batch": "B_D10_7",
+      "credit_hours": 1,
+      "teacher": "T_D10_8",
+      "is_merged": false,
+      "req_room_type": "lab"
+    }
+  ]
+}

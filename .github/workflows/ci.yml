@@ -2,11 +2,25 @@ name: CI — Test & Build
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, codex/modular-obe-improvements]
   pull_request:
     branches: [main]
 
 jobs:
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan repository for secrets
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
   # ─────────────────────────────────────────────
   # Backend: Lint + Unit Tests
   # ─────────────────────────────────────────────
@@ -20,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.10
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
@@ -28,7 +42,7 @@ jobs:
           cache-dependency-path: backend/requirements.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Run unit tests
         run: python -m pytest tests/ -v --tb=short
@@ -49,7 +63,7 @@ jobs:
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
@@ -60,6 +74,45 @@ jobs:
         run: npm run build
         env:
           VITE_API_URL: /api
+      - name: Unit tests
+        run: npm test
+
+  auth-service-test:
+    name: Auth service tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./auth-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: auth-service/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: node --check src/server.js
+      - run: node --check src/auth.js
+
+  obe-agent-test:
+    name: OBE agent service tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./obe-agent-service
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: obe-agent-service/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Run agent tests
+        run: python -m pytest tests/ -v --tb=short
 
   # ─────────────────────────────────────────────
   # Docker: Build images (validates Dockerfiles)
@@ -67,8 +120,8 @@ jobs:
   docker-build:
     name: Docker Build Check
     runs-on: ubuntu-latest
-    needs: [backend-test, frontend-build]
-    if: github.ref == 'refs/heads/main'
+    needs: [backend-test, frontend-build, auth-service-test, obe-agent-test]
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/modular-obe-improvements'
 
     steps:
       - uses: actions/checkout@v4
@@ -78,3 +131,14 @@ jobs:
 
       - name: Build frontend image
         run: docker build -t face-auth-frontend ./frontend
+
+      - name: Build auth service image
+        run: docker build -t iridai-auth-service ./auth-service
+
+      - name: Build OBE agent image
+        run: docker build -t iridai-obe-agent ./obe-agent-service
+
+      - name: Validate Compose configuration
+        run: |
+          cp backend/.env.example backend/.env
+          docker compose config

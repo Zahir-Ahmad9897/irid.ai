@@ -64,6 +64,14 @@ export default function BoundingBoxOverlay({ faces, imageDims, matchColor = 'var
   const labelHeight = Math.max(imageDims.h * 0.04, 26);
   const fontSize = Math.max(imageDims.h * 0.02, 13);
   const labels = placeLabels(faces, imageDims, fontSize, labelHeight);
+  const accessibleSummary = faces.map((face, index) => {
+    const [x1, y1, x2, y2] = face.bbox;
+    const decision = face.liveness?.status === 'spoof' ? 'possible spoof'
+      : face.liveness?.status === 'uncertain' ? 'liveness checking'
+        : face.matched ? `potential match ${face.name || ''}`.trim() : 'no identity match';
+    const similarity = typeof face.similarity === 'number' ? `, ${(face.similarity * 100).toFixed(1)} percent similarity` : '';
+    return `Face ${index + 1}: ${decision}${similarity}, bounds ${x1}, ${y1}, ${x2}, ${y2}`;
+  }).join('. ');
 
   // Corner bracket length
   const cl = Math.max(imageDims.w * 0.03, 15);
@@ -71,6 +79,8 @@ export default function BoundingBoxOverlay({ faces, imageDims, matchColor = 'var
 
   return (
     <svg
+      role="img"
+      aria-label={accessibleSummary}
       viewBox={`0 0 ${imageDims.w} ${imageDims.h}`}
       className="absolute inset-0 w-full h-full pointer-events-none"
       preserveAspectRatio="xMidYMid meet"

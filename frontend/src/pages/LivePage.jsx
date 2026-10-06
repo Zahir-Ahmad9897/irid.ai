@@ -1,15 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Video, VideoOff, Settings, CheckCircle2, XCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Video, VideoOff, Settings, CheckCircle2, XCircle, Camera, Loader2 } from 'lucide-react';
 import { useCamera } from '../hooks/useCamera.js';
-import { useUndoRedo } from '../hooks/useUndoRedo.js';
 import { recognizeFaces } from '../api.js';
 import BoundingBoxOverlay from '../components/BoundingBoxOverlay.jsx';
 import LivenessStatus from '../components/LivenessStatus.jsx';
+import { BiometricRecoveryPanel, TemporalLivenessIndicator } from '../components/BiometricFeedback.jsx';
 import DeviceSettingsModal from '../components/DeviceSettingsModal.jsx';
 import { useToast } from '../components/ui.jsx';
 import { managementApi } from '../management-api.js';
+import { browserSecurityCameras, quickBrowserCameraInput } from '../lib/liveCamera.js';
 
-const PAD_SAMPLE_INTERVAL_MS = 900;
+// Three temporal PAD samples now take roughly 0.6s plus inference/network time
+// instead of imposing an avoidable 1.8s client-side wait. Requests never
+// overlap, so a slower backend still provides natural backpressure.
+const PAD_SAMPLE_INTERVAL_MS = 300;
 const MATCH_COLOR = 'var(--status-success)';
 const UNKNOWN_COLOR = 'var(--status-warning)';
 
@@ -19,7 +24,6 @@ export default function LivePage() {
   const canvasRef = useRef(null);
   const scanTimer = useRef(null);
   const streamIdRef = useRef(null);
-  const thresholdRef = useRef(0.45);
   const scanInFlightRef = useRef(false);
 
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
@@ -30,28 +34,58 @@ export default function LivePage() {
   const [videoDims, setVideoDims] = useState({ w: 0, h: 0 });
   const [configuredCameras, setConfiguredCameras] = useState([]);
   const [selectedCameraId, setSelectedCameraId] = useState('');
-  const [cameraResult, setCameraResult] = useState({ purpose: null, attendanceSessionId: null });
+  const [cameraCatalog, setCameraCatalog] = useState(null);
+  const [cameraLoading, setCameraLoading] = useState(true);
+  const [cameraRegistering, setCameraRegistering] = useState(false);
 
-  useEffect(() => { managementApi.listCameras().then((data) => {
-    const cameras = data.cameras.filter((camera) => camera.enabled);
-    setConfiguredCameras(cameras); setSelectedCameraId((current) => current || cameras[0]?.id || '');
-  }).catch((cause) => setCameraLoadError(cause.message || 'Configured cameras could not be loaded.')); }, []);
+  const loadCameras = useCallback(async () => {
+    setCameraLoading(true);
+    setCameraLoadError('');
+    try {
+      const data = await managementApi.listCameras();
+      const cameras = browserSecurityCameras(data.cameras);
+      setCameraCatalog(data);
+      setConfiguredCameras(cameras);
+      setSelectedCameraId((current) => cameras.some((camera) => camera.id === current) ? current : cameras[0]?.id || '');
+      return data;
+    } catch (cause) {
+      setCameraLoadError(cause.message || 'Camera configuration could not be loaded.');
+      return null;
+    } finally {
+      setCameraLoading(false);
+    }
+  }, []);
 
-  // Threshold slider gets its own undo/redo history — the requirement is a
-  // general navigation/forms history hook, applied here to the control most
-  // in need of "step back" (accidental drags on a security-sensitive value).
-  const thresholdHistory = useUndoRedo(0.45);
-  const threshold = thresholdHistory.state;
+  useEffect(() => { loadCameras(); }, [loadCameras]);
 
   useEffect(() => {
-    thresholdRef.current = threshold;
-  }, [threshold]);
-
-  useEffect(() => () => {
-    stop();
-    if (scanTimer.current) clearInterval(scanTimer.current);
+    if (!selectedCameraId) {
+      stop();
+      return undefined;
+    }
+    start(deviceId);
+    return () => {
+      stop();
+      if (scanTimer.current) clearInterval(scanTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [selectedCameraId]);
+
+  const registerBrowserCamera = async () => {
+    const input = quickBrowserCameraInput(cameraCatalog);
+    if (!input) return;
+    setCameraRegistering(true);
+    setScanError(null);
+    try {
+      await managementApi.createCamera(input);
+      await loadCameras();
+      toast.success('Browser camera registered. Recognition is starting.');
+    } catch (cause) {
+      setScanError(cause.message || 'The browser camera could not be registered.');
+    } finally {
+      setCameraRegistering(false);
+    }
+  };
 
   // Periodically capture a frame and send it for recognition.
   useEffect(() => {
@@ -84,13 +118,12 @@ export default function LivePage() {
         try {
           const { data, imageDims: coordinateSpace } = await recognizeFaces(
             blob,
-            thresholdRef.current,
+            0.4,
             { mode: 'video', streamId: streamIdRef.current, cameraId: selectedCameraId }
           );
           if (!cancelled) {
             setVideoDims(coordinateSpace);
             setRawFaces(data.predictions);
-            setCameraResult({ purpose: data.camera_purpose, attendanceSessionId: data.attendance_session_id });
             setScanError(null);
           }
         } catch (cause) {
@@ -117,24 +150,12 @@ export default function LivePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, selectedCameraId]);
 
-  // Re-derive match/unknown in real time as the slider moves, without
-  // waiting for the next network round trip.
-  const faces = useMemo(
-    () =>
-      rawFaces.map((f) => ({
-        ...f,
-        matched: typeof f.similarity === 'number' ? f.similarity >= threshold : !!f.matched,
-      })),
-    [rawFaces, threshold]
-  );
+  const faces = rawFaces;
 
   const matchCount = faces.filter((f) => f.matched).length;
 
   useEffect(() => {
-    if (status !== 'active') {
-      setRawFaces([]);
-      setCameraResult({ purpose: null, attendanceSessionId: null });
-    }
+    if (status !== 'active') setRawFaces([]);
   }, [status]);
 
   return (
@@ -150,7 +171,8 @@ export default function LivePage() {
         <button
           type="button"
           onClick={() => setDeviceModalOpen(true)}
-          className="shrink-0 inline-flex items-center gap-sm min-h-[44px] px-md py-2 rounded-lg border border-border-subtle text-body-sm font-medium text-on-surface hover:bg-surface-hover transition-colors"
+          disabled={!selectedCameraId}
+          className="shrink-0 inline-flex items-center gap-sm min-h-[44px] px-md py-2 rounded-lg border border-border-subtle text-body-sm font-medium text-on-surface hover:bg-surface-hover transition-colors disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Settings className="w-4 h-4" />
           Camera settings
@@ -158,14 +180,28 @@ export default function LivePage() {
       </div>
 
       <label className="block mb-md text-label-md text-on-surface">Recognition camera
-        <select className="mt-xs w-full sm:max-w-md min-h-[44px] px-md rounded-md input-flat text-body-md" value={selectedCameraId} onChange={(event)=>setSelectedCameraId(event.target.value)}>
-          <option value="">Select an enabled camera…</option>{configuredCameras.map((camera)=><option key={camera.id} value={camera.id}>{camera.name} — {camera.location} ({camera.purpose})</option>)}
+        <select disabled={cameraLoading} className="mt-xs w-full sm:max-w-md min-h-[44px] px-md rounded-md input-flat text-body-md disabled:opacity-60" value={selectedCameraId} onChange={(event)=>setSelectedCameraId(event.target.value)}>
+          <option value="">{cameraLoading ? 'Loading cameras…' : 'Select an enabled camera…'}</option>{configuredCameras.map((camera)=><option key={camera.id} value={camera.id}>{camera.name} — {camera.location} ({camera.purpose})</option>)}
         </select>
       </label>
       {cameraLoadError && <p role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm text-status-error">Camera list unavailable: {cameraLoadError}</p>}
-      {!configuredCameras.length && !cameraLoadError && <p role="status" className="mb-md rounded-lg border border-border-subtle p-md text-body-sm text-on-surface-variant">No enabled camera is available. An administrator can add one in Academic setup.</p>}
-      {cameraResult.purpose === 'attendance' && !cameraResult.attendanceSessionId && <p role="status" className="mb-md text-body-sm text-status-warning">Faces are being recognized, but attendance will not change until the teacher starts the class assigned to this camera.</p>}
-      {cameraResult.purpose === 'attendance' && cameraResult.attendanceSessionId && <p role="status" className="mb-md text-body-sm text-status-success">Attendance mode is active. Accepted live matches on the current class roster are marked present.</p>}
+      {!cameraLoading && !configuredCameras.length && !cameraLoadError && (
+        <div role="status" className="mb-md flex flex-col gap-sm rounded-md border border-status-warning/40 bg-status-warning/5 p-md sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-body-sm font-medium text-on-surface">A camera record is required before live recognition can start.</p>
+            <p className="mt-xs text-caption text-on-surface-muted">This links each recognition event to an authorized department and camera. RTSP, HTTP and SDK cameras use their deployment adapters.</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-sm">
+            {quickBrowserCameraInput(cameraCatalog) && (
+              <button type="button" onClick={registerBrowserCamera} disabled={cameraRegistering} className="btn-primary inline-flex min-h-[44px] items-center gap-sm rounded-md px-md text-body-sm disabled:opacity-60">
+                {cameraRegistering ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Camera aria-hidden="true" className="h-4 w-4" />}
+                {cameraRegistering ? 'Registering…' : 'Register this browser camera'}
+              </button>
+            )}
+            <Link to="/administration" className="inline-flex min-h-[44px] items-center rounded-md border border-border-subtle px-md text-body-sm font-medium text-on-surface hover:bg-surface-hover">Open camera administration</Link>
+          </div>
+        </div>
+      )}
 
       <div role="status" className="mb-md flex flex-wrap items-center gap-sm text-body-sm text-on-surface-variant">
         <span className={`h-2 w-2 rounded-full ${status === 'active' ? 'bg-status-success' : 'bg-on-surface-muted'}`} aria-hidden="true" />
@@ -175,7 +211,12 @@ export default function LivePage() {
       <div className="grid gap-lg lg:grid-cols-3">
         <div className="lg:col-span-2 flat-card p-lg space-y-lg">
           <div className="relative rounded-xl overflow-hidden border border-border-subtle bg-surface-base aspect-video flex items-center justify-center">
-            {status === 'active' ? (
+            {!selectedCameraId ? (
+              <div className="flex flex-col items-center gap-sm p-lg text-center text-on-surface-muted">
+                <VideoOff className="h-8 w-8" aria-hidden="true" />
+                <p className="text-body-sm">Register or select an enabled browser camera to begin.</p>
+              </div>
+            ) : status === 'active' ? (
               <>
                 <video ref={videoRef} muted playsInline className="w-full h-full object-contain" />
                 <BoundingBoxOverlay faces={faces} imageDims={videoDims} matchColor={MATCH_COLOR} unknownColor={UNKNOWN_COLOR} />
@@ -206,52 +247,7 @@ export default function LivePage() {
           </div>
           <canvas ref={canvasRef} className="hidden" />
 
-          <div className="space-y-xs">
-            <div className="flex items-center justify-between">
-              <label htmlFor="threshold" className="text-label-md text-on-surface">
-                Similarity Threshold
-              </label>
-              <span className="text-body-sm font-medium text-on-surface">
-                {threshold.toFixed(2)}
-              </span>
-            </div>
-            <input
-              id="threshold"
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={threshold}
-              onChange={(e) => thresholdHistory.set(parseFloat(e.target.value), { commit: false })}
-              onMouseUp={thresholdHistory.commit}
-              onTouchEnd={thresholdHistory.commit}
-              className="w-full range-accent"
-              aria-valuetext={`Similarity threshold ${threshold.toFixed(2)}`}
-            />
-            <p className="text-caption text-on-surface-muted">A match requires the similarity score to meet this threshold and the liveness check to pass.</p>
-            <div className="flex items-center justify-between text-caption text-on-surface-muted">
-              <span>Loose</span>
-              <div className="flex gap-sm">
-                <button
-                  type="button"
-                  onClick={thresholdHistory.undo}
-                  disabled={!thresholdHistory.canUndo}
-                  className="underline decoration-dotted disabled:opacity-30 disabled:no-underline"
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  onClick={thresholdHistory.redo}
-                  disabled={!thresholdHistory.canRedo}
-                  className="underline decoration-dotted disabled:opacity-30 disabled:no-underline"
-                >
-                  Redo
-                </button>
-              </div>
-              <span>Strict</span>
-            </div>
-          </div>
+          <p className="text-caption text-on-surface-muted">Match decisions use the server-controlled, deployment-calibrated policy. Operators cannot lower it from this screen.</p>
         </div>
 
         {/* Results panel */}
@@ -261,7 +257,7 @@ export default function LivePage() {
             <span className="text-caption text-on-surface-muted">{status === 'active' ? `${matchCount} matched` : 'Waiting for camera'}</span>
           </div>
           {scanError ? (
-            <p role="alert" className="text-body-sm text-status-error">{scanError}</p>
+            <BiometricRecoveryPanel message={scanError} onRetry={() => setScanError(null)} />
           ) : faces.length === 0 ? (
             <p className="text-body-sm text-on-surface-muted">
               {status !== 'active' ? 'Start the camera to see detections.' : scanning ? 'Checking liveness…' : 'No faces in frame right now.'}
@@ -280,6 +276,7 @@ export default function LivePage() {
                       <p className="text-caption text-on-surface-muted">{(face.similarity * 100).toFixed(1)}% similarity</p>
                     )}
                     <LivenessStatus liveness={face.liveness} />
+                    <TemporalLivenessIndicator liveness={face.liveness} />
                   </div>
                   {face.liveness?.status === 'live' && face.matched ? (
                     <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: MATCH_COLOR }} />

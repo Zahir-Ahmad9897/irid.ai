@@ -9,6 +9,9 @@ export default function CredentialPasswordField({
   onChange,
   required = true,
   autoComplete = 'new-password',
+  minLength,
+  ariaDescribedBy,
+  invalid = false,
   className = 'w-full min-h-[44px] px-md py-sm rounded-md input-flat text-body-md',
 }) {
   const [visible, setVisible] = useState(false);
@@ -25,7 +28,10 @@ export default function CredentialPasswordField({
         onChange={onChange}
         required={required}
         autoComplete={autoComplete}
+        minLength={minLength}
         aria-labelledby={labelId}
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={invalid || undefined}
         className={`${className} pr-12`}
       />
       <button

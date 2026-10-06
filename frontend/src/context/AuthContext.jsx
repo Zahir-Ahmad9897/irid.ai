@@ -1,23 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { authClient } from '../auth-client.js';
+import { clearApiAccessToken } from '../auth-client.js';
 import { managementApi } from '../management-api.js';
+import { resolveEffectiveRole } from '../role-access-policy.js';
 
 const AuthContext = createContext(null);
 const INACTIVITY_LIMIT_MS = 15 * 60 * 1000;
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
-const MEMBERSHIP_ROLE_PRIORITY = ['owner', 'org_admin', 'department_admin', 'teacher', 'log_viewer'];
-
-function resolveEffectiveRole(session, accessContext) {
-  if (session?.user?.role === 'super_admin') return 'super_admin';
-
-  const membershipRoles = new Set(
-    (accessContext?.memberships || []).map((membership) => membership.role),
-  );
-  const role = MEMBERSHIP_ROLE_PRIORITY.find((candidate) => membershipRoles.has(candidate));
-
-  return role === 'owner' ? 'org_admin' : role || null;
-}
-
 export function AuthProvider({ children }) {
   const { data: session, isPending, refetch } = authClient.useSession();
   const [loginError, setLoginError] = useState(null);
@@ -29,6 +18,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async (expired = false) => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    clearApiAccessToken();
     await authClient.signOut();
     setSessionExpired(expired);
     await refetch();
@@ -46,6 +36,7 @@ export function AuthProvider({ children }) {
   }, [session, logout]);
 
   const login = useCallback(async (email, password) => {
+    clearApiAccessToken();
     setLoggingIn(true);
     setLoginError(null);
     try {
@@ -79,7 +70,10 @@ export function AuthProvider({ children }) {
   const effectiveRole = resolveEffectiveRole(session, accessContext);
   const entitlements = useMemo(() => ({
     security: accessContext?.memberships?.some((membership) => membership.securityEnabled) || false,
+    assessments: accessContext?.memberships?.some(m => m.assessmentsEnabled) || false,
+    obe: accessContext?.memberships?.some(m => m.obeEnabled) || false,
     attendance_beta: accessContext?.memberships?.some((membership) => membership.attendanceEnabled) || false,
+    timetable: accessContext?.externalTimetable?.enabled || accessContext?.memberships?.some((membership) => membership.timetableEnabled) || false,
   }), [accessContext]);
 
   const value = useMemo(() => ({

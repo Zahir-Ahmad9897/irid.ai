@@ -7,7 +7,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
         mono: ['"Roboto Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
       },
       colors: {
@@ -28,7 +28,7 @@ export default {
 
         // ── Primary (Cobalt) ──
         primary: 'var(--accent-primary)',
-        'on-primary': '#FFFFFF',
+        'on-primary': 'var(--on-primary-text)',
         'primary-soft': 'var(--accent-primary-soft)',
         secondary: 'var(--accent-secondary)',
         'secondary-hover': 'var(--accent-secondary-hover)',

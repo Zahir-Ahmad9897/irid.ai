@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ScanFace, UserPlus, ShieldCheck, Database, Video, Layers, Users, AlertTriangle, ArrowRight, Activity, Clock, CheckCircle2, RefreshCw, Settings, BookOpen } from 'lucide-react';
-import { listIdentities, fetchHealth, fetchLogs } from '../api.js';
+import { ScanFace, UserPlus, Video, Layers, Users, AlertTriangle, ArrowRight, Activity, Clock, CheckCircle2, RefreshCw, Settings, CalendarRange } from 'lucide-react';
+import { listIdentities, fetchLogs } from '../api.js';
 import { SkeletonCard } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const TASKS = [
+  { to: '/timetable', Icon: CalendarRange, label: 'Generate timetable', desc: 'Use current system resources or build a custom scheduling workspace.' },
   { to: '/live', Icon: Video, label: 'Camera check-in', desc: 'Use a connected camera for continuous matching.' },
   { to: '/recognize', Icon: ScanFace, label: 'Verify an image', desc: 'Check faces in one locally prepared image.' },
   { to: '/enroll', Icon: UserPlus, label: 'Enroll one identity', desc: 'Add a consented subject with a clear photograph.' },
@@ -18,7 +19,6 @@ export default function DashboardPage() {
   const { entitlements } = useAuth();
   const [identities, setIdentities] = useState(null);
   const [logs, setLogs] = useState(null);
-  const [health, setHealth] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
@@ -27,16 +27,14 @@ export default function DashboardPage() {
     let mounted = true;
     setLoading(true);
     setError('');
-    Promise.allSettled([listIdentities(), fetchLogs(), fetchHealth()])
-      .then(([identityResult, logsResult, healthResult]) => {
+    Promise.allSettled([listIdentities(), fetchLogs()])
+      .then(([identityResult, logsResult]) => {
         if (!mounted) return;
         const idData = identityResult.status === 'fulfilled' && Array.isArray(identityResult.value) ? identityResult.value : null;
         const logsData = logsResult.status === 'fulfilled' && Array.isArray(logsResult.value) ? logsResult.value : null;
-        const healthData = healthResult.status === 'fulfilled' ? healthResult.value : null;
         setIdentities(idData?.length ?? null);
-        setLogs(logsData?.slice(0, 5) ?? null);
-        setHealth(healthData);
-        const failure = [logsResult, identityResult, healthResult].find((result) => result.status === 'rejected');
+        setLogs(logsData?.slice(0, 3) ?? null);
+        const failure = [logsResult, identityResult].find((result) => result.status === 'rejected');
         setError(failure?.reason?.message || '');
       })
       .finally(() => { if (mounted) setLoading(false); });
@@ -121,24 +119,6 @@ export default function DashboardPage() {
 
         {/* Sidebar Column */}
         <div className="space-y-lg">
-          <section aria-labelledby="system-status">
-            <h2 id="system-status" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">System Status</h2>
-            <div className="flat-card p-md space-y-md">
-              <div className="flex items-start gap-md">
-                <ShieldCheck aria-hidden="true" className={`w-5 h-5 shrink-0 ${health ? 'text-status-success' : 'text-status-error'}`} />
-                <div><p className="text-body-sm font-semibold text-on-surface">{health ? 'Authenticated API' : 'Status unavailable'}</p><p className="text-caption text-on-surface-muted">Live protected request</p></div>
-              </div>
-              <div className="flex items-start gap-md">
-                <Database aria-hidden="true" className={`w-5 h-5 shrink-0 ${logs !== null ? 'text-status-success' : 'text-status-error'}`} />
-                <div><p className="text-body-sm font-semibold text-on-surface">{logs !== null ? 'Records connected' : 'Records unavailable'}</p><p className="text-caption text-on-surface-muted">Verified by live queries</p></div>
-              </div>
-              <div className="flex items-start gap-md">
-                <ScanFace aria-hidden="true" className={`w-5 h-5 shrink-0 ${health?.status === 'healthy' ? 'text-status-success' : 'text-status-error'}`} />
-                <div><p className="text-body-sm font-semibold text-on-surface">{health?.status === 'healthy' ? 'Models ready' : 'Model status unavailable'}</p><p className="text-caption text-on-surface-muted">{health ? `${health.recognition_model} · ${health.liveness_model}` : 'No readiness response'}</p></div>
-              </div>
-            </div>
-          </section>
-
           <section aria-labelledby="metrics">
              <h2 id="metrics" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">Live Metrics</h2>
              <div className="flat-card p-md flex items-center justify-between">

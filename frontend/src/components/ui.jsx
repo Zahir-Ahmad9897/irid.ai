@@ -90,28 +90,37 @@ export function useToast() {
  * Global "Network Disconnected" banner
  * ──────────────────────────────────────────────────────────────────── */
 export function NetworkBanner() {
-  const [online, setOnline] = useState(navigator.onLine);
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const readState = () => ({
+    online: navigator.onLine,
+    constrained: Boolean(connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)),
+  });
+  const [network, setNetwork] = useState(readState);
 
   useEffect(() => {
-    const goOnline = () => setOnline(true);
-    const goOffline = () => setOnline(false);
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
+    const update = () => setNetwork(readState());
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    connection?.addEventListener?.('change', update);
     return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+      connection?.removeEventListener?.('change', update);
     };
   }, []);
 
-  if (online) return null;
+  if (network.online && !network.constrained) return null;
+  const offline = !network.online;
 
   return (
     <div
-      role="alert"
-      className="fixed top-0 left-0 right-0 z-[200] flex items-center justify-center gap-sm py-2 bg-status-error text-on-primary text-body-sm font-semibold"
+      role={offline ? 'alert' : 'status'}
+      className={`fixed left-0 right-0 top-0 z-[200] flex items-center justify-center gap-sm px-md py-2 text-body-sm font-semibold ${offline ? 'bg-status-error text-white' : 'border-b border-status-warning-border bg-status-warning-bg text-on-surface'}`}
     >
-      <WifiOff className="w-4 h-4" />
-      Network disconnected — changes may not be saved.
+      <WifiOff className="h-4 w-4" aria-hidden="true" />
+      {offline
+        ? 'Network disconnected — unsent changes are not saved. Keep this page open and retry when connected.'
+        : 'Low-bandwidth connection detected — live video and large exports may be slower. Use manual attendance if the camera workflow is interrupted.'}
     </div>
   );
 }

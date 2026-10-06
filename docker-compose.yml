@@ -2,6 +2,8 @@ services:
   qdrant:
     image: qdrant/qdrant:v1.15.5
     restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
     volumes:
       - qdrant_data:/qdrant/storage
     healthcheck:
@@ -24,28 +26,12 @@ services:
       timeout: 5s
       retries: 10
 
-  auth-service:
-    build:
-      context: ./auth-service
-    environment:
-      DATABASE_URL: postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-development-secret-change-before-production}
-      BETTER_AUTH_URL: http://localhost:3000
-      TRUSTED_ORIGINS: http://localhost:3000,http://localhost:5173
-      AUTH_AUDIENCE: iridai-api
-      CAMERA_CREDENTIAL_KEY: ${CAMERA_CREDENTIAL_KEY:-}
-      RUN_MIGRATIONS: "true"
-    depends_on:
-      postgres:
-        condition: service_healthy
-
   backend:
     build: 
-      context: ./backend
-      dockerfile: Dockerfile
-    # Security inference is the only application service replicated by default.
-    # Adjust with: docker compose up -d --scale backend=3
-    scale: 2
+      context: .
+      dockerfile: backend/Dockerfile.unified
+    # Start with one cost-efficient replica. Scale only when measured inference
+    # saturation justifies it: docker compose up -d --scale backend=2.
     restart: unless-stopped
     volumes:
       # Qdrant stores enrolled vectors; model caches are shared across workers.
@@ -56,8 +42,17 @@ services:
       - ./backend/.env
     environment:
       - PYTHONUNBUFFERED=1
+      - ENVIRONMENT=${ENVIRONMENT:-development}
       - DATABASE_URL=postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai
-      - AUTH_JWKS_URL=http://auth-service:3005/api/auth/jwks
+      - DB_POOL_MIN=${DB_POOL_MIN:-1}
+      - DB_POOL_MAX=${DB_POOL_MAX:-10}
+      - DB_POOL_TIMEOUT_SECONDS=${DB_POOL_TIMEOUT_SECONDS:-5}
+      - DB_POOL_STARTUP_TIMEOUT_SECONDS=${DB_POOL_STARTUP_TIMEOUT_SECONDS:-10}
+      - DB_CONNECT_TIMEOUT_SECONDS=${DB_CONNECT_TIMEOUT_SECONDS:-5}
+      - DB_STATEMENT_TIMEOUT_MS=${DB_STATEMENT_TIMEOUT_MS:-5000}
+      - AUTH_JWKS_URL=http://127.0.0.1:3005/api/auth/jwks
+      - INTERNAL_AUTH_URL=http://127.0.0.1:3005
+      - INTERNAL_TIMETABLE_URL=http://127.0.0.1:8020
       - AUTH_ISSUER=http://localhost:3000
       - AUTH_AUDIENCE=iridai-api
       - QDRANT_URL=http://qdrant:6333
@@ -73,12 +68,34 @@ services:
       - LIVENESS_TRACK_IOU_THRESHOLD=${LIVENESS_TRACK_IOU_THRESHOLD:-0.50}
       - LIVENESS_MAX_STREAMS=${LIVENESS_MAX_STREAMS:-256}
       - INFERENCE_MAX_IN_FLIGHT=${INFERENCE_MAX_IN_FLIGHT:-2}
+      - RATE_LIMIT_HASH_PEPPER=${RATE_LIMIT_HASH_PEPPER:-development-rate-limit-pepper}
+      - BIOMETRIC_LEASE_TTL_SECONDS=${BIOMETRIC_LEASE_TTL_SECONDS:-300}
+      - TRUST_PROXY_HEADERS=true
+      - ENROLLMENT_RECONCILIATION_SECONDS=${ENROLLMENT_RECONCILIATION_SECONDS:-60}
       - REQUIRE_STREAM_AFFINITY_HEADER=true
+      - PRELOAD_LIVENESS=true
+      - WARMUP_MODELS=true
+      - NODE_ENV=${NODE_ENV:-development}
+      - ATTENDANCE_TEST_MODE=${ATTENDANCE_TEST_MODE:-true}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-development-secret-change-before-production}
+      - BETTER_AUTH_URL=http://localhost:3000
+      - TRUSTED_ORIGINS=http://localhost:3000,http://localhost:5173
+      - CAMERA_CREDENTIAL_KEY=${CAMERA_CREDENTIAL_KEY:-}
+      - RUN_MIGRATIONS=true
+      - APP_MIGRATIONS_DIR=/app/backend/migrations
+      - OBE_AGENT_SERVICE_URL=http://127.0.0.1:8010
+      - OBE_AGENT_SHARED_SECRET=${OBE_AGENT_SHARED_SECRET:-development-agent-secret-change-before-production}
+      - OBE_AGENT_TIMEOUT_MS=${OBE_AGENT_TIMEOUT_MS:-60000}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - OBE_LLM_PROVIDER=${OBE_LLM_PROVIDER:-groq}
+      - OBE_LLM_BASE_URL=${OBE_LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      - OBE_LLM_MODEL=${OBE_LLM_MODEL:-openai/gpt-oss-20b}
+      - OBE_LLM_TIMEOUT_SECONDS=${OBE_LLM_TIMEOUT_SECONDS:-45}
+      - OBE_AGENT_MAX_OUTPUT_TOKENS=${OBE_AGENT_MAX_OUTPUT_TOKENS:-900}
+      - OBE_AGENT_MAX_INPUT_CHARS=${OBE_AGENT_MAX_INPUT_CHARS:-60000}
     depends_on:
       postgres:
         condition: service_healthy
-      auth-service:
-        condition: service_started
       qdrant:
         condition: service_healthy
     healthcheck:
@@ -96,7 +113,6 @@ services:
       - "3000:80"
     depends_on:
       - backend
-      - auth-service
 
 volumes:
   postgres_data:

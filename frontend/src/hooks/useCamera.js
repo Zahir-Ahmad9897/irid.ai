@@ -18,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export function useCamera() {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const requestGenerationRef = useRef(0);
+  const mountedRef = useRef(true);
   const [devices, setDevices] = useState([]);
   const [deviceId, setDeviceId] = useState(null);
   const [status, setStatus] = useState('idle');
@@ -33,6 +35,9 @@ export function useCamera() {
   }, []);
 
   const stop = useCallback(() => {
+    // Invalidate an in-flight getUserMedia request so a stream that resolves
+    // after the camera UI closes is released instead of being left active.
+    requestGenerationRef.current += 1;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -50,6 +55,7 @@ export function useCamera() {
       setError(null);
       try {
         stop();
+        const requestGeneration = requestGenerationRef.current;
         const constraints = {
           video: preferredDeviceId
             ? { deviceId: { exact: preferredDeviceId } }
@@ -57,6 +63,10 @@ export function useCamera() {
           audio: false,
         };
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (!mountedRef.current || requestGeneration !== requestGenerationRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
         streamRef.current = stream;
         const track = stream.getVideoTracks()[0];
         if (track) setDeviceId(track.getSettings().deviceId || preferredDeviceId || null);
@@ -94,9 +104,11 @@ export function useCamera() {
   }, [status]);
 
   useEffect(() => {
+    mountedRef.current = true;
     refreshDevices();
     navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices);
     return () => {
+      mountedRef.current = false;
       navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
       stop();
     };

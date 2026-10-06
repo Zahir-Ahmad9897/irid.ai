@@ -13,7 +13,7 @@ The backend is a FastAPI service that owns protected biometric inference workflo
 - NumPy/OpenCV
 - InsightFace SCRFD detection
 - ArcFace-style 512-D embeddings through ONNX Runtime
-- FAISS CPU inner-product search
+- Qdrant cosine-similarity vector search
 
 Treat model and similarity behavior as ML-sensitive code.
 
@@ -22,7 +22,7 @@ Treat model and similarity behavior as ML-sensitive code.
 - Authentication/session creation belongs to the Better Auth service, not FastAPI.
 - FastAPI verifies access tokens/JWKS and enforces protected API authorization.
 - PostgreSQL stores operational/audit events owned by the backend.
-- FAISS + identity mapping store biometric search vectors/names.
+- Qdrant stores tenant-scoped biometric vectors and identity payloads.
 - Browser-provided images should be decoded in memory and not persisted unless explicitly required.
 
 Do not reintroduce obsolete SQLite authentication or duplicate auth flows if legacy files exist.
@@ -95,12 +95,12 @@ Do not change any of these casually:
 - embedding dimensionality
 - L2 normalization
 - similarity metric
-- FAISS index type
+- Qdrant collection distance and vector configuration
 - default acceptance threshold
 
 Before changing one, explain expected impact and add evaluation/regression evidence.
 
-The current search semantics use normalized embeddings with inner-product similarity. Preserve the mathematical compatibility between embedding normalization, FAISS metric, and threshold interpretation.
+The current search semantics use normalized embeddings with cosine similarity. Preserve the mathematical compatibility between embedding normalization, Qdrant distance, and threshold interpretation.
 
 ## Recognition Semantics
 
@@ -118,20 +118,20 @@ Consider duplicate identity/sample behavior deliberately. Do not silently create
 
 Enrollment mutations should either complete consistently or surface failure without claiming success.
 
-## FAISS Consistency
+## Qdrant Consistency
 
-Treat index + name mapping as one logical data structure.
+Treat each vector and its identity payload as one tenant-scoped logical record.
 
 For every mutation verify:
 
-- `index.ntotal == len(names)`
-- save operations do not silently persist one artifact without the other
-- corrupted/incompatible artifacts fail loudly and safely
-- deletion/rebuild logic preserves intended identity-to-vector mapping
+- every operation includes the authoritative `organization_id` filter
+- collection vector size and distance match the embedding contract
+- upserts do not silently lose identity payload metadata
+- deletion preserves tenant boundaries and is idempotent
 
 When practical, write to temporary files and replace atomically to reduce crash-corruption risk.
 
-Never use real local biometric gallery files in tests. Use temporary directories and synthetic vectors/mocks.
+Never use real biometric vectors in tests. Use Qdrant's in-memory client with synthetic vectors.
 
 ## Database Rules
 
@@ -177,7 +177,7 @@ python -m compileall -q .
 pytest -q
 ```
 
-Add tests for changed invariants, especially auth, threshold behavior, no/multiple-face enrollment, FAISS mapping consistency, malformed image input, and deletion.
+Add tests for changed invariants, especially auth, threshold behavior, no/multiple-face enrollment, Qdrant tenant isolation, malformed image input, and deletion.
 
 For database changes, add integration tests against PostgreSQL when practical rather than mocking all SQL behavior.
 

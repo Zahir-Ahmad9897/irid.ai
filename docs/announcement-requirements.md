@@ -18,10 +18,10 @@
 
 ## Live camera dispatch
 
-- **FR-LIVE-001** — Live Recognition lists every enabled camera in the administrator's authorized scope and selects the first available camera automatically.
+- **FR-LIVE-001** — Browser Live Recognition lists only enabled browser-connected security cameras in the administrator's scope. Attendance cameras use class sessions; RTSP/HTTP/SDK cameras use managed adapters.
 - **FR-LIVE-002** — Entrance, interior, and exit cameras classify accepted live faces as known or unknown and write security recognition events.
-- **FR-LIVE-003** — Attendance cameras return face detections, but update attendance only for an active session assigned to that camera, a matched biometric identity mapped to a student on that session roster, and an accepted liveness result.
-- **FR-ATT-004** — A teacher may operate the browser webcam for an active class. The server derives the configured attendance camera from the teacher-owned session and does not grant the teacher general security recognition access.
+- **FR-LIVE-003** — Attendance sources update attendance only for a teacher-owned active session, a matched biometric identity on that session roster, and an accepted liveness result.
+- **FR-ATT-004** — A teacher may operate a webcam, mobile browser camera or USB camera for an active class. The server derives attendance purpose from the authorized session and does not grant general security recognition access.
 - **FR-ATT-005** — A class awaiting attendance review does not hide the next weekly class action. The teacher can review the previous session or prepare the following occurrence independently.
 
 ## Unified identity enrollment

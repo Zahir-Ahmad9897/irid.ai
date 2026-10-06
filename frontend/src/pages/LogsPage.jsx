@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, XCircle, ScrollText } from 'lucide-react';
 import DataGrid from '../components/DataGrid.jsx';
 import { fetchLogs } from '../api.js';
-import { useToast } from '../components/ui.jsx';
 import LivenessStatus from '../components/LivenessStatus.jsx';
+import { DEFAULT_PREVIEW_COUNT, LOAD_MORE_COUNT } from '../lib/latestItems.js';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All detections' },
@@ -12,41 +12,50 @@ const STATUS_OPTIONS = [
 ];
 
 export default function LogsPage() {
-  const toast = useToast();
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(DEFAULT_PREVIEW_COUNT);
+  const [total, setTotal] = useState(0);
+  const pageCache = useRef({ key: '', pages: new Map() });
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const timer = setTimeout(async () => {
       setLoading(true);
       setLoadError('');
       try {
-        const data = await fetchLogs();
-        if (!cancelled) setLogs(Array.isArray(data) ? data : data?.logs || []);
+        const cacheKey = JSON.stringify([status, search.trim(), reloadKey]);
+        if (pageCache.current.key !== cacheKey) pageCache.current = { key: cacheKey, pages: new Map() };
+        const cache = pageCache.current.pages;
+        const pagesNeeded = Math.ceil(visibleCount / LOAD_MORE_COUNT);
+        const pages = await Promise.all(Array.from({ length: pagesNeeded }, async (_, index) => {
+          const page = index + 1;
+          if (cache.has(page)) return cache.get(page);
+          const data = await fetchLogs({ page, page_size: LOAD_MORE_COUNT, status, search: search.trim(), paginated: true });
+          cache.set(page, data);
+          return data;
+        }));
+        if (!cancelled) {
+          setLogs(pages.flatMap((data) => data.items || []));
+          setTotal(pages[0]?.total || 0);
+        }
       } catch (err) {
         if (!cancelled) setLoadError(err.message || 'Entry logs could not be loaded.');
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    }, 250);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey]);
+  }, [visibleCount, search, status, reloadKey]);
 
-  const filtered = useMemo(() => {
-    return logs.filter((log) => {
-      if (status !== 'all' && log.status !== status) return false;
-      if (search && !(log.name || 'unknown').toLowerCase().includes(search.toLowerCase())) return false;
-      return true;
-    });
-  }, [logs, status, search]);
 
   const columns = [
     {
@@ -108,20 +117,22 @@ export default function LogsPage() {
         <div>
           <h1 className="text-headline-lg text-on-surface">Entry logs</h1>
           <p className="text-body-sm text-on-surface-variant">Known and unknown detections from cameras in your authorized scope.</p>
-          <p className="text-caption text-on-surface-muted">Showing up to 500 recent records. Search, filters, and CSV export apply only to the loaded records.</p>
+          <p className="text-caption text-on-surface-muted">Showing the latest {Math.min(visibleCount, total)} of {total} matching records. Export includes the displayed records.</p>
         </div>
       </div>
 
       {loadError ? <div role="alert" className="flat-card p-lg text-body-sm"><p className="font-medium text-status-error">Entry logs unavailable.</p><p className="mt-xs text-on-surface-variant">{loadError}</p><button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-sm min-h-[40px] text-primary underline">Try again</button></div> : <DataGrid
-        rows={filtered}
+        rows={logs.slice(0, visibleCount)}
         columns={columns}
         loading={loading}
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => { setSearch(value); setVisibleCount(DEFAULT_PREVIEW_COUNT); }}
         searchPlaceholder="Search by identity…"
-        filters={{ key: 'status', label: 'Filter by status', options: STATUS_OPTIONS, value: status, onChange: setStatus }}
-        exportFilename="iridai-logs.csv"
+        filters={{ key: 'status', label: 'Filter by status', options: STATUS_OPTIONS, value: status, onChange: (value) => { setStatus(value); setVisibleCount(DEFAULT_PREVIEW_COUNT); } }}
+        exportFilename="iridai-visible-logs.csv"
+        showPagination={false}
       />}
+      {!loadError && !loading && visibleCount < total && <div className="mt-md flex justify-center"><button type="button" onClick={() => setVisibleCount((count) => count + LOAD_MORE_COUNT)} className="btn-secondary min-h-[44px] rounded-md px-lg">See more logs ({Math.min(LOAD_MORE_COUNT, total - visibleCount)} of {total - visibleCount} remaining)</button></div>}
     </div>
   );
 }

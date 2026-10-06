@@ -16,16 +16,25 @@ class FakeVectorStore:
         self.upserts = []
         self.deleted = []
 
-    def search(self, organization_id, embedding, *, model_version, limit=1):
+    def search(self, organization_id, embedding, *, model_version, limit=1, **filters):
         assert organization_id
+        if filters.get("person_ids") == []:
+            return []
         return self.results[:limit]
 
-    def upsert_embeddings(self, identity, embeddings):
+    def upsert_embeddings(self, identity, embeddings, **kwargs):
         self.upserts.append((identity, embeddings))
-        return ["point-1"]
+        return list(kwargs.get("point_ids") or ["point-1"])
+
+    def verify_enrollment(self, organization_id, person_id, point_id, idempotency_key):
+        return organization_id == "org-a" and person_id == "person-a"
 
     def list_identities(self, organization_id):
         return self.identities
+
+    def count_person(self, organization_id, person_id):
+        match = next((item for item in self.identities if item["id"] == person_id), None)
+        return match["samples"] if match else 0
 
     def delete_person(self, organization_id, person_id):
         self.deleted.append((organization_id, person_id))
@@ -40,10 +49,12 @@ def recognizer():
     instance = FaceRecognizer.__new__(FaceRecognizer)
     instance.vector_store = FakeVectorStore()
     instance.model_version = "arcface-v1"
+    instance.active_identity_checker = lambda _org, _person: True
     instance.input_name = "input"
     instance.session = MagicMock()
     instance.liveness_detector = SimpleNamespace(live_threshold=0.8, spoof_threshold=0.2, model_id="pad")
     instance.temporal_liveness = MagicMock()
+    instance.temporal_liveness.update.side_effect = lambda _key, observations: [item[1] for item in observations]
     return instance
 
 
@@ -51,7 +62,13 @@ def candidate(score):
     return VectorSearchResult("point", "person-a", "Alice", score, "department-a", "student", "arcface-v1")
 
 
-@pytest.mark.parametrize("score,threshold,matched", [(0.4, 0.4, True), (0.3999, 0.4, False), (0.9001, 0.9, True)])
+def test_identity_search_forwards_roster_filter(recognizer):
+    recognizer.vector_store.search = MagicMock(return_value=[candidate(0.9)])
+    recognizer._identify_embedding("org-a", np.ones(512), 0.4, person_ids=["person-a"])
+    assert recognizer.vector_store.search.call_args.kwargs["person_ids"] == ["person-a"]
+
+
+@pytest.mark.parametrize("score,threshold,matched", [(0.4, 0.4, True), (0.3999, 0.4, False), (0.8001, 0.8, True)])
 def test_acceptance_threshold_is_preserved(recognizer, score, threshold, matched):
     recognizer.vector_store.results = [candidate(score)]
     name, person_id, returned_score, decision = recognizer._identify_embedding("org-a", np.ones(512), threshold)
@@ -63,6 +80,12 @@ def test_acceptance_threshold_is_preserved(recognizer, score, threshold, matched
 def test_correct_top_candidate_below_threshold_is_unknown(recognizer):
     recognizer.vector_store.results = [candidate(0.79)]
     assert recognizer._identify_embedding("org-a", np.ones(512), 0.8) == ("Unknown", None, 0.79, False)
+
+
+@pytest.mark.parametrize("threshold", [-1.0, 0.2999, 0.8001, 1.0, float("nan"), float("inf")])
+def test_recognizer_rejects_thresholds_outside_approved_range(recognizer, threshold):
+    with pytest.raises(ValueError, match="Similarity threshold"):
+        recognizer.recognize(np.zeros((10, 10, 3)), "org-a", threshold=threshold)
 
 
 def test_empty_gallery_is_unknown(recognizer):
@@ -79,9 +102,17 @@ def test_prepare_enrollment_rejects_no_and_multiple_faces(recognizer):
 def test_commit_enrollment_passes_verified_metadata(recognizer):
     recognizer.vector_store.identities = [{"id": "person-a", "name": "Alice", "samples": 2}]
     identity = VectorIdentity("org-a", "person-a", "Alice", "department-a", "student", "arcface-v1")
-    result = recognizer.commit_enrollment(identity, np.ones(512))
+    result = recognizer.commit_enrollment(
+        identity, np.ones(512), point_id="point-1", idempotency_key="request-1",
+    )
     assert result["samples_count"] == 2
     assert recognizer.vector_store.upserts[0][0] == identity
+
+
+def test_inactive_or_cross_tenant_candidate_never_matches(recognizer):
+    recognizer.vector_store.results = [candidate(0.99)]
+    recognizer.active_identity_checker = lambda organization_id, _person_id: organization_id == "org-b"
+    assert recognizer._identify_embedding("org-a", np.ones(512), 0.4) == ("Unknown", None, 0.0, False)
 
 
 def test_recognition_requires_organization_context(recognizer):

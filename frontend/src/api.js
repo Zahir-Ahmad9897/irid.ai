@@ -1,5 +1,5 @@
 import { getApiAccessToken } from './auth-client.js';
-import { prepareImagePayload } from './lib/imagePipeline.js';
+import { prepareImageForUpload, prepareImagePayload } from './lib/imagePipeline.js';
 
 // Base URL for the FastAPI backend in ../backend (api/main.py). Empty by
 // default so requests go to same-origin `/api/...`, which nginx reverse-
@@ -21,7 +21,8 @@ async function request(path, options = {}) {
     const token = await getApiAccessToken();
     const headers = new Headers(options.headers || {});
     headers.set('Authorization', `Bearer ${token}`);
-    res = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: 'include' });
+    // The biometric API uses an explicit bearer token; do not attach ambient cookies.
+    res = await fetch(`${API_URL}${path}`, { ...options, headers, credentials: 'omit' });
   } catch (networkErr) {
     if (networkErr?.message?.includes('session')) throw networkErr;
     throw new Error('Could not reach the server. Check your connection and try again.');
@@ -51,23 +52,38 @@ export async function enrollIdentity(imageFile, name, registrationNumber, option
   const image = await prepareImagePayload(imageFile);
   return request('/enroll/base64', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, course_offering_ids: options.courseOfferingIds || [], ...image }),
+    headers: { 'Content-Type': 'application/json', ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}) },
+    body: JSON.stringify({ name, registration_number: registrationNumber || undefined, department_id: options.departmentId || undefined, person_type: options.personType || 'student', semester_id: options.semesterId || undefined, batch_number: options.batchNumber || undefined, enrollment_year: options.enrollmentYear || undefined, intake_term: options.intakeTerm || 'fall', course_offering_ids: options.courseOfferingIds || [], consent_purpose: options.consentPurpose || 'biometric_identity_enrollment', consent_legal_basis: options.consentLegalBasis || 'consent', consent_policy_version: options.consentPolicyVersion || 'institution-biometric-notice-v1', consent_evidence_reference: options.consentEvidenceReference || undefined, ...image }),
+  });
+}
+
+export async function addIdentitySample(personId, imageFile, idempotencyKey) {
+  const image = await prepareImagePayload(imageFile);
+  return request(`/people/${encodeURIComponent(personId)}/biometric-samples`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(image),
   });
 }
 
 /**
  * Recognize faces in an image against enrolled identities.
  * @param {File|Blob} imageFile
- * @param {number} threshold - Similarity threshold between -1 and 1.
+ * @param {number} threshold - Compatibility value in the server-approved 0.3–0.8 range.
  * @param {{mode?:'image'|'video',streamId?:string}} options
  */
 export async function recognizeFaces(imageFile, threshold, { mode = 'image', streamId, cameraId } = {}) {
-  const image = await prepareImagePayload(imageFile);
-  const data = await request('/recognize/base64', {
+  const image = await prepareImageForUpload(imageFile);
+  const body = new FormData();
+  body.append('file', image.blob, 'camera-frame.jpg');
+  body.append('threshold', String(threshold));
+  body.append('mode', mode);
+  if (streamId) body.append('stream_id', streamId);
+  if (cameraId) body.append('camera_id', cameraId);
+  const data = await request('/recognize', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(mode === 'video' && streamId ? { 'X-Recognition-Stream': streamId } : {}) },
-    body: JSON.stringify({ threshold, mode, stream_id: streamId, camera_id: cameraId, ...image }),
+    headers: mode === 'video' && streamId ? { 'X-Recognition-Stream': streamId } : {},
+    body,
   });
 
   // Detection coordinates refer to the prepared (potentially resized) image,
@@ -79,10 +95,13 @@ export async function recognizeFaces(imageFile, threshold, { mode = 'image', str
 }
 
 export async function recognizeAttendanceFaces(imageFile, sessionId, streamId, threshold = 0.45) {
-  const image = await prepareImagePayload(imageFile);
-  const data = await request(`/attendance/sessions/${encodeURIComponent(sessionId)}/recognize/base64`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Recognition-Stream': streamId },
-    body: JSON.stringify({ threshold, mode: 'video', stream_id: streamId, ...image }),
+  const image = await prepareImageForUpload(imageFile);
+  const body = new FormData();
+  body.append('file', image.blob, 'attendance-frame.jpg');
+  body.append('threshold', String(threshold));
+  body.append('stream_id', streamId);
+  const data = await request(`/attendance/sessions/${encodeURIComponent(sessionId)}/recognize`, {
+    method: 'POST', headers: { 'X-Recognition-Stream': streamId }, body,
   });
   return { data, imageDims: { w: image.width, h: image.height } };
 }
@@ -151,6 +170,9 @@ export function fetchAuditLog() {
 
 export function fetchTenantIdentities() { return request('/tenant-identities'); }
 export function deleteTenantIdentity(id) { return request(`/tenant-identities/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+export function requestIdentityDeletion(id, reason) { return request(`/tenant-identities/${encodeURIComponent(id)}/deletion-request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) }); }
+export function reviewIdentityDeletion(id, decision, reason) { return request(`/identity-deletion-requests/${encodeURIComponent(id)}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, reason }) }); }
+export function deleteAllTenantIdentities(reason, confirmation) { return request('/tenant-identities', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason, confirmation }) }); }
 
 // ── Bulk enrollment ─────────────────────────────────────────────────────
 /**
@@ -160,38 +182,30 @@ export function deleteTenantIdentity(id) { return request(`/tenant-identities/${
  * @param {string} name
  * @param {(pct:number)=>void} onProgress
  */
-export function enrollIdentityWithProgress(file, name, onProgress) {
-  return new Promise(async (resolve, reject) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('name', name);
-
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_URL}/enroll`);
-    try {
-      xhr.setRequestHeader('Authorization', `Bearer ${await getApiAccessToken()}`);
-    } catch (error) {
-      reject(error);
-      return;
-    }
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => {
-      let body = null;
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {
-        // non-JSON body is fine
-      }
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress(100);
-        resolve(body);
-      } else {
-        reject(new Error(body?.detail || body?.message || `Request failed (${xhr.status})`));
-      }
-    };
-    xhr.onerror = () => reject(new Error('Could not reach the server. Check your connection.'));
-    xhr.send(formData);
+export async function enrollIdentityWithProgress(file, name, onProgress, options = {}) {
+  onProgress(10);
+  const image = await prepareImagePayload(file); // resize + strip metadata, same as single enrollment
+  onProgress(50);
+  const result = await request('/enroll/base64', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}) },
+    body: JSON.stringify({
+      name,
+      registration_number: options.registrationNumber || undefined,
+      department_id: options.departmentId || undefined,
+      person_type: options.personType || 'student',
+      semester_id: options.personType !== 'faculty' ? options.semesterId || undefined : undefined,
+      batch_number: options.personType !== 'faculty' ? options.batchNumber || undefined : undefined,
+      enrollment_year: options.personType !== 'faculty' ? options.enrollmentYear || undefined : undefined,
+      intake_term: options.personType !== 'faculty' ? options.intakeTerm || 'fall' : undefined,
+      course_offering_ids: options.courseOfferingIds || [],
+      consent_purpose: options.consentPurpose || 'biometric_identity_enrollment',
+      consent_legal_basis: options.consentLegalBasis || 'consent',
+      consent_policy_version: options.consentPolicyVersion || 'institution-biometric-notice-v1',
+      consent_evidence_reference: options.consentEvidenceReference || undefined,
+      ...image,
+    }),
   });
+  onProgress(100);
+  return result;
 }

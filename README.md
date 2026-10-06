@@ -12,7 +12,7 @@ The initial deployment target is **UET Mardan**, operating as a pilot to validat
 
 ## Architecture Overview
 
-irid.ai has three application-service boundaries in Docker Compose: frontend gateway, auth/academic control plane, and security inference. PostgreSQL and Qdrant are shared data services.
+irid.ai is a multi-tenant SaaS application with independently bounded Docker Compose services: the frontend gateway, auth and academic control plane, and security inference tier. PostgreSQL and Qdrant provide the shared data services.
 
 ```text
 Browser → Frontend / NGINX gateway → Auth + academic control plane → PostgreSQL
@@ -32,6 +32,7 @@ failure behavior, and capacity limits.
 *   **Frontend**: React 18, Vite, Tailwind CSS, react-router-dom v6. Role-aware UI with module-gated routing.
 *   **Auth Service**: Node.js, Express, Better Auth v1.x. Manages users, tenants (organizations), roles, and issues short-lived JWTs via a JWKS endpoint.
 *   **Backend**: Python, FastAPI, ONNX Runtime. Executes the biometric inference pipeline.
+*   **OBE Agent Service**: Private FastAPI + LangGraph orchestration using an environment-configured xAI/Grok model; it has no academic write tools and requires human approval.
 *   **Vector Database**: Qdrant (v1.15.5) for tenant-isolated biometric similarity search.
 *   **Relational Database**: PostgreSQL 16 (pgvector image) for operational data, academic records, and audit logs.
 
@@ -102,11 +103,25 @@ irid.ai is being designed to support compliance with regional regulatory bodies:
 *   **HEC (Higher Education Commission)**: The system tracks attendance to eventually support automated enforcement of the 75% exam eligibility rule.
 *   **PEC (Pakistan Engineering Council)**: The architecture explicitly separates `Lecture` and `Lab` components, enforcing distinct grading schemas and component weightings required for engineering accreditation.
 
-*(Note: See `docs/audit/GAP_ANALYSIS.md` for current compliance gaps being addressed prior to the UET Mardan pilot).*
+Current module ownership, trust seams, and remaining structural work are documented in
+[`docs/architecture/MODULAR_ARCHITECTURE.md`](./docs/architecture/MODULAR_ARCHITECTURE.md).
 
 ---
 
 ## Getting Started
+
+### LangGraph OBE testing with Groq
+
+Copy the safe template and add a newly generated Groq key locally:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edit `.env` and set `GROQ_API_KEY`. Never commit `.env`. Rebuild with
+`docker compose up --build`. OBE course and accreditation reviews run four
+private LangGraph specialists and still require a different authorized person
+to approve or reject the persisted output.
 
 ### Prerequisites
 *   Docker & Docker Compose
@@ -141,7 +156,9 @@ docker compose config
     *   `/backend/src/`: Core logic (`recognizer.py`, `liveness.py`, `vector_store.py`, `attendance.py`).
     *   `/backend/migrations/`: Canonical PostgreSQL database schema definitions.
 *   `/docs/`: Architecture guidelines and UI/UX standards.
-    *   `/docs/audit/`: Comprehensive AS-IS architecture, gap analysis, and pilot plans.
+    *   `/docs/architecture/`: Current modular architecture and dependency rules.
+*   `/obe-agent-service/`: Private LangGraph OBE review orchestration.
+*   `/archive/`: Historical, non-runtime material retained with dated manifests.
 
 ## Design Philosophy
 

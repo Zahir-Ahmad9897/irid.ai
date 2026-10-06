@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --test src/*.test.js tests/*.test.js",
     "build": "vite build",
-    "test": "node --test src/*.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
     "better-auth": "^1.7.4",
+    "exceljs": "^4.4.0",
     "lucide-react": "^0.292.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

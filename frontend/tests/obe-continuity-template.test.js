@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const governance = readFileSync(new URL('../src/components/obe/ObeGovernance.jsx', import.meta.url), 'utf8');
+const workspace = readFileSync(new URL('../src/pages/AcademicWorkspace.jsx', import.meta.url), 'utf8');
+
+test('Deep Learning OBE template supplies governed HEC-aligned outcomes and a complete blueprint', () => {
+  assert.match(governance, /HEC Computer Science Curriculum 2025/);
+  assert.match(governance, /CLO1 \| Explain neural-network fundamentals[\s\S]*CLO4 \| Analyze model results/);
+  assert.match(governance, /PLO1[\s\S]*PLO3[\s\S]*PLO5[\s\S]*PLO2/);
+  assert.match(governance, /16 \| Project evaluation and course review/);
+  assert.match(governance, /Use Deep Learning template/);
+  assert.match(governance, /institutional approval remains required/i);
+});
+
+test('an empty SE-412 course file opens with a complete unsaved learning draft', () => {
+  assert.match(workspace, /const deepLearningObeDraft = \(\) =>/);
+  assert.match(workspace, /HEC Computer Science Curriculum 2025/);
+  assert.match(workspace, /studentTarget: 50/);
+  assert.match(workspace, /cohortTarget: 60/);
+  assert.match(workspace, /QZ1[\s\S]*FIN3/);
+  assert.match(workspace, /setDirty\(!d\.file && !specification && deepLearning\)/);
+  assert.match(workspace, /not institutional approval/);
+});
+
+test('OBE workspace restores position, expanded steps, drafts, and selected offering', () => {
+  assert.match(workspace, /irid\.obe\.workspace\.scroll-y/);
+  assert.match(workspace, /ResizeObserver/);
+  assert.match(workspace, /visibilitychange/);
+  assert.match(workspace, /window\.scrollTo\(\{ top: target/);
+  assert.match(workspace, /irid\.obe\.workspace\.offering/);
+  assert.match(governance, /irid\.obe\.workflow\.\$\{number\}\.open/);
+  assert.match(governance, /irid\.obe\.program-version\.draft/);
+  assert.match(governance, /irid\.obe\.course-specification\.draft/);
+});
+
+test('OBE sends marks to the dedicated offering gradebook and initially shows three weeks', () => {
+  assert.match(workspace, /to=\{`\/gradebook\?offering=\$\{encodeURIComponent\(id\)\}`\}/);
+  assert.match(workspace, /Open marks page/);
+  assert.doesNotMatch(workspace, /Import marks CSV/);
+  assert.match(workspace, /slice\(0, weeksExpanded \? doc\.weeklyPlan\.length : 3\)/);
+  assert.match(workspace, /See more weeks/);
+  assert.match(workspace, /aria-expanded=\{weeksExpanded\}/);
+  assert.match(workspace, /URLSearchParams\(window\.location\.search\)\.get\("offering"\)/);
+});

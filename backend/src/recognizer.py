@@ -19,10 +19,11 @@ from src.config import (
     ARCFACE_MODEL_VERSION,
     DEFAULT_ONNX_MODEL_PATH,
     DEFAULT_SIMILARITY_THRESHOLD,
-    SCRFD_DET_SIZE,
-    SCRFD_MODEL_NAME,
     LIVENESS_LIVE_THRESHOLD,
     LIVENESS_SPOOF_THRESHOLD,
+    SCRFD_DET_SIZE,
+    SCRFD_MODEL_NAME,
+    validate_similarity_threshold,
 )
 from src.liveness import (
     LivenessDetector,
@@ -46,6 +47,7 @@ class FaceRecognizer:
         liveness_detector: Optional[LivenessDetector] = None,
         temporal_liveness: Optional[TemporalLivenessAggregator] = None,
         vector_store: VectorStore | None = None,
+        active_identity_checker=None,
     ) -> None:
         self.onnx_model_path = Path(onnx_model_path)
         providers = providers or ["CPUExecutionProvider"]
@@ -68,19 +70,37 @@ class FaceRecognizer:
         self.input_name = self.session.get_inputs()[0].name
         self.detector = FaceAnalysis(name=SCRFD_MODEL_NAME, allowed_modules=["detection"], providers=providers)
         self.detector.prepare(ctx_id=-1, det_size=SCRFD_DET_SIZE)
-        # PAD is loaded lazily because security-only cameras must not pay its
+        # PAD is loaded lazily so still-image workflows do not pay its
         # model-download, memory, or startup-latency cost.
         self.liveness_detector = liveness_detector
         self.liveness_load_error: Optional[str] = None
         self._liveness_initialized = liveness_detector is not None
         self._liveness_lock = threading.Lock()
         self._providers = providers
+        if os.getenv("PRELOAD_LIVENESS", "false").strip().lower() == "true":
+            self._ensure_liveness()
         self.temporal_liveness = temporal_liveness or TemporalLivenessAggregator(
             live_threshold=self.liveness_detector.live_threshold if self.liveness_detector else LIVENESS_LIVE_THRESHOLD,
             spoof_threshold=self.liveness_detector.spoof_threshold if self.liveness_detector else LIVENESS_SPOOF_THRESHOLD,
         )
         self.vector_store = vector_store or QdrantVectorStore()
+        if active_identity_checker is None:
+            from src.db import is_active_biometric_identity
+            active_identity_checker = is_active_biometric_identity
+        self.active_identity_checker = active_identity_checker
         self.model_version = ARCFACE_MODEL_VERSION
+        if os.getenv("WARMUP_MODELS", "false").strip().lower() == "true":
+            self.warmup()
+
+    def warmup(self) -> None:
+        """Pay one-time ONNX graph/setup cost before the first camera frame."""
+        detector_input = np.zeros((SCRFD_DET_SIZE[1], SCRFD_DET_SIZE[0], 3), dtype=np.uint8)
+        self.detect_faces(detector_input)
+        self.extract_embedding(np.zeros((112, 112, 3), dtype=np.uint8))
+        if self.liveness_detector is not None:
+            # Use a valid central crop only to initialize the PAD execution
+            # graph. Its classification is intentionally discarded.
+            self.liveness_detector.evaluate(detector_input, [240, 160, 400, 320])
 
     def extract_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
         """Preserve the existing ArcFace RGB, normalization, and L2 preprocessing."""
@@ -108,9 +128,15 @@ class FaceRecognizer:
             return {"status": "error", "message": "Face alignment failed."}
         return {"status": "success", "embedding": self.extract_embedding(aligned)}
 
-    def commit_enrollment(self, identity: VectorIdentity, embedding: np.ndarray) -> dict:
-        point_ids = self.vector_store.upsert_embeddings(identity, [embedding])
-        samples = next((item["samples"] for item in self.vector_store.list_identities(identity.organization_id) if item["id"] == identity.person_id), 1)
+    def commit_enrollment(self, identity: VectorIdentity, embedding: np.ndarray, *, point_id: str, idempotency_key: str) -> dict:
+        point_ids = self.vector_store.upsert_embeddings(
+            identity, [embedding], point_ids=[point_id], idempotency_key=idempotency_key,
+        )
+        if not self.vector_store.verify_enrollment(
+            identity.organization_id, identity.person_id, point_id, idempotency_key,
+        ):
+            raise VectorStoreError("Biometric vector verification failed.")
+        samples = self.vector_store.count_person(identity.organization_id, identity.person_id) or 1
         return {
             "status": "success",
             "message": f"Successfully enrolled '{identity.display_name}'. Total samples: {samples}",
@@ -166,15 +192,23 @@ class FaceRecognizer:
             "liveness": liveness.as_dict(), "liveness_event": liveness.decision_changed,
         }
 
-    def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float) -> tuple[str, str | None, Optional[float], bool]:
+    def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float, department_ids=None, person_ids=None) -> tuple[str, str | None, Optional[float], bool]:
+        threshold = validate_similarity_threshold(threshold)
         candidates = self.vector_store.search(
-            organization_id, embedding, model_version=self.model_version, limit=1,
+            organization_id, embedding, model_version=self.model_version, limit=20,
+            **({"department_ids": department_ids} if department_ids is not None else {}),
+            **({"person_ids": person_ids} if person_ids is not None else {}),
         )
         if not candidates:
             return "Unknown", None, 0.0, False
-        candidate = candidates[0]
+        candidate = next(
+            (item for item in candidates if self.active_identity_checker(organization_id, item.person_id)),
+            None,
+        )
+        if candidate is None:
+            return "Unknown", None, 0.0, False
         score = round(float(candidate.score), 4)
-        if score >= threshold:
+        if float(candidate.score) >= threshold:
             return candidate.display_name, candidate.person_id, score, True
         return "Unknown", None, score, False
 
@@ -186,9 +220,12 @@ class FaceRecognizer:
         mode: str = "image",
         stream_key: Optional[str] = None,
         require_liveness: Optional[bool] = None,
+        department_ids: Optional[list[str]] = None,
+        person_ids: Optional[list[str]] = None,
     ) -> List[Dict[str, Any]]:
         if not str(organization_id or "").strip():
             raise ValueError("Organization context is required for recognition.")
+        threshold = validate_similarity_threshold(threshold)
         if mode not in {"image", "video"}:
             raise ValueError("Recognition mode must be 'image' or 'video'.")
         if mode == "video" and not stream_key:
@@ -221,7 +258,7 @@ class FaceRecognizer:
                 predictions.append(self._blocked_prediction(face, failed))
                 continue
             name, person_id, similarity, matched = self._identify_embedding(
-                organization_id, self.extract_embedding(aligned), threshold,
+                organization_id, self.extract_embedding(aligned), threshold, department_ids, person_ids,
             )
             predictions.append({
                 "bbox": face["bbox"], "name": name, "person_id": person_id,

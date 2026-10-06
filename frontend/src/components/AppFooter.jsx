@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 export default function AppFooter() {
   return (
-    <footer className="border-t border-border-subtle bg-surface-base px-md py-md lg:ml-64 lg:px-xl">
+    <footer className="border-t border-border-subtle bg-background px-md py-md lg:ml-52 lg:px-xl">
       <div className="mx-auto flex max-w-7xl flex-col gap-sm text-caption text-on-surface-muted sm:flex-row sm:items-center sm:justify-between">
         <p>© {new Date().getFullYear()} irid.ai · Biometric operations</p>
         <nav aria-label="Footer navigation">

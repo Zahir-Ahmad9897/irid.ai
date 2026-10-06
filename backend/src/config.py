@@ -8,6 +8,7 @@ and model constants for the Face Recognition system.
 from pathlib import Path
 from typing import Tuple
 import os
+import math
 
 # Base Project Root Directory
 BASE_DIR: Path = Path(__file__).resolve().parent.parent
@@ -25,7 +26,23 @@ DEFAULT_ONNX_MODEL_PATH: Path = ONNX_INT8_PATH
 
 # Recognition & Embedding Parameters
 EMBEDDING_DIM: int = 512
+MIN_SIMILARITY_THRESHOLD: float = 0.3
+MAX_SIMILARITY_THRESHOLD: float = 0.8
 DEFAULT_SIMILARITY_THRESHOLD: float = 0.4
+
+
+def validate_similarity_threshold(value: float) -> float:
+    """Keep recognition decisions inside the approved operating envelope."""
+    threshold = float(value)
+    if not math.isfinite(threshold) or not MIN_SIMILARITY_THRESHOLD <= threshold <= MAX_SIMILARITY_THRESHOLD:
+        raise ValueError(
+            f"Similarity threshold must be between {MIN_SIMILARITY_THRESHOLD} "
+            f"and {MAX_SIMILARITY_THRESHOLD}."
+        )
+    return threshold
+
+
+validate_similarity_threshold(DEFAULT_SIMILARITY_THRESHOLD)
 TARGET_IMAGE_SIZE: Tuple[int, int] = (112, 112)
 ARCFACE_MODEL_VERSION: str = os.getenv("ARCFACE_MODEL_VERSION", ONNX_INT8_FILENAME)
 

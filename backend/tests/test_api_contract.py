@@ -2,7 +2,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from api.schemas import DetectionPrediction, RecognitionResponse
+from api.schemas import Base64RecognitionRequest, DetectionPrediction, RecognitionResponse
 
 
 class TestRecognitionContract(unittest.TestCase):
@@ -71,6 +71,15 @@ class TestRecognitionContract(unittest.TestCase):
                 status="success", detected_faces=0, predictions=[],
                 camera_purpose="attendance", attendance_updated=-1,
             )
+
+    def test_recognition_request_rejects_unsafe_similarity_thresholds(self) -> None:
+        base = {"image_base64": "a" * 16, "media_type": "image/jpeg"}
+        for threshold in (-1.0, 0.2999, 0.8001, 1.0, float("nan"), float("inf")):
+            with self.subTest(threshold=threshold), self.assertRaises(ValidationError):
+                Base64RecognitionRequest(**base, threshold=threshold)
+
+        self.assertEqual(Base64RecognitionRequest(**base, threshold=0.3).threshold, 0.3)
+        self.assertEqual(Base64RecognitionRequest(**base, threshold=0.8).threshold, 0.8)
 
 
 if __name__ == "__main__":

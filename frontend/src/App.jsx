@@ -1,6 +1,8 @@
+import AcademicWorkspace from './pages/AcademicWorkspace.jsx';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { LocaleProvider } from './context/LocaleContext.jsx';
 import { ToastProvider, NetworkBanner } from './components/ui.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -8,29 +10,39 @@ import AppHeader from './components/AppHeader.jsx';
 import AppFooter from './components/AppFooter.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
+import MyTasksPage from './pages/MyTasksPage.jsx';
 import LogsPage from './pages/LogsPage.jsx';
+import IncidentsPage from './pages/IncidentsPage.jsx';
 import EnrollPage from './pages/EnrollPage.jsx';
 import BulkEnrollPage from './pages/BulkEnrollPage.jsx';
 import RecognizePage from './pages/RecognizePage.jsx';
 import LivePage from './pages/LivePage.jsx';
 import EntitiesPage from './pages/EntitiesPage.jsx';
 import AdministrationPage from './pages/AdministrationPage.jsx';
+import SemesterSchedulingPage from './pages/SemesterSchedulingPage.jsx';
 import TeacherSchedulePage from './pages/TeacherSchedulePage.jsx';
 import GradebookPage from './pages/GradebookPage.jsx';
 import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
 import AttendancePage from './pages/AttendancePage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
+import SignupPage from './pages/SignupPage.jsx';
+import TimetableProductPage from './pages/TimetableProductPage.jsx';
+import LandingPage from './pages/LandingPage.jsx';
+import WelcomePage from './pages/WelcomePage.jsx';
+import { PublicFooter, PublicHeader } from './components/PublicSiteChrome.jsx';
 
 const PAGE_TITLES = {
-  '/login': 'Sign in', '/dashboard': 'Overview', '/logs': 'Activity log',
+  '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
   '/live': 'Live recognition', '/recognize': 'Image verification',
   '/enroll': 'Enroll identity', '/bulk-enroll': 'Bulk enrollment',
   '/entities': 'Students & faculty',
   '/attendance': 'Attendance', '/reports': 'Recognition report',
   '/administration': 'Administration',
+  '/semester-scheduling': 'Semester scheduling',
   '/teaching': 'My teaching schedule',
-  '/gradebook': 'Class gradebook',
+  '/gradebook': 'Assessments', '/obe': 'Outcome based education', '/attendance-reports': 'Attendance reports',
   '/announcements': 'Announcements',
+  '/signup': 'Request access', '/timetable': 'Auto timetable generator', '/welcome': 'Welcome',
 };
 
 function RouteMetadata() {
@@ -42,8 +54,8 @@ function RouteMetadata() {
 function RoleHome() {
   const { isPending, isAuthenticated, role } = useAuth();
   if (isPending) return <p role="status" className="p-lg text-body-sm text-on-surface-muted">Checking your access…</p>;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return <Navigate to={role === 'super_admin' ? '/administration' : role === 'teacher' ? '/teaching' : role === 'log_viewer' ? '/logs' : '/dashboard'} replace />;
+  if (!isAuthenticated) return <LandingPage />;
+  return <Navigate to="/welcome" replace />;
 }
 
 function AppShell() {
@@ -54,12 +66,16 @@ function AppShell() {
       <RouteMetadata />
       <a href="#main-content" className="skip-link">Skip to main content</a>
       <NetworkBanner />
+      {!isAuthenticated && <PublicHeader />}
       {isAuthenticated && <Sidebar />}
       {isAuthenticated && <AppHeader />}
-      <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-64 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
+      <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-52 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
           <Route path="/" element={<RoleHome />} />
+          <Route path="/welcome" element={<ProtectedRoute roles={['super_admin','org_admin','department_admin','teacher','student','log_viewer','external_user']}><WelcomePage /></ProtectedRoute>} />
+          <Route path="/tasks" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher', 'log_viewer']}><MyTasksPage /></ProtectedRoute>} />
           <Route
             path="/dashboard"
             element={
@@ -68,6 +84,7 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
+          <Route path="/incidents" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security"><IncidentsPage /></ProtectedRoute>} />
           <Route
             path="/logs"
             element={
@@ -109,11 +126,15 @@ function AppShell() {
             }
           />
           <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
+          <Route path="/semester-scheduling" element={<ProtectedRoute roles={['org_admin']} module="attendance_beta"><SemesterSchedulingPage /></ProtectedRoute>} />
           <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
-          <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="attendance_beta"><GradebookPage /></ProtectedRoute>} />
-          <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher']}><AnnouncementsPage /></ProtectedRoute>} />
+          <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />
+          <Route path="/obe" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="obe"><AcademicWorkspace module="obe" /></ProtectedRoute>} />
+          <Route path="/attendance-reports" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="attendance_beta"><AcademicWorkspace module="attendance" /></ProtectedRoute>} />
+          <Route path="/announcements" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'teacher', 'student']}><AnnouncementsPage /></ProtectedRoute>} />
           <Route path="/attendance" element={<ProtectedRoute roles={['org_admin', 'department_admin']} module="attendance_beta"><AttendancePage /></ProtectedRoute>} />
           <Route path="/reports" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'log_viewer']} module="security"><ReportsPage /></ProtectedRoute>} />
+          <Route path="/timetable" element={<ProtectedRoute roles={['org_admin', 'department_admin', 'external_user']} module="timetable"><TimetableProductPage /></ProtectedRoute>} />
           <Route
             path="/entities"
             element={
@@ -122,22 +143,25 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       {isAuthenticated && <AppFooter />}
+      {!isAuthenticated && <PublicFooter />}
     </div>
   );
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <LocaleProvider>
+        <ToastProvider>
+          <AuthProvider>
           <AppShell />
         </AuthProvider>
-      </ToastProvider>
+        </ToastProvider>
+      </LocaleProvider>
     </BrowserRouter>
   );
 }

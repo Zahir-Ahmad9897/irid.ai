@@ -5,32 +5,33 @@
 /* ── Design tokens ────────────────────────────────────── */
 :root {
   /* Light neutral surfaces */
-  --bg-color: #FEFEFE;
-  --surface-base: #F8FAFC;
+  --bg-color: #F5F9FF;
+  --surface-base: #F5F9FF;
   --surface-elevated: #FFFFFF;
   --surface-card: #FFFFFF;
-  --surface-hover: #EEF6F6;
-  --auth-background: #FEFEFE;
-  --auth-card-background: #FFF9F0;
+  --surface-hover: #EAF3FF;
+  --auth-background: #F5F9FF;
+  --auth-card-background: #FFFFFF;
   
   /* Text */
-  --on-surface: #0F172A;
-  --on-surface-variant: #475569;
-  --on-surface-muted: #64748B;
+  --on-surface: #25251F;
+  --on-surface-variant: #4F5048;
+  --on-surface-muted: #68695F;
 
   /* Borders */
-  --border-subtle: #E2E8F0;
-  --border-hover: #B8C7D9;
+  --border-subtle: #DEDFD3;
+  --border-hover: #93C5FD;
 
-  /* Primary Accent (Cobalt Blue) */
+  /* Primary Accent (accessible light blue) */
   --accent-primary: #2563EB;
   --accent-primary-hover: #1D4ED8;
-  --accent-primary-soft: rgba(37, 99, 235, 0.15);
+  --accent-primary-soft: rgba(37, 99, 235, 0.11);
+  --on-primary-text: #FFFFFF;
 
-  /* Secondary Accent (Teal) */
-  --accent-secondary: #0F766E;
-  --accent-secondary-hover: #115E59;
-  --accent-secondary-soft: rgba(15, 118, 110, 0.12);
+  /* Secondary Accent (blue) */
+  --accent-secondary: #3B82F6;
+  --accent-secondary-hover: #2563EB;
+  --accent-secondary-soft: rgba(59, 130, 246, 0.12);
 
   /* Status Colors */
   --status-success: #047857;
@@ -41,19 +42,79 @@
   --status-error-bg: rgba(225, 29, 72, 0.12);
   --status-error-border: rgba(225, 29, 72, 0.25);
   
-  --status-warning: #92400E;
-  --status-warning-bg: rgba(245, 158, 11, 0.12);
-  --status-warning-border: rgba(245, 158, 11, 0.25);
+  --status-warning: #2563EB;
+  --status-warning-bg: rgba(37, 99, 235, 0.10);
+  --status-warning-border: rgba(37, 99, 235, 0.30);
   
-  --status-info: #3B82F6;
-  --status-info-bg: rgba(59, 130, 246, 0.12);
-  --status-info-border: rgba(59, 130, 246, 0.25);
+  --status-info: #2563EB;
+  --status-info-bg: rgba(37, 99, 235, 0.10);
+  --status-info-border: rgba(37, 99, 235, 0.30);
 
   /* Elevation */
-  --shadow-level-2: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-level-3: 0 12px 30px rgba(15, 23, 42, 0.14);
+  --shadow-level-2: 0 4px 12px rgba(66, 54, 32, 0.08);
+  --shadow-level-3: 0 12px 30px rgba(66, 54, 32, 0.14);
 
   color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg-color: #272727;
+  --surface-base: #2E2E2E;
+  --surface-elevated: #353535;
+  --surface-card: #353535;
+  --surface-hover: #414141;
+  --auth-background: #272727;
+  --auth-card-background: #353535;
+  --on-surface: #FFFFFF;
+  --on-surface-variant: #E4E4E4;
+  --on-surface-muted: #C3C3C3;
+  --border-subtle: #4A4A4A;
+  --border-hover: #676767;
+  --accent-primary: #237A4B;
+  --accent-primary-hover: #1D6840;
+  --accent-primary-soft: rgba(35, 122, 75, 0.22);
+  --on-primary-text: #FFFFFF;
+  --accent-secondary: #2B8655;
+  --accent-secondary-hover: #237147;
+  --accent-secondary-soft: rgba(43, 134, 85, 0.20);
+  --status-success: #4ade80;
+  --status-success-bg: rgba(74, 222, 128, 0.12);
+  --status-success-border: rgba(74, 222, 128, 0.4);
+  --status-error: #fb7185;
+  --status-error-bg: rgba(251, 113, 133, 0.12);
+  --status-error-border: rgba(251, 113, 133, 0.4);
+  --status-warning: #FFFFFF;
+  --status-warning-bg: #353535;
+  --status-warning-border: #FFFFFF;
+  --status-info: #FFFFFF;
+  --status-info-bg: #353535;
+  --status-info-border: #FFFFFF;
+  --shadow-level-2: 0 4px 14px rgba(0, 0, 0, 0.30);
+  --shadow-level-3: 0 14px 34px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+[data-theme='dark'] .brand-wordmark,
+[data-theme='dark'] .brand-wordmark-accent {
+  color: #FFFFFF;
+}
+
+/* Green is a filled-control/status-surface color in dark mode, never body text. */
+[data-theme='dark'] .text-primary,
+[data-theme='dark'] .text-status-success {
+  color: #FFFFFF;
+}
+
+.status-banner-warning {
+  color: #2563EB;
+  background-color: #EAF3FF;
+  border-color: #93C5FD;
+}
+
+[data-theme='dark'] .status-banner-warning {
+  color: #FFFFFF;
+  background-color: var(--surface-elevated);
+  border-color: #FFFFFF;
 }
 
 /* ── Base styles ──────────────────────────────────────── */
@@ -88,7 +149,7 @@ button { touch-action: manipulation; }
   z-index: 999;
   transform: translateY(-200%);
   background: var(--accent-primary);
-  color: #fff;
+  color: var(--on-primary-text);
   padding: 0.75rem 1rem;
   border-radius: 0.375rem;
   font-weight: 700;
@@ -171,7 +232,7 @@ textarea:focus-visible,
   /* Flat Primary Button */
   .btn-primary {
     background-color: var(--accent-primary);
-    color: #ffffff;
+    color: var(--on-primary-text);
     font-weight: 600;
     border: 1px solid transparent;
     transition: all 0.15s ease;
@@ -190,6 +251,33 @@ textarea:focus-visible,
     color: var(--on-surface-muted);
   }
 
+  /* Shared secondary action: visibly interactive without competing with primary actions. */
+  .btn-secondary {
+    background-color: var(--accent-primary-soft);
+    color: var(--accent-primary);
+    border: 1px solid var(--accent-primary);
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .btn-secondary:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--accent-primary-hover);
+    color: var(--accent-primary-hover);
+  }
+  .btn-secondary:active {
+    transform: scale(0.98);
+  }
+  .btn-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+    transform: none;
+  }
+
+  [data-theme='dark'] .btn-secondary,
+  [data-theme='dark'] .btn-secondary:hover {
+    color: #FFFFFF;
+  }
+
   /* Flat Input fields */
   .input-flat {
     background-color: var(--surface-base);
@@ -206,6 +294,23 @@ textarea:focus-visible,
     outline: none;
     background-color: var(--surface-elevated);
     box-shadow: 0 0 0 1px var(--accent-primary);
+  }
+
+  /* Any solid primary/green surface must keep a white foreground. */
+  .bg-primary,
+  [data-theme='dark'] .bg-primary,
+  [data-theme='dark'] .btn-primary {
+    color: #FFFFFF;
+  }
+
+  .admin-action-panel,
+  .sticky-action-panel {
+    position: static;
+    width: 100%;
+    scroll-margin-top: 6rem;
+    border-radius: 0.75rem;
+    background-color: var(--surface-elevated);
+    box-shadow: var(--shadow-level-2);
   }
 
   /* Range slider styling */
@@ -246,4 +351,45 @@ textarea:focus-visible,
   .bbox-tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
   .bbox-bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
   .bbox-br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
+}
+
+
+/* Locale-aware layout and compact mobile operator surfaces */
+[dir='rtl'] body {
+  text-align: right;
+}
+
+[dir='rtl'] table {
+  text-align: right;
+}
+
+[dir='rtl'] .skip-link {
+  left: auto;
+  right: 1rem;
+}
+
+@media (max-width: 639px) {
+  .flat-card {
+    border-radius: 0.375rem;
+  }
+
+  table th,
+  table td {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (forced-colors: active) {
+  .flat-card,
+  .input-flat,
+  button {
+    border: 1px solid ButtonText;
+  }
 }
