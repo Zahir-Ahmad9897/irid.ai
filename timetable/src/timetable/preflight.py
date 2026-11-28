@@ -20,9 +20,9 @@ def preflight(input_file):
     warnings = []
 
     working_days = cfg.get('working_days')
-    if not isinstance(working_days, list) or not working_days or len(working_days) > 7 \
-            or len(set(working_days)) != len(working_days):
-        errors.append('[GLOBAL] Working days must contain between one and seven unique day names.')
+    if not isinstance(working_days, list) or not working_days or len(working_days) > 7             or len(set(working_days)) != len(working_days):
+        errors.append('[GLOBAL] Working days must contain between one and seven unique day names. '
+                      'Select the institution working days again before generating.')
     try:
         minimum_sessions = int(cfg.get('min_sessions_per_active_day', 1))
         preferred_sessions = int(cfg.get('preferred_sessions_per_active_day', minimum_sessions))
@@ -30,13 +30,34 @@ def preflight(input_file):
         minimum_sessions = 0
         preferred_sessions = -1
     if minimum_sessions < 1 or preferred_sessions < minimum_sessions:
-        errors.append('[GLOBAL] Daily section density must use a minimum of at least one session and a preferred value no smaller than the minimum.')
+        errors.append('[GLOBAL] Daily section density must use a minimum of at least one session and a preferred '
+                      'value no smaller than the minimum. Lower the minimum or raise the preferred sessions per day.')
 
     # ---- basic reference checks ----
+    # Every message names the record instead of exposing identifiers, and
+    # courses with broken references are excluded from the capacity analysis so
+    # one bad record cannot crash the whole preflight with a KeyError.
+    def label(record, fallback='(unnamed)'):
+        return record.get('name') or record.get('code') or fallback
+
     t_ids = {t['id'] for t in data['teachers']}
+    batch_ids = {b['id'] for b in data['batches']}
+    valid_courses = []
     for c in data['courses']:
-        if c['teacher'] not in t_ids:
-            errors.append(f"Course {c['id']} references missing teacher {c['teacher']}")
+        course_name = label(c, '(unnamed course)')
+        if c.get('batch') not in batch_ids:
+            errors.append(
+                f"[COURSE] {course_name} is assigned to a semester that is not active or not selected. "
+                "Activate that semester, include its department, or remove the course from this run."
+            )
+            continue
+        if c.get('teacher') not in t_ids:
+            errors.append(
+                f"[COURSE] {course_name} is assigned to a teacher who is not available in the selected scope. "
+                "Assign an available teacher or include the teacher's department."
+            )
+        valid_courses.append(c)
+    data['courses'] = valid_courses
 
     # ---- time geometry ----
     tick_min = cfg['tick_minutes']
@@ -51,18 +72,22 @@ def preflight(input_file):
     brk_end   = to_ticks(cfg['break_end_time'])
 
     if tick_min != 30:
-        errors.append('[GLOBAL] Timetable generation currently requires 30-minute slots.')
+        errors.append('[GLOBAL] Timetable generation currently requires 30-minute slots. '
+                      'Use times that end in :00 or :30.')
     if 'max_section_idle_minutes' in cfg:
         try:
             max_section_idle_minutes = int(cfg['max_section_idle_minutes'])
         except (TypeError, ValueError):
             max_section_idle_minutes = 0
         if max_section_idle_minutes < tick_min or max_section_idle_minutes % tick_min:
-            errors.append('[GLOBAL] Maximum student idle time must be a positive multiple of the timetable slot length.')
+            errors.append('[GLOBAL] Maximum student idle time must be a positive multiple of the timetable slot length. '
+                          'Use a value such as 30, 60, or 90 minutes.')
     if not day_start < brk_start < brk_end < day_end:
-        errors.append('[GLOBAL] Daily times must follow start < break start < break end < end.')
-    if cfg['break_start_time'] != '13:00' or cfg['break_end_time'] != '14:00':
-        errors.append('[GLOBAL] The required daily break is fixed at 13:00-14:00.')
+        errors.append('[GLOBAL] Daily times must follow start < break start < break end < end. '
+                      'Correct the teaching day start, break, or end time.')
+    # The break is tenant-configurable: any 30-minute aligned window inside the
+    # teaching day. The gateway validates it against the saved institution or
+    # workspace settings, so preflight only checks the time geometry here.
 
     morning_block   = brk_start - day_start
     afternoon_block = day_end - brk_end
@@ -107,8 +132,11 @@ def preflight(input_file):
         unknown_sections = set(course_sections) - set(batch_sections)
         if unknown_sections:
             errors.append(
-                f"Course {c['id']} references sections outside its batch: {sorted(unknown_sections)}"
+                f"[COURSE] {label(c, '(unnamed course)')} is assigned to section(s) that do not belong to its semester "
+                f"({', '.join(section_names.get(section, '(unknown section)') for section in sorted(unknown_sections))}). "
+                "Reassign the course to sections of the same semester."
             )
+            course_sections = [section for section in course_sections if section in set(batch_sections)]
         secs = 1 if c.get('is_merged') else len(course_sections)
         t = c['req_room_type']
 
@@ -148,12 +176,16 @@ def preflight(input_file):
         scheduled_sessions = section_session_count.get(section_id, 0)
         if 0 < scheduled_sessions < minimum_sessions:
             dept_name = department_names.get(batch_dept.get(section_batch), batch_dept.get(section_batch, 'Unknown department'))
-            errors.append(
+            message = (
                 f"[SECTION] {dept_name}, {batch_names.get(section_batch, section_batch)}, "
                 f"section {section_names.get(section_id, section_id)} has only {scheduled_sessions} weekly session(s), "
                 f"but every used teaching day requires at least {minimum_sessions}. Add another weekly session or lower "
                 "the minimum sessions-per-day policy."
             )
+            if cfg.get('constraint_modes', {}).get('section_daily_minimum', 'soft') == 'hard':
+                errors.append(message)
+            else:
+                warnings.append(message.replace('[SECTION]', '[POLICY]', 1))
 
     teacher_names = {t['id']: t.get('name', t['id']) for t in data['teachers']}
     teacher_daily_caps = {t['id']: t.get('max_daily_ticks') for t in data['teachers']}
@@ -200,7 +232,8 @@ def preflight(input_file):
     max_distance = float(cfg.get('max_borrow_distance_m', float('inf')))
 
     def room_is_accessible(room, department_id):
-        if room['dept'] != department_id and department_id not in room.get('allowed_departments', []):
+        if (data.get('enforce_ownership', True) and room['dept'] != department_id
+                and department_id not in room.get('allowed_departments', [])):
             return False
         home = departments.get(department_id, {})
         owner = departments.get(room['dept'], {})
@@ -246,10 +279,12 @@ def preflight(input_file):
                 )
             else:
                 borrowed = reachable - avail
+                borrowing_scope = ('approved departments' if data.get('enforce_ownership', True)
+                                   else 'the organization-wide resource pool')
                 warnings.append(
                     f"[CAPACITY] {department_name} needs {_hours(req, tick_min)} of {k[1]} space per week; "
                     f"home {k[1]}s provide {_hours(avail, tick_min)}. The generator may borrow up to "
-                    f"{_hours(borrowed, tick_min)} from approved departments."
+                    f"{_hours(borrowed, tick_min)} from {borrowing_scope}."
                 )
 
     # global shortfall: hard error (borrowing cannot fix it)
@@ -263,7 +298,7 @@ def preflight(input_file):
                 f"Add {t}s, extend the teaching day, or reduce sessions."
             )
         else:
-            print(f"[OK] {t}: demand {total_need} ticks <= global usable {total_cap}")
+            print(f"[OK] {t}: demand {_hours(total_need, tick_min)} <= global usable {_hours(total_cap, tick_min)}")
 
     if errors:
         print("PREFLIGHT FAILED:")

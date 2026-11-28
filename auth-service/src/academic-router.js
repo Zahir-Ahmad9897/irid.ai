@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { db } from "./db.js";
 import {
   validatePolicy,
@@ -7,7 +7,7 @@ import {
   legacyMaximums,
   csv,
 } from "./academic-policy.js";
-import { validateObe, calculateAttainment, scrutinize } from "./obe.js";
+import { validateObe, calculateAttainment, minimizeObeEvidenceForAgents, scrutinize } from "./obe.js";
 import {
   decideWorkflow,
   OBE_WORKFLOW_TYPES,
@@ -757,8 +757,8 @@ export function createAcademicRouter() {
           );
           const checks = scrutinize(file.document);
           if (approve && co.obe_course_specification_id && co.rules?.obe?.requireModeration) {
-            const moderation = await client.query("SELECT 1 FROM obe_assessment_moderations WHERE offering_id=$1 AND revision=$2 AND stage='pre_assessment' AND decision='approved'", [co.id, file.revision]);
-            if (!moderation.rowCount) throw fail(409, "Independent pre-assessment moderation is required by the assigned policy.");
+            const moderation = await client.query("SELECT COUNT(DISTINCT reviewer_role)::int roles,COUNT(DISTINCT moderated_by)::int reviewers FROM obe_assessment_moderations WHERE offering_id=$1 AND revision=$2 AND stage='pre_assessment' AND decision='approved' AND reviewer_role IN ('subject_expert','qec_reviewer')", [co.id, file.revision]);
+            if (moderation.rows[0].roles < 2 || moderation.rows[0].reviewers < 2) throw fail(409, "Approved subject-expert and QEC reviews by different people are required by the assigned policy.");
           }
           if (
             approve &&
@@ -834,26 +834,45 @@ export function createAcademicRouter() {
         "SELECT id,version,name,source FROM academic_policy_versions WHERE id=$1 AND organization_id=$2",
         [co.policy_id, co.organization_id],
       )).rows[0] : null;
+      const accreditationReferences = (await db.query(
+        `SELECT id,authority,document_code AS "documentCode",title,version_label AS "versionLabel",
+          source_reference AS "sourceReference",approved_excerpt AS "approvedExcerpt",
+          effective_from AS "effectiveFrom",content_hash AS "contentHash"
+         FROM obe_accreditation_references
+         WHERE organization_id=$1 AND state='approved'
+         ORDER BY effective_from DESC NULLS LAST, approved_at DESC LIMIT 25`,
+        [co.organization_id],
+      )).rows;
+      const studentIds = students.map((student) => student.id);
+      const agentDocument = minimizeObeEvidenceForAgents(file.document, studentIds);
       const inputSnapshot = {
         fileId: file.id,
         revision: file.revision,
         state: file.state,
-        document: file.document,
-        roster: students.map((student) => ({ id: student.id })),
+        document: agentDocument,
+        rosterSize: students.length,
         policy: policy ? { id: policy.id, version: policy.version, source: policy.source } : null,
+        calculationVersion: OBE_CALCULATION_VERSION,
+        accreditationReferences,
       };
+      const correlationId = randomUUID();
+      const startedAt = Date.now();
       let agentResults;
       try {
         agentResults = await runLangGraphObeAgents({
-          document: file.document,
-          roster: inputSnapshot.roster,
+          document: agentDocument,
+          rosterSize: inputSnapshot.rosterSize,
           file: { id: file.id, revision: file.revision, state: file.state },
           policy,
+          calculationVersion: OBE_CALCULATION_VERSION,
+          accreditationReferences,
           workflowType: req.body.workflowType,
         });
       } catch (error) {
         throw fail(503, error.message || "The OBE agent review is temporarily unavailable.");
       }
+      const durationMs = Date.now() - startedAt;
+      const inputHash = agentResults.inputHash || createHash("sha256").update(json(inputSnapshot)).digest("hex");
       const result = await transaction(async (client) => {
         const lockedCo = await offering(req, client, "obe", true);
         const currentFile = (await client.query(
@@ -865,8 +884,8 @@ export function createAcademicRouter() {
         const id = randomUUID();
         await client.query(
           `INSERT INTO obe_agent_workflows
-          (id,organization_id,department_id,offering_id,requested_by_user_id,workflow_type,source_revision,input_snapshot,agent_results)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)`,
+          (id,organization_id,department_id,offering_id,requested_by_user_id,workflow_type,source_revision,input_snapshot,agent_results,agent_version,prompt_version,model_provider,model_name,calculation_version,policy_version,correlation_id,input_hash,duration_ms)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
           [
             id,
             lockedCo.organization_id,
@@ -877,6 +896,15 @@ export function createAcademicRouter() {
             file.revision,
             json(inputSnapshot),
             json(agentResults),
+            agentResults.version,
+            agentResults.promptVersion,
+            agentResults.modelProvider || "deterministic_test",
+            agentResults.model || null,
+            OBE_CALCULATION_VERSION,
+            policy?.version || null,
+            correlationId,
+            inputHash,
+            durationMs,
           ],
         );
         await audit(client, req, lockedCo, "RUN_OBE_AGENTS", null, {
@@ -894,11 +922,18 @@ export function createAcademicRouter() {
     route(async (req, res) => {
       const co = await offering(req, db, "obe");
       const result = await db.query(
-        `SELECT id,workflow_type AS "workflowType",state,source_revision AS "sourceRevision",
+        `SELECT w.id,w.workflow_type AS "workflowType",w.state,w.source_revision AS "sourceRevision",
           agent_results AS "agentResults",decision_reason AS "decisionReason",
-          created_at AS "createdAt",reviewed_at AS "reviewedAt"
-         FROM obe_agent_workflows
-         WHERE offering_id=$1 AND organization_id=$2 ORDER BY created_at DESC LIMIT 100`,
+          w.agent_version AS "agentVersion",w.prompt_version AS "promptVersion",
+          w.model_provider AS "modelProvider",w.model_name AS "modelName",
+          w.calculation_version AS "calculationVersion",w.policy_version AS "policyVersion",
+          w.correlation_id AS "correlationId",w.input_hash AS "inputHash",w.duration_ms AS "durationMs",
+          requester.name AS "requestedBy",reviewer.name AS "reviewedBy",
+          w.created_at AS "createdAt",w.reviewed_at AS "reviewedAt"
+         FROM obe_agent_workflows w
+         JOIN "user" requester ON requester.id=w.requested_by_user_id
+         LEFT JOIN "user" reviewer ON reviewer.id=w.reviewed_by_user_id
+         WHERE w.offering_id=$1 AND w.organization_id=$2 ORDER BY w.created_at DESC LIMIT 100`,
         [co.id, co.organization_id],
       );
       res.json({ workflows: result.rows });

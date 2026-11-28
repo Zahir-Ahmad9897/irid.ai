@@ -95,6 +95,26 @@ jobs:
       - run: node --check src/server.js
       - run: node --check src/auth.js
 
+  timetable-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: timetable-ci
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: python -m pip install -e "./timetable[test]" httpx
+      - run: python -m pytest -q timetable/tests
+        env:
+          TIMETABLE_TEST_DATABASE_URL: postgresql://postgres:timetable-ci@localhost:5432/postgres
+
   obe-agent-test:
     name: OBE agent service tests
     runs-on: ubuntu-latest

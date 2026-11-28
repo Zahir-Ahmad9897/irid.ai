@@ -53,6 +53,25 @@ export function validateEvidence(input) {
   return { evidenceType: input.evidenceType, title: bounded(input.title, 200, "Evidence title"), reference: bounded(input.reference, 2000, "Evidence reference"), contentHash: input.contentHash || null, metadata: input.metadata && typeof input.metadata === "object" ? input.metadata : {} };
 }
 
+export function validateAccreditationReference(input) {
+  const authorities = new Set(["HEC", "PEC", "institution", "other"]);
+  if (!authorities.has(input?.authority)) throw new Error("Choose a valid reference authority.");
+  if (input?.contentHash && !/^[a-fA-F0-9]{64}$/.test(input.contentHash))
+    throw new Error("Reference hash must be SHA-256 hexadecimal.");
+  if (input?.effectiveFrom && !/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveFrom))
+    throw new Error("Reference effective date must use YYYY-MM-DD.");
+  return {
+    authority: input.authority,
+    documentCode: bounded(input.documentCode, 100, "Document code"),
+    title: bounded(input.title, 300, "Reference title"),
+    versionLabel: bounded(input.versionLabel, 100, "Version label"),
+    sourceReference: bounded(input.sourceReference, 2000, "Controlled source reference"),
+    approvedExcerpt: bounded(input.approvedExcerpt, 12000, "Approved excerpt"),
+    effectiveFrom: input.effectiveFrom || null,
+    contentHash: input.contentHash || null,
+  };
+}
+
 export function validateCqi(input) {
   return {
     outcomeCode: bounded(input?.outcomeCode, 40, "Outcome code"),
@@ -68,7 +87,8 @@ export function validateCqi(input) {
 export function validateModeration(input) {
   if (!["pre_assessment", "post_assessment"].includes(input?.stage)) throw new Error("Choose a valid moderation stage.");
   if (!["approved", "changes_requested"].includes(input?.decision)) throw new Error("Choose a valid moderation decision.");
-  return { stage: input.stage, decision: input.decision, reason: bounded(input.reason, 4000, "Moderation reason"), checklist: input.checklist && typeof input.checklist === "object" ? input.checklist : {} };
+  if (!["subject_expert", "qec_reviewer", "department_approver"].includes(input?.reviewerRole)) throw new Error("Choose a valid moderation reviewer role.");
+  return { stage: input.stage, decision: input.decision, reviewerRole: input.reviewerRole, reason: bounded(input.reason, 4000, "Moderation reason"), checklist: input.checklist && typeof input.checklist === "object" ? input.checklist : {} };
 }
 
 export function aggregateProgramAttainment(rows, cohortTarget) {
@@ -83,4 +103,23 @@ export function aggregateProgramAttainment(rows, cohortTarget) {
     grouped.set(row.ploCode, current);
   }
   return [...grouped.entries()].map(([code, value]) => ({ code, percentage: value.weighted / value.weight, contributions: value.contributions, attained: value.weighted / value.weight >= cohortTarget }));
+}
+
+export function analyzeLongitudinalAttainment(observations, cohortTarget) {
+  if (!Array.isArray(observations) || observations.length > 10000) throw new Error("Longitudinal observations must be a bounded list.");
+  if (!Number.isFinite(cohortTarget) || cohortTarget < 0 || cohortTarget > 100) throw new Error("Cohort target must be 0–100.");
+  const grouped = new Map();
+  for (const item of observations) {
+    if (!CODE.test(item?.outcomeCode || "") || !Number.isFinite(item?.percentage) || item.percentage < 0 || item.percentage > 100 || !/^\d{4}-\d{2}-\d{2}$/.test(item?.periodStart || "")) continue;
+    const rows = grouped.get(item.outcomeCode) || [];
+    rows.push({ period: String(item.period || item.periodStart), periodStart: item.periodStart, courseCode: String(item.courseCode || ""), percentage: item.percentage, belowTarget: item.percentage < cohortTarget });
+    grouped.set(item.outcomeCode, rows);
+  }
+  return [...grouped.entries()].map(([outcomeCode, history]) => {
+    history.sort((a, b) => a.periodStart.localeCompare(b.periodStart) || a.courseCode.localeCompare(b.courseCode));
+    let run = 0, longestGapRun = 0;
+    for (const point of history) { run = point.belowTarget ? run + 1 : 0; longestGapRun = Math.max(longestGapRun, run); }
+    const first = history[0]?.percentage ?? null, latest = history.at(-1)?.percentage ?? null;
+    return { outcomeCode, history, observations: history.length, latestPercentage: latest, changePercentagePoints: first === null ? null : Number((latest - first).toFixed(2)), longestGapRun, recurringGap: longestGapRun >= 2 };
+  }).sort((a, b) => Number(b.recurringGap) - Number(a.recurringGap) || a.outcomeCode.localeCompare(b.outcomeCode));
 }

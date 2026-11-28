@@ -15,7 +15,7 @@ test('entitled admins can update only an active in-scope semester weekday set', 
   assert.match(route, /AND is_active AND archived_at IS NULL/);
   assert.match(route, /Number\.isInteger\(activeDays\)/);
   assert.match(route, /active_weekdays=\$2::smallint\[\]/);
-  assert.match(route, /unique weekdays from Monday through Friday/);
+  assert.match(route, /unique days from Monday through Sunday/);
   assert.match(route, /SET_SEMESTER_ACTIVE_DAYS/);
 });
 

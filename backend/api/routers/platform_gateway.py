@@ -48,16 +48,30 @@ def _new_gateway_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=_CLIENT_TIMEOUT, limits=_CLIENT_LIMITS)
 
 
-async def _proxy(request: Request, upstream: str, path: str) -> Response:
+async def _proxy(
+    request: Request,
+    upstream: str,
+    path: str,
+    *,
+    trusted_headers: dict[str, str] | None = None,
+) -> Response:
+    """Forward one request to a loopback service.
+
+    ``trusted_headers`` are set by the gateway from the verified identity. Any
+    client-supplied header with the same name is dropped first so a browser can
+    never impersonate the gateway's own assertions (for example job ownership).
+    """
     if not _gateway_ready:
         raise DomainError(503, "The platform gateway is not ready.")
     url = f"{upstream.rstrip('/')}/{path.lstrip('/')}"
+    reserved = {name.lower() for name in (trusted_headers or {})}
     headers = {
         name: value for name, value in request.headers.items()
-        if name.lower() not in _HOP_BY_HOP and name.lower() != "host"
+        if name.lower() not in _HOP_BY_HOP and name.lower() != "host" and name.lower() not in reserved
     }
     headers["x-forwarded-host"] = request.headers.get("host", "")
     headers["x-forwarded-proto"] = request.url.scheme
+    headers.update(trusted_headers or {})
     try:
         async with _new_gateway_client() as client:
             upstream_response = await client.request(
@@ -67,10 +81,20 @@ async def _proxy(request: Request, upstream: str, path: str) -> Response:
                 content=await request.body(),
                 headers=headers,
             )
-    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.PoolTimeout) as exc:
+    except httpx.HTTPError as exc:
+        # Connect/read/pool timeouts, protocol errors and disconnects all mean
+        # the same thing to the caller: the module is unavailable right now.
         raise DomainError(503, "A required backend module is temporarily unavailable.") from exc
 
-    response = Response(content=upstream_response.content, status_code=upstream_response.status_code)
+    content = upstream_response.content
+    content_type = upstream_response.headers.get("content-type", "")
+    if upstream_response.status_code >= 400 and "json" not in content_type.lower():
+        # Keep one error envelope for the frontend: a crashed upstream must not
+        # surface as plain-text "Internal Server Error".
+        content = json.dumps({"detail": "A required backend module returned an unexpected response."}).encode()
+        response = Response(content=content, status_code=upstream_response.status_code, media_type="application/json")
+        return response
+    response = Response(content=content, status_code=upstream_response.status_code)
     for name, value in upstream_response.headers.multi_items():
         if name.lower() not in _HOP_BY_HOP:
             response.headers.append(name, value)
@@ -96,16 +120,70 @@ async def public_auth_gateway(request: Request, path: str) -> Response:
     return await _proxy(request, AUTH_UPSTREAM, f"api/public/{path}")
 
 
+# One bounded input contract for every data source (institution catalog and
+# manual workspace). The solver's own request model keeps larger defensive
+# bounds, so a request that passes here is never rejected later with a raw 422.
+# The auth-service workspace policy mirrors these numbers for saved drafts.
+TIMETABLE_COLLECTION_LIMITS = {
+    "departments": (50, "departments"),
+    "teachers": (2000, "teachers"),
+    "rooms": (2000, "rooms and labs"),
+    "batches": (64, "active semesters"),
+    "sections": (1400, "sections"),
+    "courses": (10000, "course assignments"),
+}
+TIMETABLE_OWNER_HEADER = "x-timetable-owner"
+
+
+def _timetable_owner_key(user: dict) -> str:
+    """Stable per-identity key the solver uses to bind jobs to their creator."""
+    if user.get("account_type") == "external_user":
+        return f"external_user:-:{user.get('sub', '')}"
+    return f"member:{user.get('organization_id') or '-'}:{user.get('sub', '')}"
+
+
+def _check_collection_limits(payload: dict) -> None:
+    for key, (limit, label) in TIMETABLE_COLLECTION_LIMITS.items():
+        value = payload.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, list):
+            raise HTTPException(status_code=400, detail=f"Timetable {label} must be a list.")
+        if len(value) > limit:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Too many {label} in one generation ({len(value)}); the limit is {limit}. "
+                       "Narrow the department or semester selection, or ask the platform team for a reviewed quota change.",
+            )
+
+
 def _validate_timetable_scope(payload: dict, user: dict) -> None:
     require_module(user, "timetable")
+    _check_collection_limits(payload)
     data_source = payload.get("data_source")
+    def preference_minute(value: str) -> int:
+        try:
+            hour, minute_value = (int(part) for part in value.split(":"))
+        except (AttributeError, TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Teacher preference times must use 24-hour HH:MM values.") from None
+        if hour not in range(24) or minute_value not in (0, 30):
+            raise HTTPException(status_code=400, detail="Teacher preference times must use 30-minute boundaries.")
+        return hour * 60 + minute_value
+    for teacher in payload.get("teachers", []):
+        preferred_start = teacher.get("preferred_start_time")
+        preferred_end = teacher.get("preferred_end_time")
+        if bool(preferred_start) != bool(preferred_end):
+            raise HTTPException(status_code=400, detail="Teacher preferences require both a start and end time.")
+        if teacher.get("preference_priority", "low") not in {"low", "medium", "high", "maximum"}:
+            raise HTTPException(status_code=400, detail="Teacher preference priority must be low, medium, high, or maximum.")
+        if preferred_start and preference_minute(preferred_start) >= preference_minute(preferred_end):
+            raise HTTPException(status_code=400, detail="A teacher preferred start time must be before its end time.")
     if user.get("account_type") == "external_user" and data_source != "manual":
         raise HTTPException(status_code=403, detail="External timetable accounts can generate only from their manual workspace.")
     if data_source == "manual":
         collections = {key: payload.get(key) for key in ("departments", "teachers", "rooms", "batches", "sections", "courses")}
-        limits = {"departments": 50, "teachers": 2000, "rooms": 2000, "batches": 700, "sections": 1400, "courses": 10000}
-        if any(not isinstance(value, list) or len(value) > limits[key] for key, value in collections.items()):
-            raise HTTPException(status_code=400, detail="Manual timetable resources are missing or exceed the subscription limits.")
+        if any(not isinstance(value, list) for value in collections.values()):
+            raise HTTPException(status_code=400, detail="Manual timetable resources are missing. Save the workspace and generate again.")
         if not collections["departments"] or not collections["batches"] or not collections["courses"]:
             raise HTTPException(status_code=400, detail="Add departments, active semesters, and assigned courses before generating.")
         config = payload.get("config") or {}
@@ -149,23 +227,21 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
                 raise HTTPException(status_code=400, detail="A room can be shared only with other registered departments.")
         for batch in collections["batches"]:
             days = batch.get("active_days")
-            if not isinstance(days, list) or not days or len(set(days)) != len(days) or any(day not in range(5) for day in days):
-                raise HTTPException(status_code=400, detail="Each semester requires unique active weekdays from Monday through Friday.")
+            if not isinstance(days, list) or not days or any(type(day) is not int or day not in range(7) for day in days) or len(set(days)) != len(days):
+                raise HTTPException(status_code=400, detail="Each semester requires unique active teaching days from Monday through Sunday.")
         for course in collections["courses"]:
             teacher = teacher_by_id.get(str(course.get("teacher"))); batch = batch_by_id.get(str(course.get("batch")))
             try:
-                session_hours = float(course.get("session_hours")); sessions_per_week = int(course.get("sessions_per_week"))
+                session_hours = float(course.get("session_hours")); sessions_per_week = course.get("sessions_per_week")
             except (TypeError, ValueError):
                 raise HTTPException(status_code=400, detail="Every course requires session hours and sessions per week.") from None
-            if not teacher or not batch or session_hours < .5 or session_hours > 3 or session_hours * 2 % 1 or sessions_per_week not in range(1, 6):
+            if not teacher or not batch or session_hours < .5 or session_hours > 3 or session_hours * 2 % 1 or type(sessions_per_week) is not int or sessions_per_week not in range(1, 8):
                 raise HTTPException(status_code=400, detail="A course has invalid teacher, semester, duration, or weekly frequency data.")
             if str(course.get("owner_department")) not in department_ids:
                 raise HTTPException(status_code=400, detail="Every course must belong to a registered department.")
             section_ids = course.get("sections") or []
             if not isinstance(section_ids, list) or any(str(section_id) not in section_by_id or str(section_by_id[str(section_id)].get("batch_id")) != str(course.get("batch")) for section_id in section_ids):
                 raise HTTPException(status_code=400, detail="A course can use only sections from its selected semester.")
-            if course.get("req_room_type") == "lab" and (session_hours != 3 or sessions_per_week != 1):
-                raise HTTPException(status_code=400, detail="A lab must use one three-hour session per week.")
             cross_department = str(teacher.get("home_dept")) != str(batch.get("dept"))
             borrowed_course = bool(course.get("owner_department")) and str(course.get("owner_department")) != str(batch.get("dept"))
             if cross_department and (teacher.get("scheduling_type") != "secondary-capable" or course.get("assignment_role") != "secondary"):
@@ -187,6 +263,13 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
     assigned = set(user.get("department_ids") or [])
     if user.get("organization_role") == "department_admin" and target_departments != assigned:
         raise HTTPException(status_code=403, detail="Department administrators can generate only their assigned department timetable.")
+    # Organization-wide visibility does not confer borrowing rights.
+    if ("enforce_ownership" in payload
+            and payload.get("enforce_ownership") is not True):
+        raise HTTPException(
+            status_code=403,
+            detail="Room-pooling policy does not match your organization role.",
+        )
     config = payload.get("config") or {}
     from src.db import get_db
     with get_db() as conn:
@@ -310,4 +393,7 @@ async def timetable_gateway(request: Request, path: str, user: dict = Depends(re
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise HTTPException(status_code=400, detail="Invalid timetable request.") from None
         _validate_timetable_scope(payload, user)
-    return await _proxy(request, TIMETABLE_UPSTREAM, f"timetable/{path}")
+    return await _proxy(
+        request, TIMETABLE_UPSTREAM, f"timetable/{path}",
+        trusted_headers={TIMETABLE_OWNER_HEADER: _timetable_owner_key(user)},
+    )

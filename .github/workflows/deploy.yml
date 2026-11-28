@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Trigger Render Deploy Hook
         run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+          curl --fail --silent --show-error --output /dev/null -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
         # This calls the Render deploy hook URL which triggers a rebuild.
         # Set RENDER_DEPLOY_HOOK_URL in GitHub repo → Settings → Secrets → Actions.
         # Get the URL from: Render Dashboard → Your Service → Settings → Deploy Hook.

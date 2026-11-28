@@ -23,7 +23,7 @@ test('room and course creation and editing expose their complete supported field
     assert.match(academics, new RegExp(label));
   }
   assert.match(academics, /roomType: draft\.roomType/);
-  assert.match(academics, /sessionHours: draft\.deliveryType/);
+  assert.match(academics, /sessionHours: Number\(draft\.sessionHours\)/);
 });
 
 test('destructive actions close any active editor and editors close deletion prompts', () => {

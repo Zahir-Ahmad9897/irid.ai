@@ -8,15 +8,17 @@ Preconditions: the teacher has active attendance access; the timetable entry bel
 
 Expected behavior: the teacher-device webcam is the default capture source and requires a successful local preview before session creation; it does not inherit a room camera. Room-camera mode resolves exactly one enabled attendance camera from the confirmed room. The teacher may confirm any active organization room. The active window contains the current organization time, starts no more than five minutes early, ends later than it starts, lasts at most four hours, stays inside institution teaching hours, and does not overlap the configured break. The local class date must be one of the semester's configured active weekdays and remain inside the timetable effective period. Room or time changes require a reason.
 
-Failure behavior: missing, ambiguous, archived, cross-organization, already occupied, expired, excessively early, or overlong choices fail without creating a session or roster.
+A room or time change cannot take a room that the published timetable gives to another course during the requested window on that weekday and date; touching windows are allowed. Before the teacher, room and camera checks run, any session for those resources whose end time has passed is closed through the shared lifecycle path, so a finished class never blocks the next one while the periodic sweep is pending. The 16-class limit counts held classes only; rejected, deleted and cancelled sessions do not consume it, while class numbers stay unique. Calendar dates are compared as `YYYY-MM-DD` text produced by SQL, never as driver `Date` objects.
+
+Failure behavior: missing, ambiguous, archived, cross-organization, already occupied, timetable-reserved, expired, excessively early, or overlong choices fail without creating a session or roster.
 
 Authorization: teacher ownership and organization scope are enforced by the auth service; browser state is not authoritative.
 
-Acceptance and evidence: unit boundary/fuzz tests cover time and camera resolution; PostgreSQL transaction locks plus partial unique indexes prevent simultaneous active sessions for the same teacher, room, or camera; route insertion, roster snapshot, and audit event share one transaction.
+Acceptance and evidence: unit boundary/fuzz tests cover time and camera resolution; namespaced PostgreSQL advisory locks (teacher → offering → room → camera, always in that order) plus partial unique indexes prevent simultaneous active sessions for the same teacher, room, or camera; route insertion, roster snapshot, and audit event share one transaction. `auth-service/tests/attendance-routes.integration.test.js` runs the start/stop routes on PGlite with every migration, including production mode (test mode off).
 
 ## FR-ATTEND-RECOG-002: Active-session evidence only
 
-Recognition is accepted only for the owning teacher's active session. A matched identity must be in the session roster and have an active biometric enrollment. The database serializes recognition with end/review transitions; evidence arriving after expiry or state change must not update attendance. Images remain transient and raw embeddings are never returned.
+Recognition is accepted only for the owning teacher's active session whose end time has not passed. A session that exists but is no longer live answers `409` with review guidance (never a silent success); the browser capture loop stops and releases the camera on `401/403/404/409`, stops at the class end time, pauses while the tab is hidden, and backs off exponentially (2 s to 15 s) on transient failures. A matched identity must be in the session roster and have an active biometric enrollment. The database serializes recognition with end/review transitions; evidence arriving after expiry or state change must not update attendance. Images remain transient and raw embeddings are never returned.
 
 ## FR-ATTEND-LIFECYCLE-003: Scheduled defaults, review, and correction
 
@@ -25,9 +27,17 @@ room, with the teacher-device webcam selected. The teacher may choose another
 active organization room, an enabled attendance camera attached to that room,
 or a valid alternative date/time; changed scheduling data requires a reason.
 
-The teacher may stop an active class at any time. At its configured actual end,
+Only the teacher who started an active class may stop it (co-teachers may still
+review and submit). Manual stop, the per-teacher expiry on schedule load, the
+15-second background sweep and the pre-start expiry all call one function,
+`closeClassSession` in `auth-service/src/attendance-lifecycle.js`, so the draft
+is identical whichever runs first. At its configured actual end,
 an active session transitions automatically to `review`, releases its camera
 and room, and promotes accepted live-match evidence to draft `present` records.
+Students without accepted evidence stay `unresolved` (the schema forbids an
+unreviewed `absent`); the review screen shows them as an absent draft that the
+teacher confirms on submission. Students enrolled after the class started are
+added to the review roster as `unresolved`.
 Automatic transition never finalizes attendance. The owning teacher reviews all
 unresolved records and explicitly submits attendance. First submission opens
 one non-renewable 48-hour teacher correction window; after it closes, only the
@@ -66,7 +76,7 @@ continue to calculate only finalized records.
 
 ## Remaining integration verification
 
-A PostgreSQL concurrency test should race two teachers for one room/camera and race recognition against session end. The schema guards make the forbidden states unreachable, but this repository test pass does not claim a live-database concurrency proof.
+`auth-service/tests/attendance-lifecycle.integration.test.js` verifies on PGlite (real PostgreSQL, single connection): unique-index rejection of a second active class per teacher/room, recognition finding no live session after stop, identical manual/automatic drafts, sweep idempotency, the class-limit rule and timetable room conflicts. PGlite has one connection, so these tests prove the guards and the serialized outcomes but not true parallel interleavings; a multi-connection PostgreSQL race test remains open.
 
 ## Development flow testing
 

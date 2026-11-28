@@ -152,11 +152,17 @@ export function calculateAttainment(doc, studentIds) {
     return {
       code: clo.code,
       maximum,
+      assessedQuestions: questions.map((question) => question.code),
+      attainedStudents: students.filter((student) => student.attained === true).length,
+      rosterSize: studentIds.length,
       students,
       directPercentage,
       indirectPercentage: indirect,
       percentage,
       attained: percentage === null ? null : percentage >= doc.cohortTarget,
+      explanation: complete
+        ? `${students.filter((student) => student.attained).length} of ${studentIds.length} students met the ${doc.studentTarget}% individual target across ${questions.length} mapped question(s).`
+        : "Attainment is incomplete because one or more mapped marks are missing or excluded.",
     };
   });
   const ploResults = doc.plos.map((plo) => {
@@ -169,6 +175,10 @@ export function calculateAttainment(doc, studentIds) {
       code: plo.code,
       percentage,
       attained: percentage === null ? null : percentage >= doc.cohortTarget,
+      contributions: linked.map(({ result, mapping }) => ({ cloCode: result.code, percentage: result.percentage, strength: mapping.strength })),
+      explanation: linked.length
+        ? `Mapping-strength weighted result from ${linked.map(({ result, mapping }) => `${result.code} (strength ${mapping.strength})`).join(", ")}.`
+        : "No CLO is mapped to this PLO.",
     };
   });
   return {
@@ -180,6 +190,22 @@ export function calculateAttainment(doc, studentIds) {
     plos: ploResults,
     complete:
       cloResults.length > 0 && cloResults.every((x) => x.percentage !== null),
+  };
+}
+export function minimizeObeEvidenceForAgents(doc, studentIds) {
+  const attainment = calculateAttainment(doc, studentIds);
+  return {
+    ...doc,
+    marks: [],
+    attainment: {
+      ...attainment,
+      clos: attainment.clos.map(({ students: _students, ...clo }) => clo),
+    },
+    marksSummary: {
+      rosterSize: studentIds.length,
+      recordCount: doc.marks.length,
+      individualRecordsWithheld: true,
+    },
   };
 }
 export function scrutinize(doc) {

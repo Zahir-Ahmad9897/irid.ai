@@ -37,9 +37,11 @@ def mark_live_match(session_id, organization_id, person_id, similarity):
 
 def get_teacher_active_session(session_id, organization_id, user_id):
     with get_db() as conn:
+        # Ownership first; the caller distinguishes "not yours" from "ended".
         return conn.execute(
-            """SELECT cs.camera_id::text AS camera_id
+            """SELECT cs.camera_id::text AS camera_id,
+                      (cs.state='active' AND cs.actual_end>NOW()) AS is_live
                  FROM class_sessions cs JOIN teachers t ON t.id=cs.teacher_id
-                WHERE cs.id=%s AND cs.organization_id=%s AND t.user_id=%s AND cs.state='active'""",
+                WHERE cs.id=%s AND cs.organization_id=%s AND t.user_id=%s""",
             (session_id, organization_id, user_id),
         ).fetchone()

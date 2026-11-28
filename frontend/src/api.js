@@ -37,7 +37,9 @@ async function request(path, options = {}) {
 
   if (!res.ok) {
     const message = body?.detail || body?.message || `Request failed (${res.status})`;
-    throw new Error(message);
+    const failure = new Error(message);
+    failure.status = res.status;
+    throw failure;
   }
 
   return body;

@@ -2,6 +2,8 @@ import json
 import sys
 import math
 import random
+from copy import deepcopy
+from time import monotonic
 from ortools.sat.python import cp_model
 
 LAB_TICKS = 6  # one three-hour lab at 30-minute resolution
@@ -28,8 +30,58 @@ def main():
 
 
 def solve(data):
-    """Solve one validated snapshot without mutating process-global argv."""
+    """Find a valid draft first, then spend the remaining budget optimizing it.
 
+    Soft objectives must never prevent an otherwise valid timetable from being
+    returned.  The feasibility pass intentionally omits preference and draft
+    variation variables; its result also gives the optimization pass a complete
+    hint.  If optimization reaches its limit, callers still receive the valid
+    draft instead of an ``UNKNOWN`` failure.
+    """
+    if data.get('config', {}).get('feasibility_only', False):
+        return _solve_once(data)
+
+    started = monotonic()
+    budget = float(data['config']['time_limit_sec'])
+    feasibility = deepcopy(data)
+    feasibility['config']['feasibility_only'] = True
+    feasibility['config']['first_feasible'] = True
+    # A complete hard-valid draft is the product guarantee. Reserve most of a
+    # bounded solve for finding that draft; preference/borrowing optimization
+    # may use what remains but may never erase a feasible result.
+    feasibility['config']['time_limit_sec'] = max(1.0, min(60.0, budget * 0.8))
+    draft = _solve_once(feasibility)
+    if draft['status'] not in ('OPTIMAL', 'FEASIBLE'):
+        return draft
+
+    remaining = budget - (monotonic() - started)
+    if remaining < 1.0:
+        return {**draft, 'status': 'FEASIBLE', 'optimization_status': 'SKIPPED_TIME_LIMIT'}
+
+    optimized = deepcopy(data)
+    optimized['config']['time_limit_sec'] = remaining
+    optimized['hint_sessions'] = draft['sessions']
+    # Feasibility mode already minimizes borrowing before owner-active-day use.
+    # Optional quality optimization may improve preferences but must never pay
+    # for those improvements with additional cross-department resource use.
+    optimized['max_borrowed_sessions'] = sum(bool(session.get('borrowed')) for session in draft['sessions'])
+    rooms = {room['id']: room for room in data.get('rooms', [])}
+    optimized['max_owner_active_borrows'] = sum(
+        bool(session.get('borrowed'))
+        and session.get('room') in rooms
+        and int(session['day']) in rooms[session['room']].get('owner_active_days', [])
+        for session in draft['sessions']
+    )
+    result = _solve_once(optimized)
+    if result['status'] in ('OPTIMAL', 'FEASIBLE'):
+        return result
+    return {**draft, 'status': 'FEASIBLE', 'optimization_status': result['status']}
+
+
+def _solve_once(data):
+    """Build and solve one CP-SAT model without mutating the input snapshot."""
+
+    solve_started = monotonic()
     config = data['config']
     num_days = len(config['working_days'])
     tick_min = config['tick_minutes']
@@ -111,23 +163,36 @@ def solve(data):
                     valid.append(d * ticks_per_day + t)
         return valid
 
+    from timetable.cancellation import interruptible
     global_start = {}
+    teaching_start = {}
     day_var = {}
     teacher_sessions = {}
     section_sessions = {}
     variation_penalties = []
+    preference_violations = []
+    owner_active_day_borrow_penalties = []
     section_compactness_penalties = []
+    feasibility_only = bool(config.get('feasibility_only', False))
+    first_feasible = feasibility_only and bool(config.get('first_feasible', False))
     variation_seed = int(config.get('generation_seed', 0))
     variation_rng = random.Random(variation_seed)
 
     for s in sessions:
         dom = allowed_starts(s['len'])
         global_start[s['id']] = model.NewIntVarFromDomain(cp_model.Domain.FromValues(dom), f"start_{s['id']}")
+        if config.get('max_section_idle_minutes') is not None:
+            # Remove lunch from the elapsed time between two classes on the same day.
+            compact = model.NewIntVar(0, num_days * ticks_per_day, f"teaching_start_{s['id']}")
+            model.AddAllowedAssignments([global_start[s['id']], compact], [
+                (v, v - (brk_end - brk_start if v % ticks_per_day >= brk_end - day_start else 0)) for v in dom
+            ])
+            teaching_start[s['id']] = compact
         day_var[s['id']] = model.NewIntVar(0, num_days - 1, f"day_{s['id']}")
         model.AddDivisionEquality(day_var[s['id']], global_start[s['id']], ticks_per_day)
         model.AddAllowedAssignments([day_var[s['id']]], [[day] for day in batch_active_days[s['batch']]])
         active_dom = [value for value in dom if value // ticks_per_day in batch_active_days[s['batch']]]
-        if active_dom:
+        if active_dom and not feasibility_only:
             preferred = variation_rng.choice(active_dom)
             distance = model.NewIntVar(0, num_days * ticks_per_day, f"variation_{s['id']}")
             model.AddAbsEquality(distance, global_start[s['id']] - preferred)
@@ -137,15 +202,43 @@ def solve(data):
         for sec in s['sections']:
             section_sessions.setdefault(sec, []).append(s['id'])
 
+    teachers = {teacher['id']: teacher for teacher in data['teachers']}
+    priority_rank = {'low': 0, 'medium': 1, 'high': 2, 'maximum': 3}
+    session_count = max(1, len(sessions))
+    priority_base = session_count + 1
+    for s in sessions:
+        teacher = teachers[s['teacher']]
+        preferred_start = teacher.get('preferred_start_time')
+        preferred_end = teacher.get('preferred_end_time')
+        if feasibility_only or not preferred_start or not preferred_end:
+            continue
+        window_start = to_ticks(preferred_start) - day_start
+        window_end = to_ticks(preferred_end) - day_start
+        valid_starts = set(allowed_starts(s['len']))
+        in_window = {
+            start for start in valid_starts
+            if window_start <= start % ticks_per_day and start % ticks_per_day + s['len'] <= window_end
+        }
+        violated = model.NewBoolVar(f"teacher_preference_violated_{s['id']}")
+        model.AddAllowedAssignments(
+            [global_start[s['id']], violated],
+            [[start, int(start not in in_window)] for start in sorted(valid_starts)],
+        )
+        rank = priority_rank.get(teacher.get('preference_priority', 'low'), 0)
+        preference_violations.append((s['id'], violated, priority_base ** rank))
+
     pins = {(p['course'], tuple(sorted(p['sections'])), p['occurrence']): p
             for p in data.get('pinned_sessions', [])}
+    time_pins = {(p['course'], tuple(sorted(p['sections'])), p['occurrence']): p
+                 for p in data.get('pinned_times', [])}
     hints = {(p['course'], tuple(sorted(p['sections'])), p['occurrence']): p
              for p in data.get('hint_sessions', [])}
     for s in sessions:
         key = (s['c_id'], tuple(sorted(s['sections'])), s['occurrence'])
         pin = pins.get(key)
-        if pin:
-            model.Add(global_start[s['id']] == pin['day'] * ticks_per_day + pin['start_tick'])
+        time_pin = pin or time_pins.get(key)
+        if time_pin:
+            model.Add(global_start[s['id']] == time_pin['day'] * ticks_per_day + time_pin['start_tick'])
         hint = hints.get(key)
         if hint:
             model.AddHint(global_start[s['id']], hint['day'] * ticks_per_day + hint['start_tick'])
@@ -194,14 +287,22 @@ def solve(data):
         s_home = batch_home[s['batch']]
         sizes = [section_sizes[sec] for sec in s['sections']]
         required_capacity = sum(sizes) if sizes and all(n is not None for n in sizes) else None
-        valid_r = [r for r in rooms.values()
-                   if r['type'] == s['type']
-                   and (required_capacity is None or
-                        (r.get('capacity') is not None and r['capacity'] >= required_capacity))
-                   and (not data.get('enforce_ownership') or r['dept'] == s_home
-                        or s_home in r.get('allowed_departments', []))
-                   and (not data.get('home_only') or r['dept'] == s_home)
-                   and get_dist(s_home, r['dept'], depts) <= config['max_borrow_distance_m']]
+        valid_r = sorted(
+            [r for r in rooms.values()
+             if r['type'] == s['type']
+             and (required_capacity is None or
+                  (r.get('capacity') is not None and r['capacity'] >= required_capacity))
+             and (not data.get('enforce_ownership') or r['dept'] == s_home
+                  or s_home in r.get('allowed_departments', []))
+             and (not data.get('home_only') or r['dept'] == s_home)
+             and get_dist(s_home, r['dept'], depts) <= config['max_borrow_distance_m']],
+            key=lambda room: (room['dept'] != s_home, get_dist(s_home, room['dept'], depts), str(room['id'])),
+        )
+        home_candidates = [room for room in valid_r if room['dept'] == s_home]
+        preferred_room = (
+            home_candidates[s['id'] % len(home_candidates)] if home_candidates
+            else valid_r[s['id'] % len(valid_r)] if valid_r else None
+        )
 
         s_r_vars = []
         for r in valid_r:
@@ -213,6 +314,11 @@ def solve(data):
             hint = hints.get((s['c_id'], tuple(sorted(s['sections'])), s['occurrence']))
             if hint:
                 model.AddHint(b, int(hint['room'] == r['id']))
+            elif first_feasible and preferred_room is not None:
+                # A pure feasibility solve has no soft objective. Seed its
+                # search with home rooms, distributed round-robin to avoid
+                # steering every simultaneous section toward one room.
+                model.AddHint(b, int(preferred_room['id'] == r['id']))
             s_r_vars.append(b)
             iv = model.NewOptionalIntervalVar(global_start[s['id']], s['len'],
                                               global_start[s['id']] + s['len'], b, '')
@@ -226,6 +332,22 @@ def solve(data):
                 model.Add(sum(dept_r_allocs) == s_dept_vars[s['id'], d])
             else:
                 model.Add(s_dept_vars[s['id'], d] == 0)
+
+        # Foreign rooms remain borrowable every working day. Prefer an owner's
+        # inactive day (for example Software's Friday) before consuming its
+        # Monday-Thursday teaching capacity.
+        for r in valid_r:
+            if r['dept'] == s_home:
+                continue
+            allocation = room_alloc[s['id'], r['id']]
+            for owner_day in r.get('owner_active_days', []):
+                on_owner_day = model.NewBoolVar(f"borrow_{s['id']}_{r['id']}_day_{owner_day}")
+                model.Add(day_var[s['id']] == owner_day).OnlyEnforceIf(on_owner_day)
+                model.Add(day_var[s['id']] != owner_day).OnlyEnforceIf(on_owner_day.Not())
+                busy_borrow = model.NewBoolVar(f"borrow_{s['id']}_{r['id']}_busy_{owner_day}")
+                model.AddBoolAnd([allocation, on_owner_day]).OnlyEnforceIf(busy_borrow)
+                model.AddBoolOr([allocation.Not(), on_owner_day.Not(), busy_borrow])
+                owner_active_day_borrow_penalties.append(busy_borrow)
 
     for r_id, ivs in room_intervals.items():
         if ivs:
@@ -310,7 +432,7 @@ def solve(data):
                 # The optional idle-gap preference is intentionally disabled for
                 # large zero-distance snapshots; AddNoOverlap above is the hard
                 # correctness rule and avoids a quadratic objective model.
-                if teacher_gap_weight > 0:
+                if teacher_gap_weight > 0 and not feasibility_only:
                     gap_var = model.NewIntVar(0, ticks_per_day, '')
                     model.Add(gap_var >= global_start[s2] - global_start[s1] - sessions[s1]['len']).OnlyEnforceIf([same_day, s1_first])
                     model.Add(gap_var >= global_start[s1] - global_start[s2] - sessions[s2]['len']).OnlyEnforceIf([same_day, s2_first])
@@ -345,7 +467,8 @@ def solve(data):
         # separated by more than the configured limit, another session for the
         # same section must occupy the interval between them. Applying this to
         # every pair means two consecutive classes can never have a larger gap.
-        max_idle_minutes = config.get('max_section_idle_minutes')
+        idle_mode = config.get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale')
+        max_idle_minutes = (None if idle_mode == 'off' else config.get('max_section_idle_minutes'))
         max_idle_ticks = (int(max_idle_minutes) // tick_min
                           if max_idle_minutes is not None else num_days * ticks_per_day)
 
@@ -364,10 +487,10 @@ def solve(data):
         def require_intermediate_if_far(first, second):
             beyond_limit = model.NewBoolVar(f'section_{sec}_{first}_before_{second}_far')
             model.Add(
-                global_start[second] >= global_start[first] + sessions[first]['len'] + max_idle_ticks + 1
+                teaching_start[second] >= teaching_start[first] + sessions[first]['len'] + max_idle_ticks + 1
             ).OnlyEnforceIf(beyond_limit)
             model.Add(
-                global_start[second] <= global_start[first] + sessions[first]['len'] + max_idle_ticks
+                teaching_start[second] <= teaching_start[first] + sessions[first]['len'] + max_idle_ticks
             ).OnlyEnforceIf(beyond_limit.Not())
             same_day = same_day_literal(first, second, f'section_{sec}_{first}_{second}_same_day')
             far_same_day = equivalent_and(
@@ -411,6 +534,7 @@ def solve(data):
                     require_intermediate_if_far(second, first)
 
         active_days = batch_active_days[sessions[sec_sess[0]]['batch']]
+        density_mode = config.get('constraint_modes', {}).get('section_daily_minimum', 'soft')
         for d in active_days:
             is_on_day = []
             for s in sec_sess:
@@ -423,9 +547,10 @@ def solve(data):
             day_active = model.NewBoolVar(f"section_{sec}_day_{d}_active")
             model.Add(sum(is_on_day) > 0).OnlyEnforceIf(day_active)
             model.Add(sum(is_on_day) == 0).OnlyEnforceIf(day_active.Not())
-            model.Add(sum(is_on_day) >= minimum).OnlyEnforceIf(day_active)
+            if density_mode == 'hard':
+                model.Add(sum(is_on_day) >= minimum).OnlyEnforceIf(day_active)
             preferred = int(config.get('preferred_sessions_per_active_day', 3))
-            if minimum >= 2 and preferred > minimum:
+            if not feasibility_only and preferred > 1:
                 shortfall = model.NewIntVar(0, preferred, f"section_{sec}_day_{d}_compactness")
                 model.Add(shortfall >= preferred - sum(is_on_day)).OnlyEnforceIf(day_active)
                 model.Add(shortfall == 0).OnlyEnforceIf(day_active.Not())
@@ -475,12 +600,27 @@ def solve(data):
     # travel/idle improvement. Distance zero must not make foreign rooms free.
     max_soft_cost = sum(abs(c) * max(ticks_per_day, 1) for c in obj_coeffs)
     max_variation_cost = len(variation_penalties) * num_days * ticks_per_day
-    compactness_weight = max_variation_cost + max_soft_cost + 1
+    lower_objective_bound = max_variation_cost + max_soft_cost + 1
+    preference_cost = sum(weight * violation for _, violation, weight in preference_violations)
+    max_preference_cost = sum(weight for _, _, weight in preference_violations)
+    compactness_weight = lower_objective_bound
     borrowed = [var for (sid, rid), var in room_alloc.items()
                 if rooms[rid]['dept'] != batch_home[sessions[sid]['batch']]]
-    if not config.get('feasibility_only', False):
-        model.Minimize((max_soft_cost + max_variation_cost + 1) * sum(borrowed)
-                       + compactness_weight * sum(section_compactness_penalties)
+    if data.get('max_borrowed_sessions') is not None:
+        model.Add(sum(borrowed) <= int(data['max_borrowed_sessions']))
+    if data.get('max_owner_active_borrows') is not None:
+        model.Add(sum(owner_active_day_borrow_penalties) <= int(data['max_owner_active_borrows']))
+    if feasibility_only and not first_feasible:
+        # Large-snapshot reliability mode omits expensive preference and
+        # variation goals, but still enforces the resource policy: use home
+        # rooms first, then borrow on owner-inactive days where possible.
+        model.Minimize((len(owner_active_day_borrow_penalties) + 1) * sum(borrowed)
+                       + sum(owner_active_day_borrow_penalties))
+    elif not feasibility_only:
+        model.Minimize((max_preference_cost + 1) * lower_objective_bound * sum(borrowed)
+                       + (max_preference_cost + 1) * lower_objective_bound * sum(owner_active_day_borrow_penalties)
+                       + (max_preference_cost + 1) * compactness_weight * sum(section_compactness_penalties)
+                       + lower_objective_bound * preference_cost
                        + sum(v * c for v, c in zip(obj_vars, obj_coeffs))
                        + sum(variation_penalties))
 
@@ -488,19 +628,27 @@ def solve(data):
     # Solve
     # ------------------------------------------------------------------
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = float(config['time_limit_sec'])
+    # CP-SAT's native time limit starts only after model construction. Deduct
+    # construction time so API progress and the five-minute job budget describe
+    # real wall-clock time rather than search time alone.
+    search_budget = float(config['time_limit_sec']) - (monotonic() - solve_started)
+    if search_budget <= 0:
+        return {"status": "UNKNOWN", "sessions": [], "wall_time": monotonic() - solve_started}
+    solver.parameters.max_time_in_seconds = search_budget
     solver.parameters.num_search_workers = int(config['num_workers'])
     solver.parameters.random_seed = variation_seed
     solver.parameters.randomize_search = True
     solver.parameters.log_search_progress = False
+    solver.parameters.stop_after_first_solution = first_feasible
 
     print(f"Model built! Launching CP-SAT solver for {len(sessions)} unique sessions...")
-    status = solver.Solve(model)
+    with interruptible(solver):
+        status = solver.Solve(model)
 
     out = {"status": solver.StatusName(status), "sessions": []}
     if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         out['objective'] = solver.ObjectiveValue()
-        out['wall_time'] = solver.WallTime()
+        out['wall_time'] = monotonic() - solve_started
         teacher_home = {t['id']: t['home_dept'] for t in data['teachers']}
         for s in sessions:
             gst = solver.Value(global_start[s['id']])
@@ -509,11 +657,22 @@ def solve(data):
             is_borr = rooms[rid]['dept'] != batch_home[s['batch']]
             is_cross = teacher_home[s['teacher']] != batch_home[s['batch']]
 
+            teacher = teachers[s['teacher']]
+            preferred_start = teacher.get('preferred_start_time')
+            preferred_end = teacher.get('preferred_end_time')
+            preference_satisfied = None
+            if preferred_start and preferred_end:
+                session_start = gst % ticks_per_day
+                preference_satisfied = (
+                    to_ticks(preferred_start) - day_start <= session_start
+                    and session_start + s['len'] <= to_ticks(preferred_end) - day_start
+                )
             out['sessions'].append({
                 'course': s['c_id'], 'sections': s['sections'],
                 'day': gst // ticks_per_day, 'start_tick': gst % ticks_per_day, 'length': s['len'],
                 'teacher': s['teacher'], 'room': rid, 'borrowed': is_borr, 'cross_dept_teacher': is_cross,
                 'occurrence': s['occurrence'],
+                'preference_satisfied': preference_satisfied,
             })
 
     return out

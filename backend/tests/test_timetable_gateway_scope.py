@@ -39,6 +39,42 @@ def test_department_admin_cannot_submit_another_department_before_solver_runs():
     assert exc.value.status_code == 403
 
 
+def test_department_admin_cannot_enable_organization_room_pool():
+    department_id = "11111111-1111-1111-1111-111111111111"
+    user = {
+        "organization_id": "org-a", "organization_role": "department_admin",
+        "department_ids": [department_id], "modules": ["timetable"],
+    }
+    payload = {
+        "departments": [{"id": department_id}],
+        "batches": [{"id": "semester", "dept": department_id}],
+        "enforce_ownership": False,
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        _validate_timetable_scope(payload, user)
+
+    assert exc.value.status_code == 403
+    assert "pooling policy" in exc.value.detail.lower()
+
+
+def test_organization_admin_cannot_disable_owner_approval():
+    user = {
+        "organization_id": "org-a", "organization_role": "org_admin",
+        "department_ids": [], "modules": ["timetable"],
+    }
+    payload = {
+        "departments": [{"id": "11111111-1111-1111-1111-111111111111"}],
+        "enforce_ownership": False,
+    }
+
+    with pytest.raises(HTTPException) as exc:
+        _validate_timetable_scope(payload, user)
+
+    assert exc.value.status_code == 403
+    assert "pooling policy" in exc.value.detail.lower()
+
+
 def test_empty_department_selection_is_rejected_before_solver_runs():
     user = {
         "organization_id": "org-a", "organization_role": "org_admin",

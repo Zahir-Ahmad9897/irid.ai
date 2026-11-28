@@ -5,6 +5,7 @@ import test from 'node:test';
 const administration = readFileSync(new URL('../src/components/AcademicAdministration.jsx', import.meta.url), 'utf8');
 const generator = readFileSync(new URL('../src/components/TimetableGenerator.jsx', import.meta.url), 'utf8');
 const timetableProduct = readFileSync(new URL('../src/pages/TimetableProductPage.jsx', import.meta.url), 'utf8');
+const manualWorkspace = readFileSync(new URL('../src/components/ManualTimetableWorkspace.jsx', import.meta.url), 'utf8');
 
 test('manual timetable sections are filtered by the selected semester', () => {
   assert.match(administration, /section\.semesterId === form\.semesterId/);
@@ -31,7 +32,7 @@ test('result and Excel use a weekday by time-slot timetable grid', () => {
   assert.match(generator, /gridSlots/);
   assert.match(generator, /<WeeklyTimetableGrid rows=\{generatedRows\}/);
   assert.match(generator, /workbook\.addWorksheet\('Weekly timetable'/);
-  assert.match(generator, /sheet\.mergeCells\(firstDayRow, breakStartColumn, firstDayRow \+ 4, breakEndColumn\)/);
+  assert.match(generator, /sheet\.mergeCells\(firstDayRow, breakStartColumn, firstDayRow \+ displayDays\(group\.rows\)\.length - 1, breakEndColumn\)/);
   assert.match(generator, /workbook\.addWorksheet\('Session details'/);
 });
 
@@ -48,6 +49,18 @@ test('successful generation refreshes the timetable product catalog without unmo
   assert.match(generator, /success: `Timetable generated \(\$\{job\.sessions\.length\} session\(s\)\)\.`/);
 });
 
+test('administrators configure priority-aware teacher time preferences for both data sources', () => {
+  assert.match(generator, /preferred_start_time: t\.preferredStart/);
+  assert.doesNotMatch(generator, /Teacher preferred teaching times/);
+  assert.match(administration, /function TeacherTimePreferenceFields/);
+  assert.match(administration, /preferencePriority: teacher\.preferencePriority/);
+  assert.match(manualWorkspace, /Preferred teaching time/);
+  assert.match(manualWorkspace, /value="maximum">Maximum priority/);
+  assert.match(generator, /Configure teacher time preferences/);
+  assert.match(generator, /openAcademicFix\('teacher'\)/);
+  assert.match(generator, /to="\/administration#academic-scheduling"/);
+});
+
 test('generation reconnects to the same persisted server job after reopening the page', () => {
   assert.match(generator, /GENERATION_STORAGE_KEY/);
   assert.match(generator, /window\.localStorage\.setItem/);
@@ -59,6 +72,31 @@ test('generation reconnects to the same persisted server job after reopening the
   assert.match(generator, /saved\.previous\?\.status === 'completed'/);
   assert.doesNotMatch(generator, /GENERATION_MAX_AGE_MS/);
   assert.doesNotMatch(generator, /saved\.catalogSignature !== catalogSignature\(catalog\)/);
+});
+
+test('generation shows bounded automatic retry progress', () => {
+  assert.match(generator, /Generation attempt \{status\.attempt \|\| 1\} of \{status\.maxAttempts \|\| 3\}/);
+  assert.match(generator, /<progress[^>]+value=\{status\.progress \|\| 0\}[^>]+max="100"/);
+  assert.match(generator, /Three full attempts share a predictable five-minute maximum search budget/);
+  assert.match(generator, /Failed attempts retry automatically with a different scheduling order/);
+  assert.match(generator, /estimated_remaining_seconds/);
+});
+
+test('successful generation distinguishes optional review items from hard failures', () => {
+  assert.match(generator, /Generated successfully — review optional preferences/);
+  assert.match(generator, /Every required session passed the hard-constraint validator/);
+  assert.match(generator, /These items do not prevent applying the timetable/);
+  assert.match(generator, /!warning\.startsWith\('\[CAPACITY\]'\)/);
+  assert.match(generator, /warning\.includes\('reliability path'\)/);
+  assert.match(generator, /warning\.replace\(\/\^\\\[\[A-Z\]\+\\\]\\s\*\//);
+  assert.doesNotMatch(generator, /warnings\.join\(' '\)/);
+});
+
+test('generation failures provide actionable repair links', () => {
+  assert.match(generator, /job\.diagnostics \|\| \[\]/);
+  assert.match(generator, /How to resolve this/);
+  assert.match(generator, /diagnostic\.path/);
+  assert.match(generator, /openAcademicFix\(diagnostic\.editor\)/);
 });
 
 test('generation uses current teacher approvals and configurable teaching-day boundaries', () => {
@@ -91,6 +129,13 @@ test('organization generation can use cross-department resources and identifies 
   assert.match(generator, /borrowedRoom: Boolean\(session\.borrowed\)/);
   assert.match(generator, /each light-red entry identifies exactly whether its course, teacher, room, or lab was borrowed/);
   assert.match(generator, /FFFECACA/);
+});
+
+test('organization resource guidance distinguishes semester days from room availability', () => {
+  assert.match(generator, /workingDays: calendarDays/);
+  assert.match(generator, /Home departments are prioritized/);
+  assert.match(generator, /only with an active sharing grant/);
+  assert.match(generator, /constraint_modes: \{ section_daily_minimum: 'hard', section_idle_gap: 'hard' \}/);
 });
 
 test('borrowed resources include their owning department and stronger red treatment', () => {

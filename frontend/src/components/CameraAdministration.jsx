@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Camera, Loader2, Power, Trash2 } from "lucide-react";
+import { Camera, ChevronDown, Loader2, Power, Trash2 } from "lucide-react";
 import StatusBanner from "./StatusBanner.jsx";
 import { managementApi } from "../management-api.js";
+import { useStickyState } from "../hooks/useStickyState.js";
 const input =
   "w-full min-h-[44px] px-md py-sm rounded-md input-flat text-body-md";
 const empty = {
@@ -19,6 +20,7 @@ const empty = {
   enabled: true,
 };
 export default function CameraAdministration() {
+  const [expanded, setExpanded] = useStickyState(false, "camera-admin-expanded");
   const [data, setData] = useState(null);
   const [form, setForm] = useState(empty);
   const [state, setState] = useState({
@@ -115,22 +117,15 @@ export default function CameraAdministration() {
       ];
   return (
     <section
-      className="flat-card p-lg space-y-lg"
+      className="space-y-md"
       aria-labelledby="camera-admin-title"
     >
-      <header className="flex gap-md">
-        <Camera className="w-5 h-5 text-primary mt-xs" />
-        <div>
-          <h2 id="camera-admin-title" className="text-headline-md">
-            Camera configuration
-          </h2>
-          <p className="text-body-sm text-on-surface-muted mt-xs">
-            Choose the camera role and connection adapter. Security uses SCRFD
-            detection without liveness; attendance uses SCRFD plus MiniFASNet
-            and only runs inside an active class.
-          </p>
-        </div>
-      </header>
+      <button type="button" onClick={() => setExpanded((current) => !current)} aria-expanded={expanded} aria-controls="camera-administration-content" className="flat-card flex w-full items-start justify-between gap-md p-lg text-left transition-colors hover:border-primary hover:bg-surface-hover">
+        <span className="flex items-start gap-md"><Camera className="mt-xs h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span><span id="camera-admin-title" className="block text-headline-md text-on-surface">Camera configuration</span><span className="mt-xs block text-body-sm text-on-surface-muted">Configure camera roles, classrooms, connection adapters, and operating status.</span></span></span>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-on-surface-muted transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+      </button>
+      {expanded && <div id="camera-administration-content" className="flat-card space-y-lg p-lg">
+      <p className="text-body-sm text-on-surface-muted">Security uses SCRFD detection without liveness; attendance uses SCRFD plus MiniFASNet and only runs inside an active class.</p>
       {state.error && <StatusBanner type="error" message={state.error} />}{" "}
       {state.success && <StatusBanner type="success" message={state.success} />}
       <form onSubmit={submit} className="grid gap-md sm:grid-cols-2">
@@ -357,6 +352,7 @@ export default function CameraAdministration() {
           </div>
         )}
       </div>
+      </div>}
     </section>
   );
 }

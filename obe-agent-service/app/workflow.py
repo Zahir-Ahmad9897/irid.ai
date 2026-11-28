@@ -28,7 +28,8 @@ def bounded_snapshot(request: dict[str, Any]) -> dict[str, Any]:
             "state": request["file"].get("state"),
         },
         "policy": request.get("policy"),
-        "rosterSize": len(request["roster"]),
+        "accreditationReferences": request.get("accreditationReferences", []),
+        "rosterSize": request["rosterSize"],
         "document": request["document"],
     }
 
@@ -36,9 +37,38 @@ def bounded_snapshot(request: dict[str, Any]) -> dict[str, Any]:
 def build_workflow(reviewer: Reviewer):
     async def preflight_node(state: AgentState) -> dict[str, Any]:
         document = state["request"]["document"]
-        required = ("clos", "plos", "questions", "marks")
-        missing = [key for key in required if not isinstance(document.get(key), list)]
-        return {"preflight": {"passed": not missing, "missingFields": missing, "mode": "deterministic"}}
+        required_lists = ("clos", "plos", "questions")
+        missing = [key for key in required_lists if not isinstance(document.get(key), list)]
+        if not isinstance(document.get("attainment"), dict):
+            missing.append("attainment")
+        if not isinstance(document.get("marksSummary"), dict):
+            missing.append("marksSummary")
+        checks = {
+            "savedRevision": bool(state["request"]["file"].get("id") and state["request"]["file"].get("revision")),
+            "approvedSource": state["request"]["file"].get("state") == "approved",
+            "versionedPolicy": bool((state["request"].get("policy") or {}).get("id")),
+            "nonEmptyRoster": state["request"]["rosterSize"] > 0,
+            "completeAttainment": document.get("attainment", {}).get("complete") is True,
+            "assessmentCoverage": bool(document.get("questions")) and all(
+                any(question.get("clo") == clo.get("code") for question in document.get("questions", []))
+                for clo in document.get("clos", [])
+            ),
+            "outcomeMappings": bool(document.get("clos")) and all(
+                bool(clo.get("mappings") or clo.get("plos")) for clo in document.get("clos", [])
+            ),
+            "authoritativeReferences": state["request"]["workflowType"] != "accreditation_review" or bool(state["request"].get("accreditationReferences")),
+        }
+        failed_checks = [name for name, passed in checks.items() if not passed]
+        satisfied = sum(checks.values())
+        ratio = round(satisfied / len(checks), 3)
+        uncertainty = "low" if not failed_checks else "moderate" if ratio >= 0.7 else "high"
+        return {"preflight": {
+            "passed": not missing,
+            "missingFields": missing,
+            "mode": "deterministic",
+            "evidenceSufficiency": {"satisfied": satisfied, "total": len(checks), "ratio": ratio, "checks": checks, "failedChecks": failed_checks},
+            "uncertainty": {"level": uncertainty, "basis": "rule_based_evidence_completeness", "isModelProbability": False},
+        }}
 
     def specialist_node(role: str, task: str):
         async def node(state: AgentState) -> dict[str, Any]:
@@ -57,7 +87,6 @@ def build_workflow(reviewer: Reviewer):
             snapshot = bounded_snapshot(state["request"])
             snapshot["priorAgentResults"] = state["agents"]
             result = await reviewer.review(role, task, snapshot)
-            result["evidenceIds"] = state["evidence_ids"]
             return {"agents": [*state["agents"], result]}
 
         return node
@@ -72,6 +101,8 @@ def build_workflow(reviewer: Reviewer):
                 unsupported.append(result.get("agent", "unknown"))
             if result.get("readiness") == "ready_for_human_review" and result.get("gaps"):
                 contradictions.append("Accreditation readiness conflicts with reported gaps.")
+            if result.get("readiness") == "ready_for_human_review" and not state["preflight"]["evidenceSufficiency"]["checks"].get("authoritativeReferences"):
+                contradictions.append("Accreditation readiness requires an institution-approved reference.")
         return {"verification": {
             "passed": state["preflight"]["passed"] and not unsupported and not contradictions,
             "unsupportedAgents": unsupported,
@@ -87,7 +118,6 @@ def build_workflow(reviewer: Reviewer):
         snapshot["verificationFailures"] = state["verification"]
         snapshot["priorAgentResults"] = state["agents"]
         result = await reviewer.review("correction", "Correct only unsupported or contradictory claims. Do not add new facts.", snapshot)
-        result["evidenceIds"] = state["evidence_ids"]
         unsupported = set(state["verification"].get("unsupportedAgents", []))
         retained = [agent for agent in state["agents"] if agent.get("agent") not in unsupported]
         if state["verification"].get("contradictions"):
@@ -126,6 +156,9 @@ def evidence_ids(request: dict[str, Any]) -> list[str]:
     policy = request.get("policy") or {}
     if policy.get("id"):
         identifiers.append(f"policy:{policy['id']}:version:{policy.get('version')}")
+    for reference in request.get("accreditationReferences", []):
+        if reference.get("id"):
+            identifiers.append(f"accreditation-reference:{reference['id']}:version:{reference.get('versionLabel')}")
     return identifiers
 
 

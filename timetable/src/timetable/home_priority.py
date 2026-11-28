@@ -4,12 +4,123 @@ This is not an authorization boundary. The caller must resolve approved grants
 and the complete planning scope from PostgreSQL, never from browser assertions.
 """
 from copy import deepcopy
+import math
+import os
+import random
 from time import monotonic
 
 from timetable.solver import solve
 
 
 DECOMPOSE_AFTER_SESSIONS = 200
+DECOMPOSE_DEPARTMENT_AFTER_SESSIONS = 40
+MAX_EXPANDED_SESSIONS = int(os.getenv('TIMETABLE_MAX_EXPANDED_SESSIONS', '2500'))
+MAX_ROOM_ASSIGNMENT_CANDIDATES = int(os.getenv('TIMETABLE_MAX_ROOM_ASSIGNMENT_CANDIDATES', '250000'))
+
+
+def _prefer_home_rooms(data, sessions):
+    """Move borrowed sessions home when the fixed timetable safely permits it.
+
+    The decomposed CP-SAT pass already returns a complete hard-valid draft.
+    Rebuilding the full 400+ session model only to improve room ownership is
+    unnecessarily expensive. This pass is monotonic: it changes only a
+    borrowed room, only to a compatible free home room, and only when teacher
+    travel gaps remain valid. Therefore it cannot create new time conflicts.
+    """
+    improved = deepcopy(sessions)
+    rooms = {room['id']: room for room in data['rooms']}
+    batches = {batch['id']: batch for batch in data['batches']}
+    courses = {course['id']: course for course in data['courses']}
+    section_sizes = {section['id']: section.get('student_count') for section in data['sections']}
+    departments = {department['id']: department for department in data['departments']}
+    tick_minutes = int(data['config']['tick_minutes'])
+    walking_speed = float(data['config']['walking_speed_m_per_min'])
+    fixed = list(data.get('blocked_sessions', []))
+    pinned = {
+        (item['course'], tuple(sorted(item['sections'])), item['occurrence'])
+        for item in data.get('pinned_sessions', [])
+    }
+
+    def overlaps(left, right):
+        return (int(left['day']) == int(right['day'])
+                and int(left['start_tick']) < int(right['start_tick']) + int(right['length'])
+                and int(right['start_tick']) < int(left['start_tick']) + int(left['length']))
+
+    def distance(first_department, second_department):
+        if first_department == second_department:
+            return 0.0
+        first = departments[first_department]
+        second = departments[second_department]
+        return math.hypot(float(first['x']) - float(second['x']), float(first['y']) - float(second['y']))
+
+    def travel_is_valid(index, candidate):
+        session = improved[index]
+        candidate_department = candidate['dept']
+        for other_index, other in enumerate(improved):
+            if other_index == index or other.get('teacher') != session.get('teacher') \
+                    or int(other['day']) != int(session['day']):
+                continue
+            other_room = rooms.get(other.get('room'))
+            if not other_room:
+                continue
+            travel_ticks = math.ceil(
+                distance(candidate_department, other_room['dept']) / walking_speed / tick_minutes
+            )
+            if int(session['start_tick']) < int(other['start_tick']):
+                if int(session['start_tick']) + int(session['length']) + travel_ticks > int(other['start_tick']):
+                    return False
+            elif int(other['start_tick']) + int(other['length']) + travel_ticks > int(session['start_tick']):
+                return False
+        for other in fixed:
+            if other.get('teacher') != session.get('teacher') or int(other['day']) != int(session['day']):
+                continue
+            other_room = rooms.get(other.get('room'))
+            if not other_room:
+                continue
+            travel_ticks = math.ceil(
+                distance(candidate_department, other_room['dept']) / walking_speed / tick_minutes
+            )
+            if int(session['start_tick']) < int(other['start_tick']):
+                if int(session['start_tick']) + int(session['length']) + travel_ticks > int(other['start_tick']):
+                    return False
+            elif int(other['start_tick']) + int(other['length']) + travel_ticks > int(session['start_tick']):
+                return False
+        return True
+
+    candidates_by_index = []
+    for index, session in enumerate(improved):
+        course = courses[session['course']]
+        home_department = batches[course['batch']]['dept']
+        sizes = [section_sizes.get(section) for section in session.get('sections', [])]
+        required_capacity = sum(sizes) if sizes and all(size is not None for size in sizes) else None
+        candidates = [
+            room for room in rooms.values()
+            if room['dept'] == home_department and room['type'] == course['req_room_type']
+            and (required_capacity is None or
+                 (room.get('capacity') is not None and int(room['capacity']) >= required_capacity))
+        ]
+        candidates_by_index.append((index, candidates))
+
+    # Sessions with fewer home choices and longer durations receive first use
+    # of the scarce compatible home slots.
+    candidates_by_index.sort(key=lambda item: (len(item[1]), -int(improved[item[0]]['length']), item[0]))
+    for index, candidates in candidates_by_index:
+        session = improved[index]
+        course = courses[session['course']]
+        home_department = batches[course['batch']]['dept']
+        key = (session['course'], tuple(sorted(session['sections'])), session['occurrence'])
+        if key in pinned or rooms[session['room']]['dept'] == home_department:
+            continue
+        for room in sorted(candidates, key=lambda item: str(item['id'])):
+            occupied = any(
+                other_index != index and other.get('room') == room['id'] and overlaps(session, other)
+                for other_index, other in enumerate(improved)
+            ) or any(other.get('room') == room['id'] and overlaps(session, other) for other in fixed)
+            if not occupied and travel_is_valid(index, room):
+                session['room'] = room['id']
+                session['borrowed'] = False
+                break
+    return improved
 
 
 def _estimated_session_count(data):
@@ -31,6 +142,9 @@ def _estimated_session_count(data):
 
 def _generate_large_organization(data, budget, started):
     batches = {batch['id']: batch for batch in data['batches']}
+    sections_by_batch = {}
+    for section in data['sections']:
+        sections_by_batch.setdefault(section['batch_id'], []).append(section['id'])
     course_departments = {
         batches[course['batch']]['dept'] for course in data['courses']
     }
@@ -47,12 +161,45 @@ def _generate_large_organization(data, budget, started):
         ]
         return _estimated_session_count(scoped)
 
-    ordered_departments = sorted(course_departments, key=department_load, reverse=True)
+    def department_pressure(department_id):
+        batch_ids = {batch['id'] for batch in data['batches'] if batch['dept'] == department_id}
+        demand = {'lecture': 0.0, 'lab': 0.0}
+        for course in data['courses']:
+            if course['batch'] not in batch_ids:
+                continue
+            section_count = len(course.get('sections') or sections_by_batch.get(course['batch'], []))
+            groups = 1 if course.get('is_merged') else section_count
+            hours = float(course.get('session_hours') or (3 if course['req_room_type'] == 'lab' else 1.5))
+            frequency = int(course.get('sessions_per_week') or (2 if course['req_room_type'] != 'lab' and course['credit_hours'] == 3 else 1))
+            demand[course['req_room_type']] += groups * hours * frequency
+        home_counts = {
+            room_type: sum(room['dept'] == department_id and room['type'] == room_type for room in data['rooms'])
+            for room_type in demand
+        }
+        pressure = max(
+            (hours / home_counts[room_type] if home_counts[room_type] else (10_000 + hours))
+            for room_type, hours in demand.items() if hours > 0
+        )
+        return pressure, department_load(department_id)
+
+    # Departments with no/limited home capacity are placed first so flexible
+    # departments cannot consume the shared slots they uniquely depend on.
+    ordered_departments = sorted(
+        course_departments,
+        key=lambda department_id: (
+            -department_pressure(department_id)[0],
+            -department_pressure(department_id)[1],
+            str(department_id),
+        ),
+    )
+    if int(data['config'].get('generation_attempt', 1)) > 1:
+        seed = int(data['config'].get('generation_seed', 0))
+        offset = 1 + (seed % (len(ordered_departments) - 1)) if len(ordered_departments) > 1 else 0
+        ordered_departments = ordered_departments[offset:] + ordered_departments[:offset]
     combined_sessions = []
     for index, department_id in enumerate(ordered_departments):
         elapsed = monotonic() - started
         remaining = budget - elapsed
-        departments_left = len(ordered_departments) - index
         if remaining <= 0:
             return {
                 'status': 'UNKNOWN', 'sessions': [], 'phase': 'decomposed',
@@ -66,17 +213,53 @@ def _generate_large_organization(data, budget, started):
         scoped['sections'] = [section for section in data['sections'] if section['batch_id'] in batch_ids]
         scoped['courses'] = [course for course in data['courses'] if course['batch'] in batch_ids]
         scoped['blocked_sessions'] = combined_sessions
-        scoped['config']['time_limit_sec'] = max(0.001, remaining / departments_left)
-        result = generate_home_first(scoped)
+        # Allocate the remaining budget by outstanding session load rather than
+        # equally by department. In real catalogs one department may contain
+        # hundreds of sessions while another contains only a dozen.
+        remaining_weights = [(department_load(item) + 10) ** 2 for item in ordered_departments[index:]]
+        minimum_slice = min(5.0, remaining / len(remaining_weights))
+        distributable = max(0.0, remaining - minimum_slice * len(remaining_weights))
+        scoped['config']['time_limit_sec'] = minimum_slice + (
+            distributable * (department_load(department_id) + 10) ** 2 / sum(remaining_weights)
+        )
+        # Keep every semester in a department together so faculty shared
+        # across its semesters are scheduled globally. This is still far
+        # smaller than the institution-wide model and avoids recursive
+        # semester locking inside the department.
+        scoped['config']['feasibility_only'] = True
+        scoped['config']['first_feasible'] = True
+        if scoped['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale') != 'hard':
+            scoped['config'].pop('max_section_idle_minutes', None)
+        result = solve(scoped)
         if result['status'] not in ('OPTIMAL', 'FEASIBLE'):
             name = department_names.get(department_id, department_id)
+            timed_out = result['status'] == 'UNKNOWN'
             return {
                 **result, 'sessions': [], 'phase': 'decomposed',
-                'error': f'{name} could not be placed around previously scheduled shared resources. '
-                         'Try generation again or review its shared teachers and rooms.',
+                'error': (f'{name} search reached its time limit while fitting around scheduled shared resources.'
+                          if timed_out else
+                          f'{name} has no feasible placement around scheduled shared resources.'),
+                'diagnostics': [
+                    {
+                        'kind': 'room', 'title': f'Review {name} rooms and labs',
+                        'message': 'Add compatible capacity or confirm that room types and capacities match its courses.',
+                        'path': '/administration#academic-scheduling', 'editor': 'room',
+                    },
+                    {
+                        'kind': 'teacher', 'title': f'Review {name} teacher assignments',
+                        'message': 'Add or reassign qualified teachers when shared faculty are already occupied.',
+                        'path': '/administration#academic-scheduling', 'editor': 'teacher',
+                    },
+                    {
+                        'kind': 'semester', 'title': f'Review {name} active teaching days',
+                        'message': 'Add active weekdays or extend the institution teaching day when the weekly load is too dense.',
+                        'path': '/semester-scheduling',
+                    },
+                ],
             }
         combined_sessions.extend(result['sessions'])
 
+    combined_sessions = _prefer_home_rooms(data, combined_sessions)
     return {
         # Department-level optimality does not prove global optimality for the
         # ordered decomposed plan, even when every subproblem reports OPTIMAL.
@@ -85,6 +268,160 @@ def _generate_large_organization(data, budget, started):
         'phase': 'decomposed',
         'home_sessions': sum(not session.get('borrowed', False) for session in combined_sessions),
         'wall_time': monotonic() - started,
+        'optimization_status': 'SKIPPED_LARGE_SNAPSHOT',
+        'relaxed_constraints': [
+            *(['section_idle_gap'] if data['config'].get('max_section_idle_minutes') is not None
+               and data['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale') == 'relax_at_scale'
+               else []),
+        ],
+    }
+
+
+def _generate_large_department(data, budget, started):
+    """Schedule a large organization one batch at a time with bounded repair."""
+    def batch_load(batch_id):
+        scoped = deepcopy(data)
+        scoped['courses'] = [course for course in data['courses'] if course['batch'] == batch_id]
+        return _estimated_session_count(scoped)
+
+    available_batch_ids = {course['batch'] for course in data['courses']}
+    teacher_batches = {}
+    for course in data['courses']:
+        teacher_batches.setdefault(course['teacher'], set()).add(course['batch'])
+
+    def teacher_contention(batch_id):
+        teachers = {course['teacher'] for course in data['courses'] if course['batch'] == batch_id}
+        return sum(len(teacher_batches[teacher]) - 1 for teacher in teachers)
+
+    # Attempt two protects the largest/high-contention batches first. Attempt
+    # three deliberately rotates the load order; this gives CP-SAT a materially
+    # different reservation topology instead of repeating one greedy failure.
+    attempt = int(data['config'].get('generation_attempt', 1))
+    base_order = sorted(available_batch_ids, key=lambda batch_id: (-batch_load(batch_id), str(batch_id)))
+    if attempt == 2:
+        variation = random.Random(int(data['config'].get('generation_seed', 0)))
+        tie_break = {batch_id: variation.random() for batch_id in sorted(available_batch_ids)}
+        batch_ids = sorted(
+            available_batch_ids,
+            key=lambda batch_id: (-batch_load(batch_id), -teacher_contention(batch_id), tie_break[batch_id]),
+        )
+    elif attempt > 2 and len(base_order) > 1:
+        seed = int(data['config'].get('generation_seed', 0))
+        offset = 1 + (seed % (len(base_order) - 1))
+        batch_ids = base_order[offset:] + base_order[:offset]
+    else:
+        batch_ids = base_order
+    combined_sessions = []
+    scheduled_order = []
+    scheduled_sessions = {}
+    course_batches = {course['id']: course['batch'] for course in data['courses']}
+    batch_teachers = {
+        batch_id: {course['teacher'] for course in data['courses'] if course['batch'] == batch_id}
+        for batch_id in batch_ids
+    }
+    batch_loads = {batch_id: batch_load(batch_id) for batch_id in batch_ids}
+    relaxed_constraints = set()
+    for index, batch_id in enumerate(batch_ids):
+        remaining = budget - (monotonic() - started)
+        if remaining <= 0:
+            return {
+                'status': 'UNKNOWN', 'sessions': [], 'phase': 'decomposed-batches',
+                'error': 'Department generation reached its time limit before every semester was scheduled.',
+            }
+        scoped = deepcopy(data)
+        scoped['batches'] = [batch for batch in data['batches'] if batch['id'] == batch_id]
+        scoped['sections'] = [section for section in data['sections'] if section['batch_id'] == batch_id]
+        scoped['courses'] = [course for course in data['courses'] if course['batch'] == batch_id]
+        scoped['blocked_sessions'] = [*data.get('blocked_sessions', []), *combined_sessions]
+        remaining_weights = [batch_loads[item] + 5 for item in batch_ids[index:]]
+        scoped['config']['time_limit_sec'] = max(
+            1.0, remaining * (batch_loads[batch_id] + 5) / sum(remaining_weights)
+        )
+        scoped['config']['feasibility_only'] = True
+        scoped['config']['first_feasible'] = True
+        idle_mode = scoped['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale')
+        if idle_mode != 'hard':
+            scoped['config'].pop('max_section_idle_minutes', None)
+        result = solve(scoped)
+        if result['status'] not in ('OPTIMAL', 'FEASIBLE'):
+            shared_teacher_batches = [
+                item for item in scheduled_order
+                if batch_teachers[item] & batch_teachers[batch_id]
+            ]
+            # Bound repair size so transitive organization-wide faculty chains
+            # do not recreate the full monolithic model.
+            repair_previous = shared_teacher_batches[-3:] or scheduled_order[-2:]
+            repair_ids = [*repair_previous, batch_id]
+            repair_remaining = budget - (monotonic() - started)
+            future_ids = batch_ids[index + 1:]
+            repair_weight = sum(batch_loads[item] + 5 for item in repair_ids)
+            future_weight = sum(batch_loads[item] + 5 for item in future_ids)
+            repair_budget = (
+                repair_remaining * repair_weight / (repair_weight + future_weight)
+                if repair_remaining > 0 and repair_weight + future_weight > 0 else 0
+            )
+            if repair_previous and repair_budget >= 1.0:
+                repair_set = set(repair_ids)
+                repair = deepcopy(data)
+                repair['batches'] = [item for item in data['batches'] if item['id'] in repair_set]
+                repair['sections'] = [item for item in data['sections'] if item['batch_id'] in repair_set]
+                repair['courses'] = [item for item in data['courses'] if item['batch'] in repair_set]
+                repair['blocked_sessions'] = [
+                    *data.get('blocked_sessions', []),
+                    *(session for item in scheduled_order if item not in repair_set
+                      for session in scheduled_sessions[item]),
+                ]
+                repair['config']['time_limit_sec'] = repair_budget
+                repair['config']['feasibility_only'] = True
+                repair['config']['first_feasible'] = True
+                repair['config'].pop('max_section_idle_minutes', None)
+                repaired = solve(repair)
+                if repaired['status'] in ('OPTIMAL', 'FEASIBLE'):
+                    by_batch = {item: [] for item in repair_ids}
+                    for session in repaired['sessions']:
+                        session_batch = course_batches[session['course']]
+                        by_batch[session_batch].append(session)
+                    for item in repair_previous:
+                        scheduled_sessions[item] = by_batch[item]
+                    scheduled_order.append(batch_id)
+                    scheduled_sessions[batch_id] = by_batch[batch_id]
+                    combined_sessions = [
+                        session for item in scheduled_order for session in scheduled_sessions[item]
+                    ]
+                    relaxed_constraints.update(repaired.get('relaxed_constraints', []))
+                    continue
+                result = repaired
+            batch = next(item for item in data['batches'] if item['id'] == batch_id)
+            department = next(item for item in data['departments'] if item['id'] == batch['dept'])
+            department_name = department.get('name') or department.get('code') or batch['dept']
+            target = f"{department_name} {batch.get('semester') or batch_id}"
+            timed_out = result['status'] == 'UNKNOWN'
+            return {
+                **result, 'sessions': [], 'phase': 'decomposed-batches',
+                'error': (
+                    f'{target} search reached its time limit while fitting around '
+                    'earlier semester reservations; infeasibility was not proven.'
+                    if timed_out else
+                    f'{target} has no feasible placement around earlier semester '
+                    'reservations in this generation order.'
+                ),
+            }
+        scheduled_order.append(batch_id)
+        scheduled_sessions[batch_id] = result['sessions']
+        combined_sessions.extend(result['sessions'])
+        relaxed_constraints.update(result.get('relaxed_constraints', []))
+
+    combined_sessions = _prefer_home_rooms(data, combined_sessions)
+
+    return {
+        'status': 'FEASIBLE', 'sessions': combined_sessions, 'phase': 'decomposed-batches',
+        'home_sessions': sum(not session.get('borrowed', False) for session in combined_sessions),
+        'wall_time': monotonic() - started,
+        'optimization_status': 'SKIPPED_LARGE_SNAPSHOT',
+        'relaxed_constraints': sorted(relaxed_constraints | ({'section_idle_gap'}
+            if data['config'].get('max_section_idle_minutes') is not None
+            and data['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale') == 'relax_at_scale'
+            else set())),
     }
 
 
@@ -100,9 +437,51 @@ def prepare_snapshot(payload):
     for kind, field in (('teachers', 'home_dept'), ('rooms', 'dept'), ('batches', 'dept')):
         if any(row[field] not in depts for row in data[kind]):
             raise ValueError(f'Unknown owning department in {kind}.')
+    tick_minutes = int(data['config']['tick_minutes'])
+    day_start = _time_minutes(data['config']['day_start_time'])
+    day_end = _time_minutes(data['config']['day_end_time'])
+    break_start = _time_minutes(data['config']['break_start_time'])
+    break_end = _time_minutes(data['config']['break_end_time'])
+    working_days = data['config'].get('working_days')
+    if tick_minutes != 30:
+        raise ValueError('Timetable generation currently requires 30-minute slots.')
+    if not isinstance(working_days, list) or not 1 <= len(working_days) <= 7 \
+            or len(set(working_days)) != len(working_days):
+        raise ValueError('Working days must contain between one and seven unique day names.')
+    if not day_start < break_start < break_end < day_end:
+        raise ValueError('Daily times must follow start < break start < break end < end.')
+    if any(value % tick_minutes for value in (day_start, day_end, break_start, break_end)):
+        raise ValueError('Teaching-day and break times must align with 30-minute slot boundaries.')
+    modes = data['config'].get('constraint_modes', {})
+    if modes.get('section_daily_minimum', 'soft') not in ('soft', 'hard'):
+        raise ValueError('Section daily minimum mode must be soft or hard.')
+    if modes.get('section_idle_gap', 'relax_at_scale') not in ('hard', 'relax_at_scale', 'off'):
+        raise ValueError('Section idle-gap mode must be hard, relax_at_scale, or off.')
+    if float(data['config'].get('walking_speed_m_per_min', 0)) <= 0 \
+            or float(data['config'].get('max_borrow_distance_m', -1)) < 0:
+        raise ValueError('Walking speed must be positive and borrowing distance cannot be negative.')
+    if not 1 <= int(data['config'].get('num_workers', 0)) <= 64:
+        raise ValueError('Solver workers must be between 1 and 64.')
+    for teacher in data['teachers']:
+        if teacher.get('max_daily_ticks') is not None and int(teacher['max_daily_ticks']) <= 0:
+            raise ValueError('Every teacher must have a positive daily teaching limit.')
+        start = teacher.get('preferred_start_time')
+        end = teacher.get('preferred_end_time')
+        priority = teacher.get('preference_priority', 'low')
+        if bool(start) != bool(end):
+            raise ValueError('Teacher preferences require both a start and end time.')
+        if priority not in ('low', 'medium', 'high', 'maximum'):
+            raise ValueError('Teacher preference priority must be low, medium, high, or maximum.')
+        if start:
+            start_minutes, end_minutes = _time_minutes(start), _time_minutes(end)
+            if not day_start <= start_minutes < end_minutes <= day_end \
+                    or start_minutes % tick_minutes or end_minutes % tick_minutes:
+                raise ValueError('Teacher preference windows must use timetable boundaries inside the teaching day.')
     for section in data['sections']:
         if section['batch_id'] not in indexes['batches']:
             raise ValueError('Section references an unknown batch.')
+        if section.get('student_count') is not None and int(section['student_count']) <= 0:
+            raise ValueError('Section student counts must be positive.')
     for batch in data['batches']:
         if not any(s['batch_id'] == batch['id'] for s in data['sections']):
             section_id = f"{batch['id']}:A"
@@ -117,26 +496,92 @@ def prepare_snapshot(payload):
         ):
             raise ValueError('Batch active days must be unique configured weekday indexes.')
         batch['active_days'] = active_days
+    # Semester active days restrict students, not the organization's room
+    # calendar. Keep the owner's teaching footprint only as a borrowing
+    # preference; rooms remain eligible on all configured working days.
+    owner_active_days = {
+        department_id: sorted({
+            day for batch in data['batches'] if batch['dept'] == department_id
+            for day in batch['active_days']
+        })
+        for department_id in depts
+    }
+    for room in data['rooms']:
+        if room.get('type') not in ('lecture', 'lab'):
+            raise ValueError('Room type must be lecture or lab.')
+        if room.get('capacity') is not None and int(room['capacity']) <= 0:
+            raise ValueError('Room capacity must be positive.')
+        room.setdefault('owner_active_days', owner_active_days.get(room['dept'], []))
+    # The authenticated gateway is authoritative for this flag. Missing values
+    # remain restrictive for backward compatibility and direct/manual callers.
+    data['enforce_ownership'] = bool(data.get('enforce_ownership', True))
     for course in data['courses']:
         batch = indexes['batches'].get(course['batch'])
         teacher = indexes['teachers'].get(course['teacher'])
         if not batch or not teacher:
             raise ValueError('Every course needs a valid batch and assigned teacher.')
+        if course.get('req_room_type') not in ('lecture', 'lab'):
+            raise ValueError('Course room type must be lecture or lab.')
+        if course.get('sections') is not None and not course['sections']:
+            raise ValueError('A course section selection cannot be empty.')
         approved_id = course.get('source_course_id', course['id'])
         if teacher['home_dept'] != batch['dept'] and approved_id not in teacher.get('approved_course_ids', []):
             raise ValueError('Cross-department teacher assignment requires owner approval.')
         session_hours = float(course.get('session_hours') or (3 if course['req_room_type'] == 'lab' else 1.5 if course['credit_hours'] == 3 else course['credit_hours']))
-        sessions_per_week = int(course.get('sessions_per_week') or (2 if course['req_room_type'] != 'lab' and course['credit_hours'] == 3 else 1))
-        if session_hours not in (0.5, 1, 1.5, 2, 2.5, 3) or not 1 <= sessions_per_week <= 5:
+        sessions_per_week = course.get('sessions_per_week', 2 if course['req_room_type'] != 'lab' and course['credit_hours'] == 3 else 1)
+        if session_hours not in (0.5, 1, 1.5, 2, 2.5, 3) or type(sessions_per_week) is not int or not 1 <= sessions_per_week <= 7:
             raise ValueError('Unsupported session duration or weekly frequency; review before generation.')
         if not any(r['type'] == course['req_room_type'] and
-                   (r['dept'] == batch['dept'] or batch['dept'] in r.get('allowed_departments', []))
+                   (not data['enforce_ownership'] or r['dept'] == batch['dept']
+                    or batch['dept'] in r.get('allowed_departments', []))
                    for r in data['rooms']):
-            raise ValueError('No owned or explicitly shared room matches a course.')
+            if data['enforce_ownership']:
+                raise ValueError('No owned or explicitly shared room matches a course.')
+            raise ValueError('No organization room matches a course.')
     if not data['courses']:
         raise ValueError('Assign courses before generating a timetable.')
-    data['enforce_ownership'] = True
+    expanded_sessions = _estimated_session_count(data)
+    if expanded_sessions > MAX_EXPANDED_SESSIONS:
+        raise ValueError(
+            f'Timetable expands to {expanded_sessions} weekly sessions; the service limit is '
+            f'{MAX_EXPANDED_SESSIONS}. Split the generation scope or raise the reviewed deployment quota.'
+        )
+    room_counts = {
+        room_type: sum(room['type'] == room_type for room in data['rooms'])
+        for room_type in ('lecture', 'lab')
+    }
+    section_counts = {}
+    for section in data['sections']:
+        section_counts[section['batch_id']] = section_counts.get(section['batch_id'], 0) + 1
+    def course_session_count(course):
+        selected_sections = course.get('sections')
+        groups = 1 if course.get('is_merged') else (
+            len(selected_sections) if selected_sections is not None else section_counts.get(course['batch'], 0)
+        )
+        frequency = int(course.get('sessions_per_week') or (
+            2 if course['req_room_type'] != 'lab' and course['credit_hours'] == 3 else 1
+        ))
+        return groups * frequency
+    candidate_allocations = sum(
+        course_session_count(course) * room_counts[course['req_room_type']]
+        for course in data['courses']
+    )
+    if candidate_allocations > MAX_ROOM_ASSIGNMENT_CANDIDATES:
+        raise ValueError(
+            f'Timetable creates approximately {candidate_allocations} room assignment choices; the service limit is '
+            f'{MAX_ROOM_ASSIGNMENT_CANDIDATES}. Split the scope or raise the reviewed deployment quota.'
+        )
     return data
+
+
+def _time_minutes(value):
+    try:
+        hour, minute = (int(part) for part in str(value).split(':'))
+    except (TypeError, ValueError):
+        raise ValueError('Timetable times must use 24-hour HH:MM values.') from None
+    if hour not in range(24) or minute not in range(60):
+        raise ValueError('Timetable times must use 24-hour HH:MM values.')
+    return hour * 60 + minute
 
 
 def generate_home_first(payload):
@@ -153,7 +598,16 @@ def generate_home_first(payload):
         raise ValueError('Solver time budget must be between 0 and 300 seconds.')
     if len({batches[course['batch']]['dept'] for course in data['courses']}) > 1 \
             and _estimated_session_count(data) >= DECOMPOSE_AFTER_SESSIONS:
+        # The first attempt preserves department-level home-first planning.
+        # Later retries switch to institution-wide semester decomposition so a
+        # department boundary cannot repeatedly trap otherwise sufficient
+        # organization capacity behind an earlier greedy placement.
+        if int(data['config'].get('generation_attempt', 1)) > 1:
+            return _generate_large_department(data, budget, started)
         return _generate_large_organization(data, budget, started)
+    if len({course['batch'] for course in data['courses']}) > 1 \
+            and _estimated_session_count(data) >= DECOMPOSE_DEPARTMENT_AFTER_SESSIONS:
+        return _generate_large_department(data, budget, started)
     home = deepcopy(data)
     home['home_only'] = True
     home['courses'] = home_courses
@@ -183,7 +637,8 @@ def generate_home_first(payload):
         has_approved_borrowing = any(
             room['dept'] != batches[course['batch']]['dept']
             and room['type'] == course['req_room_type']
-            and batches[course['batch']]['dept'] in room.get('allowed_departments', [])
+            and (not data['enforce_ownership']
+                 or batches[course['batch']]['dept'] in room.get('allowed_departments', []))
             for course in home_courses for room in data['rooms']
         )
         if not has_approved_borrowing:

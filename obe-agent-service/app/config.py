@@ -7,6 +7,7 @@ import os
 @dataclass(frozen=True)
 class Settings:
     agent_version: str
+    prompt_version: str
     shared_secret: str
     llm_api_key: str
     llm_base_url: str
@@ -25,6 +26,7 @@ def load_settings() -> Settings:
     """Load configuration once at the application composition root."""
     return Settings(
         agent_version="obe-langgraph-v2",
+        prompt_version="obe-prompt-v1",
         shared_secret=os.getenv("OBE_AGENT_SHARED_SECRET", ""),
         llm_api_key=(
             os.getenv("OBE_LLM_API_KEY")

@@ -1,13 +1,20 @@
+import { apiError, fallbackMessage, networkError } from "./management-api.js";
+
 async function request(path, method = "GET", body) {
-  const response = await fetch(`/api/management${path}`, {
-    method,
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  let response;
+  try {
+    response = await fetch(`/api/management${path}`, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw networkError();
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
-    throw new Error(data.error?.message || "Academic request failed.");
+    throw apiError(response, data, fallbackMessage(response, { mutating: method !== "GET", path }));
   return data;
 }
 const course = (id, path) =>
@@ -16,6 +23,11 @@ export const academicApi = {
   offerings: () => request("/academics/offerings"),
   policies: () => request("/academics/policies"),
   obeGovernance: () => request("/academics/obe/governance"),
+  createAccreditationReference: (body) => request("/academics/obe/accreditation-references", "POST", body),
+  approveAccreditationReference: (referenceId, reason) => request(`/academics/obe/accreditation-references/${encodeURIComponent(referenceId)}/approve`, "POST", { reason }),
+  createAgentEvaluationCase: (body) => request("/academics/obe/agent-evaluation-cases", "POST", body),
+  approveAgentEvaluationCase: (caseId, reason) => request(`/academics/obe/agent-evaluation-cases/${encodeURIComponent(caseId)}/approve`, "POST", { reason }),
+  runAgentEvaluationCase: (caseId) => request(`/academics/obe/agent-evaluation-cases/${encodeURIComponent(caseId)}/run`, "POST", {}),
   createProgram: (body) => request("/academics/obe/programs", "POST", body),
   createProgramVersion: (programId, body) => request(`/academics/obe/programs/${encodeURIComponent(programId)}/versions`, "POST", body),
   publishProgramVersion: (versionId, reason) => request(`/academics/obe/program-versions/${encodeURIComponent(versionId)}/publish`, "POST", { reason }),
@@ -28,6 +40,7 @@ export const academicApi = {
   transitionCqi: (id, actionId, body) => request(course(id, `obe/cqi/${encodeURIComponent(actionId)}`), "PUT", body),
   moderate: (id, body) => request(course(id, "obe/moderations"), "POST", body),
   programAttainment: (programId, target = 60) => request(`/academics/obe/programs/${encodeURIComponent(programId)}/attainment?target=${encodeURIComponent(target)}`),
+  longitudinalAttainment: (programId, target = 60) => request(`/academics/obe/programs/${encodeURIComponent(programId)}/longitudinal?target=${encodeURIComponent(target)}`),
   createPolicy: (body) => request("/academics/policies", "POST", body),
   assignPolicy: (id, policyId) =>
     request(course(id, "policy"), "PUT", { policyId }),
@@ -58,8 +71,8 @@ export const academicApi = {
       { credentials: "include" },
     );
     if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error?.message || "Export failed.");
+      const data = await response.json().catch(() => ({}));
+      throw apiError(response, data, "Export failed.");
     }
     const url = URL.createObjectURL(await response.blob());
     const a = document.createElement("a");

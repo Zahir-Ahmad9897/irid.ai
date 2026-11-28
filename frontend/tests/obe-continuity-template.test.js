@@ -44,3 +44,25 @@ test('OBE sends marks to the dedicated offering gradebook and initially shows th
   assert.match(workspace, /aria-expanded=\{weeksExpanded\}/);
   assert.match(workspace, /URLSearchParams\(window\.location\.search\)\.get\("offering"\)/);
 });
+
+test('agent reviews distinguish deterministic evidence sufficiency from model probability', () => {
+  assert.match(workspace, /Evidence sufficiency:/);
+  assert.match(workspace, /Rule-based uncertainty:/);
+  assert.match(workspace, /Evidence limitations:/);
+});
+
+test('agent workflow cards expose privacy-preserving audit drill-down', () => {
+  assert.match(workspace, /View workflow audit details/);
+  for (const label of ['Correlation ID', 'Input hash', 'Requested by', 'Cited evidence', 'Calculation \/ policy'])
+    assert.match(workspace, new RegExp(label));
+  assert.doesNotMatch(workspace, /workflow\.inputSnapshot/);
+});
+
+test('OBE governance exposes explanations, independent moderation, trends, and model evaluation', () => {
+  assert.match(workspace, /Evidence explanation/);
+  assert.match(workspace, /attainedStudents/);
+  assert.match(governance, /Review longitudinal attainment/);
+  assert.match(governance, /recurring PLO gaps/);
+  assert.match(governance, /Evaluate the configured agent model/);
+  assert.match(governance, /different institution administrator must approve/i);
+});

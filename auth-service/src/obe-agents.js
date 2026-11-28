@@ -13,7 +13,7 @@ const recommendation = (code, message, evidenceIds) => ({
   requiresHumanApproval: true,
 });
 
-export function runObeAgents({ document, roster, file, policy, workflowType }) {
+export function runObeAgents({ document, roster = [], rosterSize, file, policy, accreditationReferences = [], workflowType }) {
   validateObe(document);
   if (!OBE_WORKFLOW_TYPES.includes(workflowType))
     throw new Error("Unsupported OBE agent workflow.");
@@ -21,10 +21,13 @@ export function runObeAgents({ document, roster, file, policy, workflowType }) {
     throw new Error("A saved OBE course file is required.");
 
   const studentIds = roster.map((student) => student.id);
-  const attainment = calculateAttainment(document, studentIds);
+  const effectiveRosterSize = Number.isInteger(rosterSize) ? rosterSize : roster.length;
+  const attainment = document.attainment || calculateAttainment(document, studentIds);
   const checks = scrutinize(document);
   const evidenceIds = [`obe-file:${file.id}:revision:${file.revision}`];
   if (policy?.id) evidenceIds.push(`policy:${policy.id}:version:${policy.version}`);
+  for (const reference of accreditationReferences)
+    if (reference?.id) evidenceIds.push(`accreditation-reference:${reference.id}:version:${reference.versionLabel}`);
 
   const evidenceAgent = {
     agent: "evidence",
@@ -33,7 +36,7 @@ export function runObeAgents({ document, roster, file, policy, workflowType }) {
     facts: {
       courseFileState: file.state,
       sourceRevision: file.revision,
-      rosterSize: roster.length,
+      rosterSize: effectiveRosterSize,
       calculationComplete: attainment.complete,
       policyVersion: policy?.version ?? null,
     },
@@ -42,7 +45,7 @@ export function runObeAgents({ document, roster, file, policy, workflowType }) {
   const findings = [];
   if (!document.outline.trim()) findings.push("Course outline is missing.");
   if (!document.plos.length) findings.push("No PLO is defined.");
-  if (!roster.length) findings.push("The course roster is empty.");
+  if (!effectiveRosterSize) findings.push("The course roster is empty.");
   if (!attainment.complete) findings.push("Attainment evidence is incomplete.");
   if (checks.unassessedClos.length)
     findings.push(`Unassessed CLOs: ${checks.unassessedClos.join(", ")}.`);
@@ -94,6 +97,9 @@ export function runObeAgents({ document, roster, file, policy, workflowType }) {
       .filter((outcome) => outcome.attained === false)
       .map((outcome) => `${outcome.code} is below the approved PLO target.`),
     ...(file.state === "approved" ? [] : ["The source course file is not approved."]),
+    ...(workflowType === "accreditation_review" && !accreditationReferences.length
+      ? ["No institution-approved accreditation reference is available for this review."]
+      : []),
   ];
   const accreditationAgent = {
     agent: "accreditation",
@@ -114,9 +120,15 @@ export function runObeAgents({ document, roster, file, policy, workflowType }) {
 
   return {
     version: OBE_AGENT_VERSION,
+    promptVersion: "deterministic-test-v1",
+    modelProvider: "deterministic_test",
+    model: null,
+    calculationVersion: "obe-attainment-v1",
+    policyVersion: policy?.version ?? null,
     workflowType,
     generatedAt: new Date().toISOString(),
     agents: [evidenceAgent, qaAgent, improvementAgent, accreditationAgent],
+    verification: { passed: true, unsupportedAgents: [], contradictions: [], requiresHumanReview: true },
     summary: {
       qaPassed: qaAgent.passed,
       recommendationCount: actions.length,

@@ -10,6 +10,14 @@ const teacherMigration = readFileSync(
   new URL('../../backend/migrations/124_default_teacher_courses_active.sql', import.meta.url),
   'utf8',
 );
+const reproducibilityMigration = readFileSync(
+  new URL('../../backend/migrations/125_obe_agent_reproducibility.sql', import.meta.url),
+  'utf8',
+);
+const observabilityMigration = readFileSync(
+  new URL('../../backend/migrations/127_obe_agent_observability.sql', import.meta.url),
+  'utf8',
+);
 
 test('existing catalog courses default to their matching active semester', () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS semester_id UUID REFERENCES academic_semesters/);
@@ -20,6 +28,19 @@ test('existing catalog courses default to their matching active semester', () =>
   assert.match(migration, /active_semester\.academic_level = curriculum_semester\.academic_level/);
   assert.match(migration, /active_semester\.is_active/);
   assert.match(migration, /active_semester\.archived_at IS NULL/);
+});
+
+test('OBE workflow configuration versions are persisted in queryable columns', () => {
+  for (const column of ['agent_version', 'prompt_version', 'model_provider', 'model_name', 'calculation_version', 'policy_version']) {
+    assert.match(reproducibilityMigration, new RegExp(`ADD COLUMN IF NOT EXISTS ${column}`));
+  }
+});
+
+test('OBE workflow observability persists bounded operational metadata', () => {
+  for (const column of ['correlation_id', 'input_hash', 'duration_ms'])
+    assert.match(observabilityMigration, new RegExp(`ADD COLUMN IF NOT EXISTS ${column}`));
+  assert.match(observabilityMigration, /input_hash ~ '\^\[a-f0-9\]\{64\}\$'/);
+  assert.match(observabilityMigration, /duration_ms >= 0/);
 });
 
 test('existing teacher course enrollments default to active assignments', () => {

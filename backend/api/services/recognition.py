@@ -4,6 +4,7 @@ import numpy as np
 from api.core.errors import DomainError
 from api.repositories import attendance, cameras
 from api.schemas import DetectionPrediction, RecognitionResponse
+from api.services.attendance import CLASS_ENDED_MESSAGE
 from src.camera_pipeline import allows_browser_capture, requires_liveness
 from src.config import DEFAULT_SIMILARITY_THRESHOLD
 from src.db import insert_log
@@ -85,8 +86,10 @@ def recognize_faces(
         if (camera_purpose == "attendance" and attendance_session_id and pred["matched"]
                 and liveness and liveness["status"] == "live"):
             outcome = attendance.mark_live_match(attendance_session_id, org_id, pred["person_id"], pred["similarity"])
-            if outcome is None:  # session no longer active: skip logging too (original behaviour)
-                continue
+            if outcome is None:
+                # The class ended between the access check and this frame. Tell the
+                # client instead of returning a misleading success with no evidence.
+                raise DomainError(409, CLASS_ENDED_MESSAGE)
             if outcome:
                 attendance_updated += 1
 

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const management = readFileSync(new URL('../src/management.js', import.meta.url), 'utf8');
+const lifecycle = readFileSync(new URL('../src/attendance-lifecycle.js', import.meta.url), 'utf8');
 
 test('catalog excludes stale section assignments after a teacher course is removed', () => {
   assert.match(management, /JOIN teacher_course_qualifications qualification/);
@@ -68,8 +69,9 @@ test('enrollment year is authoritative for the changing semester of a fixed batc
   assert.match(management, /student\.enrollment_year IS NULL AND student\.semester_id=offering\.semester_id/);
 });
 
-test('ending a class converts live matches to present and remaining roster students to absent', () => {
-  assert.match(management, /CASE WHEN evidence_status='live_match' THEN 'present' ELSE 'absent' END/);
+test('ending a class converts live matches to present and leaves the rest for teacher review', () => {
+  assert.match(management, /closeClassSession\(client,\{sessionId:request\.params\.sessionId[^}]*teacherUserId:request\.actor\.user\.id,automatic:false\}\)/);
+  assert.doesNotMatch(lifecycle, /ELSE 'absent'/);
   assert.match(management, /summary=\{total:roster\.rowCount,present:/);
   assert.match(management, /cameraReleased:true,summary,students:roster\.rows/);
 });
@@ -81,6 +83,7 @@ test('attendance submission saves the complete roster and finalizes it atomicall
 });
 
 test('each started course session receives the next automatic class number', () => {
-  assert.match(management, /COALESCE\(MAX\(class_number\),0\)::int\+1 AS "classNumber"/);
+  assert.match(lifecycle, /COALESCE\(MAX\(class_number\),0\)::int \+ 1 AS "next"/);
+  assert.match(management, /const sequence=await nextClassNumber\(client,item\.offering_id\)/);
   assert.match(management, /classNumber/);
 });

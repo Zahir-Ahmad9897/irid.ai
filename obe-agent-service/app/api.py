@@ -24,6 +24,7 @@ def create_app(settings: Settings) -> FastAPI:
             "graph": "langgraph",
             "modelConfigured": settings.model_configured,
             "version": settings.agent_version,
+            "promptVersion": settings.prompt_version,
         }
 
     @app.post("/v1/obe/workflows", dependencies=[Depends(require_internal_secret)])
@@ -45,6 +46,9 @@ def create_app(settings: Settings) -> FastAPI:
             "orchestrator": "langgraph",
             "modelProvider": settings.llm_provider,
             "model": settings.llm_model,
+            "promptVersion": settings.prompt_version,
+            "calculationVersion": body.calculationVersion,
+            "policyVersion": body.policy.get("version") if body.policy else None,
             "workflowType": body.workflowType,
             "generatedAt": datetime.now(timezone.utc).isoformat(),
             "inputHash": snapshot_hash(request),

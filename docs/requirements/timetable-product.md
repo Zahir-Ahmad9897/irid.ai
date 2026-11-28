@@ -15,7 +15,8 @@
 - Expected: semesters support numbers 1–14 and explicit Monday–Friday selections; sections belong to a semester; courses retain an owning department and define session hours/frequency/type; teachers retain a home department and primary/secondary capability; rooms define ownership, type, capacity, and borrowing.
 - Failure: incomplete, duplicate, invalid, or cross-referenced records are rejected with an actionable message.
 - Authorization: the workspace is scoped to the authenticated user.
-- Acceptance: a saved workspace reloads unchanged and is the only source used for manual generation.
+- Persistence: the workspace is a per-account draft. Edits are mirrored to the browser immediately and autosaved to the account after a short pause (or on demand), so a refresh, tab close, or inactivity sign-out never loses entered data. Saves accept incomplete records; the completeness check is returned as advisory `validation` and is enforced at generation time by the gateway. Saves carry `expectedUpdatedAt`; a newer copy saved from another tab or device yields 409 with the live copy and the client lets the user choose which version to keep. A failed load pauses editing so an empty page cannot overwrite saved work.
+- Acceptance: a saved workspace reloads unchanged and is the only source used for manual generation; unsaved edits survive a reload; two tabs cannot silently overwrite each other.
 
 ## FR-TIMETABLE-003 — Institution database mode
 
@@ -28,19 +29,18 @@
 ## FR-TIMETABLE-004 — Solver constraints and output
 
 - Goal: generate a feasible schedule from configured session duration/frequency, semester weekdays, teachers, rooms, and break/day boundaries.
-- Expected: primary assignments keep teacher, course, and destination semester in one department. Secondary assignments may borrow a teacher, offer another department's course into the destination semester/section, or do both. Sessions never overlap the break; same-section lecture sessions do not repeat on one day; rooms and secondary teachers may cross departments only when allowed; borrowed resources are visibly identified; results remain editable and exportable to Excel.
+- Expected: the daily break is tenant-configurable (any 30-minute aligned window of 30 to 180 minutes inside the teaching day) and is validated against the saved institution or workspace settings rather than a fixed 13:00-14:00 slot. Primary assignments keep teacher, course, and destination semester in one department. Secondary assignments may borrow a teacher, offer another department's course into the destination semester/section, or do both. Sessions never overlap the break; same-section lecture sessions do not repeat on one day; rooms and secondary teachers may cross departments only when allowed; borrowed resources are visibly identified; results remain editable and exportable to Excel.
 - Failure: infeasible input produces a clear error and preserves the input workspace.
 - Authorization: generation requires an active timetable entitlement/subscription.
 - Acceptance: the asynchronous job survives page navigation/reload, shows a success state, and exposes edit/export actions when complete.
 # FR-TIMETABLE-SECTION-DAY-001 — Productive section days
 
 Configured weekdays are the days on which a semester section may be scheduled;
-they are not mandatory attendance days. Every weekday the generated section
-actually uses must contain at least two sessions. The optimizer should prefer
-three sessions per used day when the weekly load permits it. If a section has too
-few weekly sessions to satisfy the minimum on even one used day, generation must
-return an actionable message explaining that the operator must add sessions or
-lower the daily-density policy.
+they are not mandatory attendance days. By default, two sessions on a used day
+and three when the weekly load permits are soft compactness preferences. They
+must not reject an otherwise valid timetable. A tenant may explicitly select a
+hard daily-minimum policy; only then does a violation make the input infeasible,
+with an actionable message.
 
 ## FR-TIMETABLE-005 — Scalable generation and diagnostics
 

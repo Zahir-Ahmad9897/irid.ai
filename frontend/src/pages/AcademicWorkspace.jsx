@@ -594,6 +594,7 @@ function Obe({ id, administrative, run }) {
                   <th>Outcome</th>
                   <th>Attainment</th>
                   <th>Target</th>
+                  <th>Evidence explanation</th>
                 </tr>
               </thead>
               <tbody>
@@ -611,6 +612,11 @@ function Obe({ id, administrative, run }) {
                         : x.attained
                           ? "Met"
                           : "Not met"}
+                    </td>
+                    <td className="text-body-sm text-on-surface-muted">
+                      {x.explanation}
+                      {x.assessedQuestions?.length > 0 && <span className="block">Questions: {x.assessedQuestions.join(", ")} · {x.attainedStudents}/{x.rosterSize} students attained.</span>}
+                      {x.contributions?.length > 0 && <span className="block">Contributions: {x.contributions.map((item) => `${item.cloCode} ${item.percentage === null ? "incomplete" : `${item.percentage.toFixed(2)}%`} × ${item.strength}`).join("; ")}.</span>}
                     </td>
                   </tr>
                 ))}
@@ -689,6 +695,8 @@ function Obe({ id, administrative, run }) {
               <p>
                 Source revision {workflow.sourceRevision} · QA {qa.passed ? "passed" : "needs attention"}
               </p>
+              {workflow.agentResults.preflight?.evidenceSufficiency && <p className="text-body-sm">Evidence sufficiency: {workflow.agentResults.preflight.evidenceSufficiency.satisfied}/{workflow.agentResults.preflight.evidenceSufficiency.total} · Rule-based uncertainty: {workflow.agentResults.preflight.uncertainty.level}</p>}
+              {workflow.agentResults.preflight?.evidenceSufficiency?.failedChecks?.length > 0 && <p className="text-body-sm text-on-surface-muted">Evidence limitations: {workflow.agentResults.preflight.evidenceSufficiency.failedChecks.join(", ").replaceAll(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}.</p>}
               {workflow.agentResults.orchestrator === "langgraph" && <p className="text-body-sm text-on-surface-muted">LangGraph · xAI {workflow.agentResults.model}</p>}
               {qa.findings.map((finding) => <p key={finding}>{finding}</p>)}
               {improvement.recommendations.map((item) => (
@@ -698,6 +706,21 @@ function Obe({ id, administrative, run }) {
                 <p key={gap}>Accreditation evidence gap: {gap}</p>
               ))}
               {workflow.decisionReason && <p>Review: {workflow.decisionReason}</p>}
+              <details className="rounded-md border border-border-subtle bg-surface-elevated p-sm">
+                <summary className="cursor-pointer font-semibold">View workflow audit details</summary>
+                <dl className="mt-sm grid gap-xs text-body-sm sm:grid-cols-2">
+                  <div><dt className="font-semibold">Requested by</dt><dd>{workflow.requestedBy || "Unavailable"}</dd></div>
+                  <div><dt className="font-semibold">Reviewed by</dt><dd>{workflow.reviewedBy || "Awaiting review"}</dd></div>
+                  <div><dt className="font-semibold">Agent / prompt</dt><dd>{workflow.agentVersion || "legacy"} / {workflow.promptVersion || "legacy"}</dd></div>
+                  <div><dt className="font-semibold">Model</dt><dd>{workflow.modelProvider || "legacy"} / {workflow.modelName || "not recorded"}</dd></div>
+                  <div><dt className="font-semibold">Calculation / policy</dt><dd>{workflow.calculationVersion || "legacy"} / {workflow.policyVersion ?? "unassigned"}</dd></div>
+                  <div><dt className="font-semibold">Duration</dt><dd>{Number.isInteger(workflow.durationMs) ? `${workflow.durationMs} ms` : "Not recorded"}</dd></div>
+                  <div className="sm:col-span-2"><dt className="font-semibold">Correlation ID</dt><dd className="break-all font-mono text-caption">{workflow.correlationId || "Not recorded"}</dd></div>
+                  <div className="sm:col-span-2"><dt className="font-semibold">Input hash</dt><dd className="break-all font-mono text-caption">{workflow.inputHash || "Not recorded"}</dd></div>
+                  <div className="sm:col-span-2"><dt className="font-semibold">Verification</dt><dd>{workflow.agentResults.verification?.passed ? "Passed" : "Needs review"}{workflow.agentResults.verification?.unsupportedAgents?.length ? ` · Unsupported citations: ${workflow.agentResults.verification.unsupportedAgents.join(", ")}` : ""}</dd></div>
+                  <div className="sm:col-span-2"><dt className="font-semibold">Cited evidence</dt><dd>{[...new Set(workflow.agentResults.agents.flatMap((agent) => agent.evidenceIds || []))].join(", ") || "No citations recorded"}</dd></div>
+                </dl>
+              </details>
               {administrative && workflow.state === "awaiting_review" && (
                 <div className="flex flex-wrap gap-sm">
                   {["approve", "reject"].map((decision) => (

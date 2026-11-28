@@ -4,6 +4,16 @@
 **Scope:** repository source, configuration, documentation, tests, notebook, and static assets  
 **Evidence standard:** `IMPLEMENTED` means the code path exists and has relevant verification evidence. Findings record the pre-implementation audit snapshot; the bounded Phase 1 slice completed afterward is recorded below. A rendered UI, live database, camera, and model inference were not available during this audit, so those behaviors are not marked end-to-end verified.
 
+> **Historical snapshot — not the current implementation status.** This audit records
+> the repository as it existed on 2026-09-12. Several findings below have since been
+> resolved or materially redesigned: identity list/delete methods exist, vectors are
+> stored in tenant-filtered Qdrant rather than a FAISS/JSON pair, PostgreSQL/Qdrant
+> enrollment and deletion recovery is implemented, public organization signup remains
+> banned/pending with suspended entitlements until super-admin review, and recognition
+> uses a server-owned threshold. See `docs/IMPLEMENTATION_STATUS.md` and executable tests
+> for the current checkpoint. Deployment-specific biometric calibration remains an open
+> validation requirement; similarity is not claimed to be a calibrated probability.
+
 ## Executive decision
 
 irid.ai is an early-stage three-service biometric identification application, not yet an enterprise platform. Its strongest foundations are the separation of authentication from inference, PostgreSQL-backed auth/operational logs, a browser-side transient image pipeline, an ONNX/FAISS recognition core, and a coherent emerging “Ink & Brass” visual direction. Its most important risks are correctness and evidence integrity, not visual polish.

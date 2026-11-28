@@ -1,6 +1,10 @@
 import { getApiAccessToken } from './auth-client.js';
 
-function apiErrorMessage(data, fallback) {
+// One error normalizer for every API client. Auth-service routes answer with
+// `{ error: { code?, message } }`, FastAPI routes with `{ detail }` (a string or a
+// validation list). The thrown Error also carries `status` and `data` so callers
+// can react to 404/409/429 without parsing English text.
+export function apiErrorMessage(data, fallback) {
   const detail = data?.error?.message || data?.detail;
   if (typeof detail === 'string' && detail.trim()) return detail;
   if (Array.isArray(detail)) {
@@ -14,6 +18,33 @@ function apiErrorMessage(data, fallback) {
   return fallback;
 }
 
+export function apiError(response, data, fallback) {
+  const failure = new Error(apiErrorMessage(data, fallback));
+  failure.status = response.status;
+  failure.code = data?.error?.code || null;
+  failure.data = data;
+  return failure;
+}
+
+export function networkError(message = 'The server could not be reached. Check your connection, then try again.') {
+  const failure = new Error(message);
+  failure.status = 0;
+  failure.code = 'network';
+  return failure;
+}
+
+export function fallbackMessage(response, { mutating = false, path = '' } = {}) {
+  if (response.status === 401) return 'Your session has expired. Sign in again and retry.';
+  if (response.status === 403) return 'You do not have permission to perform this action.';
+  if (response.status === 404 && path.startsWith('/academic/semesters/')) return 'Semester edit/delete is not available in the running backend yet. Restart the auth-service or unified backend, then try again.';
+  if (response.status === 409) return 'This record changed since you loaded it. Refresh and try again.';
+  if (response.status === 429) return 'Too many requests right now. Wait a moment and try again.';
+  if (response.status >= 500) return mutating
+    ? 'The service is temporarily unavailable. Your changes were not saved; please try again.'
+    : 'The service is temporarily unavailable. Try again shortly.';
+  return 'The request could not be completed. Check the entered information and try again.';
+}
+
 async function request(path, options = {}) {
   let response;
   try {
@@ -23,20 +54,12 @@ async function request(path, options = {}) {
       ...options,
     });
   } catch {
-    throw new Error('The server could not be reached. Check that the services are running, then try again.');
+    throw networkError('The server could not be reached. Check that the services are running, then try again.');
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const fallback = response.status === 401
-      ? 'Your session has expired. Sign in again and retry.'
-      : response.status === 403
-        ? 'You do not have permission to perform this action.'
-        : response.status === 404 && path.startsWith('/academic/semesters/')
-          ? 'Semester edit/delete is not available in the running backend yet. Restart the auth-service or unified backend, then try again.'
-        : response.status >= 500
-          ? 'The service is temporarily unavailable. Your changes were not saved; please try again.'
-          : 'The request could not be completed. Check the entered information and try again.';
-    throw new Error(apiErrorMessage(data, fallback));
+    const mutating = Boolean(options.method) && options.method !== 'GET';
+    throw apiError(response, data, fallbackMessage(response, { mutating, path }));
   }
   return data;
 }
@@ -50,17 +73,22 @@ async function timetableRequest(path, options = {}) {
       ...options,
     });
   } catch {
-    throw new Error('The timetable service could not be reached. Check that the local services are running.');
+    throw networkError('The timetable service could not be reached. Check that the local services are running.');
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(apiErrorMessage(data, 'The timetable request could not be completed.'));
+  if (!response.ok) {
+    const mutating = Boolean(options.method) && options.method !== 'GET';
+    throw apiError(response, data, fallbackMessage(response, { mutating, path }));
+  }
   return data;
 }
 
 export const managementApi = {
   context: () => request('/context'),
   timetableWorkspace: () => request('/timetable/workspace'),
-  saveTimetableWorkspace: (workspace) => request('/timetable/workspace', { method: 'PUT', body: JSON.stringify({ workspace }) }),
+  // `expectedUpdatedAt` enables optimistic concurrency: the server answers 409
+  // with the live copy when another tab or device saved first. Omit it to force.
+  saveTimetableWorkspace: (workspace, expectedUpdatedAt) => request('/timetable/workspace', { method: 'PUT', body: JSON.stringify(expectedUpdatedAt === undefined ? { workspace } : { workspace, expectedUpdatedAt }) }),
   externalTimetableClients: () => request('/external-timetable-clients'),
   signupRequests: () => request('/signup-requests'),
   reviewSignupRequest: (requestId, input) => request(`/signup-requests/${encodeURIComponent(requestId)}/review`, { method: 'POST', body: JSON.stringify(input) }),
@@ -136,5 +164,6 @@ export const managementApi = {
   adminReviewAttendance: (sessionId, input) => request(`/academic/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'PUT', body: JSON.stringify(input) }),
   generateTimetable: (payload) => timetableRequest('/generate', { method: 'POST', body: JSON.stringify(payload) }),
   timetableJob: (jobId) => timetableRequest(`/jobs/${encodeURIComponent(jobId)}`),
+  cancelTimetableJob: (jobId) => timetableRequest(`/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' }),
   applyGeneratedTimetable: (input) => request('/academic/timetable/apply', { method: 'POST', body: JSON.stringify(input) }),
 };

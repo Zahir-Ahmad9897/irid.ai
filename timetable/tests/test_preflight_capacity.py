@@ -122,6 +122,29 @@ def test_preflight_reports_room_seat_capacity_with_course_and_section(tmp_path, 
     assert "has enough seats" in output
 
 
+def test_organization_pool_accepts_compatible_foreign_room_without_grant(tmp_path, capsys):
+    data = payload("17:00")
+    data["enforce_ownership"] = False
+    data["departments"].append({"id": "other", "name": "Other", "x": 0, "y": 0})
+    data["sections"][0]["student_count"] = 80
+    data["rooms"] = [{
+        "id": "foreign", "dept": "other", "type": "lecture", "capacity": 100,
+        "allowed_departments": [],
+    }]
+    data["courses"] = [{
+        "id": "large", "name": "Large Lecture", "teacher": "t0", "batch": "b",
+        "credit_hours": 2, "session_hours": 2, "sessions_per_week": 1,
+        "req_room_type": "lecture", "is_merged": False,
+    }]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+
+    preflight(path)
+    output = capsys.readouterr().out
+    assert "organization-wide resource pool" in output
+    assert "approved departments" not in output
+
+
 def test_preflight_explains_same_teacher_section_daily_rule(tmp_path, capsys):
     data = payload("17:00")
     data["batches"][0]["active_days"] = [0, 1]
@@ -142,7 +165,10 @@ def test_preflight_explains_same_teacher_section_daily_rule(tmp_path, capsys):
 
 def test_preflight_explains_section_with_too_few_sessions_for_daily_policy(tmp_path, capsys):
     data = payload("17:00")
-    data["config"].update({"min_sessions_per_active_day": 2, "preferred_sessions_per_active_day": 3})
+    data["config"].update({
+        "min_sessions_per_active_day": 2, "preferred_sessions_per_active_day": 3,
+        "constraint_modes": {"section_daily_minimum": "hard"},
+    })
     data["courses"] = [{
         "id": "single", "teacher": "t0", "batch": "b", "credit_hours": 1,
         "session_hours": 1, "sessions_per_week": 1, "req_room_type": "lecture", "is_merged": False,
@@ -156,3 +182,60 @@ def test_preflight_explains_section_with_too_few_sessions_for_daily_policy(tmp_p
     output = capsys.readouterr().out
     assert "section s has only 1 weekly session(s)" in output
     assert "Add another weekly session or lower the minimum sessions-per-day policy" in output
+
+
+def test_preflight_treats_default_daily_density_as_soft_policy(tmp_path, capsys):
+    data = payload("17:00")
+    data["config"].update({"min_sessions_per_active_day": 2, "preferred_sessions_per_active_day": 3})
+    data["courses"] = [{
+        "id": "single", "teacher": "t0", "batch": "b", "credit_hours": 1,
+        "session_hours": 1, "sessions_per_week": 1, "req_room_type": "lecture", "is_merged": False,
+    }]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+
+    preflight(path)
+
+    assert "[POLICY]" in capsys.readouterr().out
+
+
+def test_preflight_accepts_a_tenant_configured_break_window(tmp_path, capsys):
+    """FR-TIMETABLE-004: the break is tenant-configurable, not fixed at 13:00-14:00."""
+    data = payload("17:00")
+    data["config"]["break_start_time"] = "12:30"
+    data["config"]["break_end_time"] = "13:30"
+    data["courses"] = data["courses"][:3]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+    preflight(path)
+    assert "fixed at 13:00-14:00" not in capsys.readouterr().out
+
+
+def test_preflight_names_courses_with_unavailable_teachers_instead_of_ids(tmp_path, capsys):
+    data = payload("17:00")
+    data["courses"] = [{
+        "id": "c-uuid", "name": "Signals", "teacher": "missing-teacher-uuid", "batch": "b", "credit_hours": 2,
+        "session_hours": 2, "sessions_per_week": 1, "req_room_type": "lecture", "is_merged": False,
+    }]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(SystemExit):
+        preflight(path)
+    output = capsys.readouterr().out
+    assert "[COURSE] Signals is assigned to a teacher who is not available" in output
+    assert "missing-teacher-uuid" not in output
+    assert "c-uuid" not in output
+
+
+def test_preflight_reports_a_course_on_an_inactive_semester_without_crashing(tmp_path, capsys):
+    data = payload("17:00")
+    data["courses"] = [{
+        "id": "c1", "name": "Orphan Course", "teacher": "t0", "batch": "not-a-batch", "credit_hours": 2,
+        "session_hours": 2, "sessions_per_week": 1, "req_room_type": "lecture", "is_merged": False,
+    }]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(SystemExit):
+        preflight(path)
+    output = capsys.readouterr().out
+    assert "[COURSE] Orphan Course is assigned to a semester that is not active or not selected" in output

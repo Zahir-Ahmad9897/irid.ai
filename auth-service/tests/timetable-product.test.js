@@ -30,14 +30,63 @@ test('external timetable workspace permits offering another department course wi
   assert.equal(validateTimetableWorkspace(workspace), null);
 });
 
-test('external timetable workspace enforces one three-hour lab session', () => {
+test('external timetable workspace accepts weekend labs with custom duration and frequency', () => {
   const workspace = validWorkspace();
   Object.assign(workspace.courses[0], { type: 'lab', sessionHours: 1.5, sessionsPerWeek: 2 });
-  assert.match(validateTimetableWorkspace(workspace), /labs use one three-hour session/);
+  workspace.semesters[0].activeWeekdays = [6, 7];
+  assert.equal(validateTimetableWorkspace(workspace), null);
 });
 
 test('external timetable workspace rejects a break outside the teaching day', () => {
   const workspace = validWorkspace();
   workspace.daySettings.breakStart = '17:00';
   assert.match(validateTimetableWorkspace(workspace), /Day settings/);
+});
+
+// ---------------------------------------------------------------------------
+// FR-TIMETABLE-002 draft persistence: autosave keeps incomplete work, the
+// completeness check stays advisory until generation, and concurrent saves
+// cannot silently overwrite each other.
+// ---------------------------------------------------------------------------
+import { readFileSync } from 'node:fs';
+import { TIMETABLE_WORKSPACE_LIMITS, validateTimetableWorkspaceDraft } from '../src/timetable-workspace-policy.js';
+
+test('draft validation accepts an incomplete workspace that the strict validator rejects', () => {
+  const workspace = validWorkspace();
+  workspace.departments.push({ id: 'new-department', code: '', name: '' });
+  workspace.courses.push({ id: 'new-course', departmentId: '', code: '', name: '' });
+  assert.equal(validateTimetableWorkspaceDraft(workspace), null);
+  assert.match(validateTimetableWorkspace(workspace), /department requires a name and code/);
+});
+
+test('draft validation still rejects structurally unsafe payloads', () => {
+  assert.match(validateTimetableWorkspaceDraft(null), /workspace object is required/);
+  const duplicate = validWorkspace();
+  duplicate.rooms.push({ ...duplicate.rooms[0] });
+  assert.match(validateTimetableWorkspaceDraft(duplicate), /unique identifier/);
+  const oversized = validWorkspace();
+  oversized.semesters = Array.from({ length: TIMETABLE_WORKSPACE_LIMITS.semesters + 1 }, (_, index) => ({ id: `s${index}`, departmentId: 'software', number: 1, activeWeekdays: [1] }));
+  assert.match(validateTimetableWorkspaceDraft(oversized), /Too many active semesters \(65\); the limit is 64/);
+});
+
+test('workspace semester limit matches the solver active-batch bound used by the gateway', () => {
+  const gateway = readFileSync(new URL('../../backend/api/routers/platform_gateway.py', import.meta.url), 'utf8');
+  assert.match(gateway, /"batches": \(64, "active semesters"\)/);
+  assert.equal(TIMETABLE_WORKSPACE_LIMITS.semesters, 64);
+});
+
+test('workspace routes persist drafts with optimistic concurrency and advisory validation', () => {
+  const management = readFileSync(new URL('../src/management.js', import.meta.url), 'utf8');
+  const route = management.slice(management.indexOf("router.put('/timetable/workspace'"), management.indexOf("router.get('/external-timetable-clients'"));
+  assert.match(route, /validateTimetableWorkspaceDraft\(workspace\)/);
+  assert.match(route, /FOR UPDATE/);
+  assert.match(route, /expectedUpdatedAt/);
+  assert.match(route, /code: 'workspace_conflict'/);
+  assert.match(route, /status\(409\)/);
+  assert.match(route, /validation: validateTimetableWorkspace\(workspace\)/);
+  assert.match(route, /ROLLBACK/);
+  assert.match(route, /kept in this browser/);
+  const read = management.slice(management.indexOf("router.get('/timetable/workspace'"), management.indexOf("router.put('/timetable/workspace'"));
+  assert.match(read, /EMPTY_TIMETABLE_WORKSPACE/);
+  assert.match(read, /could not be loaded/);
 });

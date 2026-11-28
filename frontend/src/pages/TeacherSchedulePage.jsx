@@ -10,6 +10,7 @@ import {
   Ban,
 } from "lucide-react";
 import StatusBanner from "../components/StatusBanner.jsx";
+import { ATTENDANCE_STATUSES, REASON_REQUIRED_STATUSES, acceptedByCamera, evidenceLabel, reviewBlocker, reviewSummary } from "../lib/attendanceReview.js";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
 import WebcamPreflight from "../components/WebcamPreflight.jsx";
 import ClassAttendanceHistory from "../components/ClassAttendanceHistory.jsx";
@@ -323,6 +324,7 @@ export default function TeacherSchedulePage() {
       if (result.captureMode === "teacher_device" || result.cameraSourceType === "browser") {
         setWebcamSession({
           activeSessionId: result.sessionId,
+          activeEndsAt: result.actualEnd,
           courseTitle: startedEntry?.courseTitle || "Current class",
         });
       }
@@ -351,9 +353,11 @@ export default function TeacherSchedulePage() {
         ...result,
         reviewConfirmed: false,
         rejectionReason: "",
+        // Students the camera did not accept stay unresolved on the server until
+        // the teacher submits; the draft shows them absent for an explicit decision.
         students: result.students.map((student) => ({
           ...student,
-          status: student.status,
+          status: student.status === "unresolved" ? "absent" : student.status,
           originalStatus: student.status,
           reason: "",
         })),
@@ -362,7 +366,7 @@ export default function TeacherSchedulePage() {
         pending: false,
         error: "",
         success: stop
-          ? `Class stopped. Full roster returned: ${result.summary?.total ?? result.students.length} students · ${result.summary?.present ?? result.students.filter((student) => student.status === "present").length} present · ${result.summary?.absent ?? result.students.filter((student) => student.status === "absent").length} absent.`
+          ? `Class stopped. Full roster returned: ${result.summary?.total ?? result.students.length} students · ${result.students.filter((student) => student.status === "present").length} accepted by the camera · ${result.students.filter((student) => student.status !== "present").length} not accepted (shown absent until you confirm).`
           : "",
       });
       await load();
@@ -381,8 +385,8 @@ export default function TeacherSchedulePage() {
   const finalize = async () => {
     setState({ pending: true, error: "", success: "" });
     try {
-      if (review.students.some((s) => s.status === "unresolved"))
-        throw new Error("Review every unresolved student before finalizing.");
+      const blocker = reviewBlocker(review.students);
+      if (blocker) throw new Error(blocker);
       const records = review.students.map(({ id, status, reason }) => ({
         studentId: id,
         status,
@@ -527,7 +531,9 @@ export default function TeacherSchedulePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => openReview(entry.activeSessionId, true)}
+                  onClick={() => {
+                    if (window.confirm(`Stop ${entry.courseCode} now? The camera turns off and this class cannot be restarted; you will review attendance next.`)) openReview(entry.activeSessionId, true);
+                  }}
                   disabled={state.pending}
                   className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm text-status-error"
                 >
@@ -597,6 +603,7 @@ export default function TeacherSchedulePage() {
         <AttendanceWebcamPanel
           sessionId={webcamSession.activeSessionId}
           courseTitle={webcamSession.courseTitle}
+          endsAt={webcamSession.activeEndsAt}
           onClose={() => setWebcamSession(null)}
         />
       )}
@@ -612,60 +619,81 @@ export default function TeacherSchedulePage() {
               Attendance review
             </h2>
             <p className="text-body-sm text-on-surface-muted mt-xs">
-              The camera is off. Green checks are present; red crosses are absent. Verify the complete class roster before submission.
+              The camera is off. Students the camera accepted are marked present; everyone else starts as absent and needs your decision. Nothing is final until you submit.
             </p>
-            <div className="mt-md flex flex-wrap gap-sm text-caption font-semibold"><span className="rounded-full bg-status-success-bg px-sm py-xs text-status-success">{review.students.filter((student) => student.status === "present").length} present</span><span className="rounded-full bg-status-error-bg px-sm py-xs text-status-error">{review.students.filter((student) => student.status === "absent").length} absent</span><span className="rounded-full bg-surface-base px-sm py-xs text-on-surface-muted">{review.students.length} students</span></div>
+            {(() => {
+              const summary = reviewSummary(review.students);
+              return <div className="mt-md flex flex-wrap items-center gap-sm text-caption font-semibold" aria-label="Attendance summary">
+                <span className="rounded-full bg-status-success-bg px-sm py-xs text-status-success">{summary.present} present</span>
+                {summary.late > 0 && <span className="rounded-full bg-status-warning-bg px-sm py-xs text-status-warning">{summary.late} late</span>}
+                <span className="rounded-full bg-status-error-bg px-sm py-xs text-status-error">{summary.absent} absent</span>
+                {summary.excused > 0 && <span className="rounded-full bg-surface-base px-sm py-xs text-on-surface">{summary.excused} excused</span>}
+                <span className="rounded-full bg-surface-base px-sm py-xs text-on-surface-muted">{summary.total} students</span>
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-xs font-normal text-body-sm text-on-surface sm:ml-auto">
+                  <input type="checkbox" checked={Boolean(review.onlyUndecided)} onChange={(event) => setReview((current) => ({ ...current, onlyUndecided: event.target.checked }))} className="h-4 w-4" />
+                  Show only students needing a decision ({summary.needsDecision})
+                </label>
+              </div>;
+            })()}
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-body-sm">
+          <div className="overflow-x-auto" tabIndex={0} aria-label="Attendance roster">
+            <table className="w-full min-w-[720px] text-left text-body-sm">
+              <caption className="sr-only">Class roster with camera evidence and attendance decision</caption>
               <thead>
-                <tr className="border-b">
-                  <th className="px-lg py-sm">Student</th>
-                  <th>Camera evidence</th>
-                  <th className="text-center">Attendance</th>
-                  <th>Reason</th>
+                <tr className="border-b border-border-subtle text-caption text-on-surface-muted">
+                  <th scope="col" className="px-lg py-sm">Student</th>
+                  <th scope="col" className="px-sm py-sm">Camera evidence</th>
+                  <th scope="col" className="px-sm py-sm">Attendance</th>
+                  <th scope="col" className="px-sm py-sm pr-lg">Reason</th>
                 </tr>
               </thead>
               <tbody>
-                {review.students.map((student) => (
-                  <tr
-                    key={student.id}
-                    className="border-b border-border-subtle"
-                  >
-                    <td className="px-lg py-sm">
-                      <strong>{student.name}</strong>
-                      <br />
-                      <span className="text-caption text-on-surface-muted">
-                        {student.registrationNumber || "No registration number"}
-                      </span>
-                    </td>
-                    <td className="capitalize">{student.evidenceStatus.replaceAll("_", " ")}</td>
-                    <td>
-                      <label className={`mx-auto flex min-h-[44px] w-fit cursor-pointer items-center gap-sm rounded-full border px-md py-xs font-semibold ${student.status === "present" ? "border-status-success-border bg-status-success-bg text-status-success" : "border-status-error-border bg-status-error-bg text-status-error"}`}>
+                {review.students.filter((student) => !review.onlyUndecided || !acceptedByCamera(student)).map((student) => {
+                  const accepted = acceptedByCamera(student);
+                  const reasonRequired = REASON_REQUIRED_STATUSES.has(student.status);
+                  const reasonMissing = reasonRequired && !student.reason?.trim();
+                  return (
+                    <tr key={student.id} className="border-b border-border-subtle align-top">
+                      <td className={`border-l-4 px-lg py-sm ${accepted ? "border-l-transparent" : "border-l-status-warning-border"}`}>
+                        <strong>{student.name}</strong>
+                        <span className="block text-caption text-on-surface-muted">{student.registrationNumber || "No registration number"}</span>
+                      </td>
+                      <td className="px-sm py-sm">
+                        <span className={`inline-flex items-start gap-xs ${accepted ? "text-status-success" : "text-status-warning"}`}>
+                          {accepted ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                          <span className="text-on-surface">{evidenceLabel(student)}</span>
+                        </span>
+                      </td>
+                      <td className="px-sm py-sm">
+                        <fieldset>
+                          <legend className="sr-only">Attendance for {student.name}</legend>
+                          <div className="inline-flex flex-wrap gap-xs">
+                            {ATTENDANCE_STATUSES.map((option) => (
+                              <label key={option.value} className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-md border px-sm text-caption font-semibold focus-within:ring-2 focus-within:ring-primary ${student.status === option.value ? "border-primary bg-primary-soft text-primary" : "border-border-subtle text-on-surface-muted hover:bg-surface-hover"}`}>
+                                <input type="radio" className="sr-only" name={`attendance-${student.id}`} value={option.value} checked={student.status === option.value} onChange={() => setStudent(student.id, "status", option.value)} />
+                                {student.status === option.value && <CheckCircle2 className="mr-xs h-3.5 w-3.5" aria-hidden="true" />}
+                                {option.label}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                      </td>
+                      <td className="px-sm py-sm pr-lg">
+                        <label className="sr-only" htmlFor={`attendance-reason-${student.id}`}>Reason for {student.name}</label>
                         <input
-                        type="checkbox"
-                        className="sr-only"
-                        checked={student.status === "present"}
-                        onChange={(event) =>
-                          setStudent(student.id, "status", event.target.checked ? "present" : "absent")
-                        }
+                          id={`attendance-reason-${student.id}`}
+                          className={`input-flat min-h-[44px] w-full rounded px-sm ${reasonMissing ? "border-status-error" : ""}`}
+                          value={student.reason}
+                          aria-invalid={reasonMissing || undefined}
+                          aria-describedby={reasonMissing ? `attendance-reason-hint-${student.id}` : undefined}
+                          onChange={(event) => setStudent(student.id, "reason", event.target.value)}
+                          placeholder={reasonRequired ? "Required for late or excused" : "Optional note"}
                         />
-                        {student.status === "present" ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <XCircle className="h-5 w-5" aria-hidden="true" />}
-                        {student.status === "present" ? "Present" : "Absent"}
-                      </label>
-                    </td>
-                    <td>
-                      <input
-                        className="input-flat min-h-[40px] px-sm rounded"
-                        value={student.reason}
-                        onChange={(event) =>
-                          setStudent(student.id, "reason", event.target.value)
-                        }
-                        placeholder="Optional note"
-                      />
-                    </td>
-                  </tr>
-                ))}
+                        {reasonMissing && <span id={`attendance-reason-hint-${student.id}`} className="mt-xs block text-caption text-status-error">Reason required.</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

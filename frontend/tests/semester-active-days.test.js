@@ -9,13 +9,13 @@ const api = readFileSync(new URL('../src/management-api.js', import.meta.url), '
 test('department administration exposes per-semester active teaching days', () => {
   assert.match(administration, /function SemesterActiveDaysTable/);
   assert.match(administration, /role === 'department_admin'/);
-  assert.match(administration, /\[1, 2, 3, 4, 5\]/);
-  assert.match(administration, /Monday–/);
-  assert.match(administration, /setSemesterActiveDays\(semester\.id, activeDays\)/);
+  assert.match(administration, /'Sat', 'Sun'/);
+  assert.match(administration, /type="checkbox" checked=\{days.includes/);
+  assert.match(administration, /setSemesterActiveDays\(semester\.id, days\.length, days\)/);
 });
 
 test('generator converts each semester day count into Monday-first solver indexes', () => {
-  assert.match(generator, /length: Math\.min\(5, Math\.max\(1, Number\(s\.activeDays\) \|\| 5\)\)/);
+  assert.match(generator, /length: Math\.min\(7, Math\.max\(1, Number\(s\.activeDays\) \|\| 5\)\)/);
   assert.match(generator, /\(_, day\) => day/);
   assert.match(api, /academic\/semesters\/\$\{encodeURIComponent\(semesterId\)\}\/active-days/);
 });

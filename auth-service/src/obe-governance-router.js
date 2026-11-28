@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Router } from "express";
 import { db } from "./db.js";
-import { aggregateProgramAttainment, validateCourseSpecification, validateCqi, validateEvidence, validateModeration, validateProgramVersion } from "./obe-governance.js";
+import { aggregateProgramAttainment, analyzeLongitudinalAttainment, validateAccreditationReference, validateCourseSpecification, validateCqi, validateEvidence, validateModeration, validateProgramVersion } from "./obe-governance.js";
+import { evaluateAgentResult, validateEvaluationExpectations, validateEvaluationPayload } from "./obe-evaluation.js";
+import { runLangGraphObeAgents } from "./obe-agent-client.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const route = (handler) => async (req, res, next) => { try { await handler(req, res); } catch (error) { if (error.status) res.status(error.status).json({ error: { message: error.message } }); else if (["22P02", "23503", "23505"].includes(error.code)) res.status(error.code === "23505" ? 409 : 400).json({ error: { message: "The OBE record conflicts with existing data or contains an invalid identifier." } }); else next(error); } };
@@ -50,14 +52,91 @@ export function createObeGovernanceRouter() {
     const m = membership(req);
     const params = [m.organizationId, m.role, m.memberId, req.actor.user.id];
     const departmentScope = `organization_id=$1 AND archived_at IS NULL AND ($2 IN ('owner','org_admin') OR id IN (SELECT department_id FROM department_admin_assignments WHERE member_id=$3) OR ($2='teacher' AND id IN (SELECT department_id FROM teachers WHERE user_id=$4 AND archived_at IS NULL)))`;
-    const [departments, courses, programs, versions, specifications] = await Promise.all([
+    const [departments, courses, programs, versions, specifications, accreditationReferences, evaluationCases, evaluationSources, evaluationRuns] = await Promise.all([
       db.query(`SELECT id,code,name FROM departments WHERE ${departmentScope} ORDER BY name`, params),
       db.query(`SELECT id,department_id,code,title FROM courses WHERE organization_id=$1 AND archived_at IS NULL AND ($2 IN ('owner','org_admin') OR department_id IN (SELECT department_id FROM department_admin_assignments WHERE member_id=$3) OR ($2='teacher' AND department_id IN (SELECT department_id FROM teachers WHERE user_id=$4 AND archived_at IS NULL))) ORDER BY code`, params),
       db.query(`SELECT p.*,d.name department_name FROM obe_programs p JOIN departments d ON d.id=p.department_id WHERE p.organization_id=$1 AND p.archived_at IS NULL AND ($2 IN ('owner','org_admin') OR p.department_id IN (SELECT department_id FROM department_admin_assignments WHERE member_id=$3) OR ($2='teacher' AND p.department_id IN (SELECT department_id FROM teachers WHERE user_id=$4 AND archived_at IS NULL))) ORDER BY p.name`, params),
       db.query(`SELECT v.*,p.code program_code,p.name program_name FROM obe_program_versions v JOIN obe_programs p ON p.id=v.program_id WHERE v.organization_id=$1 AND ($2 IN ('owner','org_admin') OR p.department_id IN (SELECT department_id FROM department_admin_assignments WHERE member_id=$3) OR ($2='teacher' AND p.department_id IN (SELECT department_id FROM teachers WHERE user_id=$4 AND archived_at IS NULL))) ORDER BY v.created_at DESC`, params),
       db.query(`SELECT s.id,s.course_id,s.program_version_id,s.version,s.state,s.specification,s.source,s.created_at,c.code course_code,c.title course_title FROM obe_course_specifications s JOIN courses c ON c.id=s.course_id WHERE s.organization_id=$1 AND ($2 IN ('owner','org_admin') OR s.department_id IN (SELECT department_id FROM department_admin_assignments WHERE member_id=$3) OR ($2='teacher' AND s.department_id IN (SELECT department_id FROM teachers WHERE user_id=$4 AND archived_at IS NULL))) ORDER BY s.created_at DESC`, params),
+      db.query(`SELECT id,authority,document_code,title,version_label,source_reference,effective_from,content_hash,state,created_at,approved_at FROM obe_accreditation_references WHERE organization_id=$1 ORDER BY created_at DESC`, [m.organizationId]),
+      db.query(`SELECT id,name,workflow_type,state,expectations,created_at,approved_at FROM obe_agent_evaluation_cases WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100`, [m.organizationId]),
+      db.query(`SELECT w.id,w.workflow_type,c.code course_code,w.source_revision,w.created_at FROM obe_agent_workflows w JOIN course_offerings co ON co.id=w.offering_id JOIN courses c ON c.id=co.course_id WHERE w.organization_id=$1 ORDER BY w.created_at DESC LIMIT 100`, [m.organizationId]),
+      db.query(`SELECT r.id,r.case_id,r.passed,r.failures,r.result_summary,r.agent_version,r.prompt_version,r.model_provider,r.model_name,r.duration_ms,r.created_at FROM obe_agent_evaluation_runs r WHERE r.organization_id=$1 ORDER BY r.created_at DESC LIMIT 100`, [m.organizationId]),
     ]);
-    res.json({ role: m.role, departments: departments.rows, courses: courses.rows, programs: programs.rows, programVersions: versions.rows, courseSpecifications: specifications.rows });
+    res.json({ role: m.role, departments: departments.rows, courses: courses.rows, programs: programs.rows, programVersions: versions.rows, courseSpecifications: specifications.rows, accreditationReferences: accreditationReferences.rows, evaluationCases: evaluationCases.rows, evaluationSources: evaluationSources.rows, evaluationRuns: evaluationRuns.rows });
+  }));
+
+  router.post("/academics/obe/agent-evaluation-cases", route(async (req, res) => {
+    const m = requireAdministrator(req);
+    if (!['owner','org_admin'].includes(m.role)) throw fail(403, "An institution administrator must manage model evaluations.");
+    const name = String(req.body?.name || "").trim();
+    if (name.length < 3 || name.length > 200) throw fail(400, "Evaluation case name must be between 3 and 200 characters.");
+    const source = (await db.query("SELECT workflow_type,input_snapshot FROM obe_agent_workflows WHERE id=$1 AND organization_id=$2", [req.body?.workflowId,m.organizationId])).rows[0];
+    if (!source) throw fail(404, "Source workflow not found.");
+    const snapshot = source.input_snapshot;
+    const payload = validateEvaluationPayload({ workflowType: source.workflow_type, calculationVersion: snapshot.calculationVersion, document: snapshot.document, rosterSize: snapshot.rosterSize, file: { id: snapshot.fileId, revision: snapshot.revision, state: snapshot.state }, policy: snapshot.policy, accreditationReferences: snapshot.accreditationReferences || [] });
+    const expectations = validateEvaluationExpectations(req.body?.expectations);
+    const id = randomUUID();
+    await inTransaction(async (client) => {
+      await client.query("INSERT INTO obe_agent_evaluation_cases(id,organization_id,source_workflow_id,name,workflow_type,input_payload,expectations,created_by) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8)", [id,m.organizationId,req.body.workflowId,name,source.workflow_type,json(payload),json(expectations),req.actor.user.id]);
+      await audit(client,req,null,"CREATE_AGENT_EVALUATION_CASE","obe_agent_evaluation_case",id,{name,workflowType:source.workflow_type});
+    });
+    res.status(201).json({id,state:"draft"});
+  }));
+
+  router.post("/academics/obe/agent-evaluation-cases/:caseId/approve", route(async (req, res) => {
+    const m = requireAdministrator(req);
+    if (!['owner','org_admin'].includes(m.role)) throw fail(403, "An institution administrator must approve model evaluations.");
+    const record = (await db.query("SELECT * FROM obe_agent_evaluation_cases WHERE id=$1 AND organization_id=$2",[req.params.caseId,m.organizationId])).rows[0];
+    if (!record) throw fail(404,"Evaluation case not found.");
+    if (record.state !== 'draft') throw fail(409,"Only a draft evaluation case can be approved.");
+    if (record.created_by === req.actor.user.id) throw fail(409,"A different institution administrator must approve this evaluation case.");
+    const reason=String(req.body?.reason||"").trim();if(reason.length<5||reason.length>500)throw fail(400,"Provide an approval reason between 5 and 500 characters.");
+    await inTransaction(async(client)=>{await client.query("UPDATE obe_agent_evaluation_cases SET state='approved',approved_by=$1,approved_at=NOW() WHERE id=$2",[req.actor.user.id,record.id]);await audit(client,req,null,"APPROVE_AGENT_EVALUATION_CASE","obe_agent_evaluation_case",record.id,{state:"approved"},reason);});
+    res.json({approved:true});
+  }));
+
+  router.post("/academics/obe/agent-evaluation-cases/:caseId/run", route(async (req, res) => {
+    const m = requireAdministrator(req);
+    if (!['owner','org_admin'].includes(m.role)) throw fail(403, "An institution administrator must run model evaluations.");
+    const record=(await db.query("SELECT * FROM obe_agent_evaluation_cases WHERE id=$1 AND organization_id=$2 AND state='approved'",[req.params.caseId,m.organizationId])).rows[0];
+    if(!record)throw fail(404,"Approved evaluation case not found.");
+    validateEvaluationPayload(record.input_payload);
+    const started=Date.now();let result;try{result=await runLangGraphObeAgents(record.input_payload);}catch(error){throw fail(503,error.message||"The model evaluation could not run.");}
+    const durationMs=Date.now()-started,evaluation=evaluateAgentResult(result,record.expectations),id=randomUUID();
+    const inputHash=result.inputHash||createHash("sha256").update(json(record.input_payload)).digest("hex");
+    await db.query(`INSERT INTO obe_agent_evaluation_runs(id,organization_id,case_id,requested_by,passed,failures,result_summary,agent_version,prompt_version,model_provider,model_name,policy_version,calculation_version,input_hash,duration_ms) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15)`,[id,m.organizationId,record.id,req.actor.user.id,evaluation.passed,json(evaluation.failures),json(evaluation.summary),result.version,result.promptVersion,result.modelProvider||'deterministic_test',result.model||null,result.policyVersion||null,result.calculationVersion,inputHash,durationMs]);
+    res.status(201).json({id,...evaluation,durationMs,agentVersion:result.version,promptVersion:result.promptVersion,modelProvider:result.modelProvider,modelName:result.model});
+  }));
+
+  router.post("/academics/obe/accreditation-references", route(async (req, res) => {
+    const m = requireAdministrator(req);
+    if (!['owner', 'org_admin'].includes(m.role)) throw fail(403, "An institution administrator must manage accreditation references.");
+    const value = validateAccreditationReference(req.body);
+    const id = randomUUID();
+    await inTransaction(async (client) => {
+      await client.query(`INSERT INTO obe_accreditation_references
+        (id,organization_id,authority,document_code,title,version_label,source_reference,approved_excerpt,effective_from,content_hash,created_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [id,m.organizationId,value.authority,value.documentCode,value.title,value.versionLabel,value.sourceReference,value.approvedExcerpt,value.effectiveFrom,value.contentHash,req.actor.user.id]);
+      await audit(client, req, null, "CREATE_ACCREDITATION_REFERENCE", "obe_accreditation_reference", id, { authority: value.authority, documentCode: value.documentCode, versionLabel: value.versionLabel });
+    });
+    res.status(201).json({ id, state: "draft" });
+  }));
+
+  router.post("/academics/obe/accreditation-references/:referenceId/approve", route(async (req, res) => {
+    const m = requireAdministrator(req);
+    if (!['owner', 'org_admin'].includes(m.role)) throw fail(403, "An institution administrator must approve accreditation references.");
+    const record = (await db.query("SELECT * FROM obe_accreditation_references WHERE id=$1 AND organization_id=$2", [req.params.referenceId,m.organizationId])).rows[0];
+    if (!record) throw fail(404, "Accreditation reference not found.");
+    if (record.state !== "draft") throw fail(409, "Only a draft accreditation reference can be approved.");
+    const reason = String(req.body?.reason || "").trim();
+    if (reason.length < 5 || reason.length > 500) throw fail(400, "Provide an approval reason between 5 and 500 characters.");
+    await inTransaction(async (client) => {
+      await client.query("UPDATE obe_accreditation_references SET state='approved',approved_by=$1,approved_at=NOW() WHERE id=$2", [req.actor.user.id,record.id]);
+      await audit(client, req, null, "APPROVE_ACCREDITATION_REFERENCE", "obe_accreditation_reference", record.id, { state: "approved" }, reason);
+    });
+    res.json({ approved: true });
   }));
 
   router.post("/academics/obe/programs", route(async (req, res) => {
@@ -124,15 +203,16 @@ export function createObeGovernanceRouter() {
       FROM course_offerings co JOIN courses c ON c.id=co.course_id JOIN teachers t ON t.id=co.teacher_id JOIN people tp ON tp.id=t.person_id LEFT JOIN obe_course_specifications spec ON spec.id=co.obe_course_specification_id LEFT JOIN obe_program_versions pv ON pv.id=spec.program_version_id
       WHERE co.id=$1 AND co.organization_id=$2 AND co.archived_at IS NULL`,[req.params.id,m.organizationId])).rows[0];
     if(!offering) throw fail(404,"Course offering not found.");
-    const [evidence,cqi,moderations]=await Promise.all([db.query("SELECT * FROM obe_evidence_items WHERE organization_id=$1 AND offering_id=$2 ORDER BY created_at DESC",[m.organizationId,offering.id]),db.query("SELECT * FROM obe_cqi_actions WHERE organization_id=$1 AND offering_id=$2 ORDER BY created_at DESC",[m.organizationId,offering.id]),db.query("SELECT * FROM obe_assessment_moderations WHERE organization_id=$1 AND offering_id=$2 ORDER BY created_at DESC",[m.organizationId,offering.id])]);
+    const [evidence,cqi,moderations]=await Promise.all([db.query("SELECT * FROM obe_evidence_items WHERE organization_id=$1 AND offering_id=$2 ORDER BY created_at DESC",[m.organizationId,offering.id]),db.query("SELECT * FROM obe_cqi_actions WHERE organization_id=$1 AND offering_id=$2 ORDER BY created_at DESC",[m.organizationId,offering.id]),db.query(`SELECT moderation.*,reviewer.name reviewer_name FROM obe_assessment_moderations moderation JOIN "user" reviewer ON reviewer.id=moderation.moderated_by WHERE moderation.organization_id=$1 AND moderation.offering_id=$2 ORDER BY moderation.revision DESC,moderation.created_at DESC`,[m.organizationId,offering.id])]);
     res.json({offering:{id:offering.id,courseCode:offering.course_code,courseTitle:offering.course_title,teacherName:offering.teacher_name},courseSpecification:offering.specification||null,specificationVersion:offering.specification_version||null,programVersion:offering.program_version||null,peos:offering.peos||[],plos:offering.plos||[],evidence:evidence.rows,cqi:cqi.rows,moderations:moderations.rows});
   }));
 
   router.post("/academics/offerings/:id/obe/evidence", route(async(req,res)=>{const m=membership(req);const offering=await scopedOffering(req,req.params.id);const value=validateEvidence(req.body);const id=randomUUID();await db.query("INSERT INTO obe_evidence_items(id,organization_id,department_id,offering_id,evidence_type,title,reference,content_hash,metadata,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)",[id,m.organizationId,offering.department_id,offering.id,value.evidenceType,value.title,value.reference,value.contentHash,json(value.metadata),req.actor.user.id]);res.status(201).json({id});}));
   router.post("/academics/offerings/:id/obe/cqi", route(async(req,res)=>{const m=membership(req);const offering=await scopedOffering(req,req.params.id);const value=validateCqi(req.body),id=randomUUID();await db.query("INSERT INTO obe_cqi_actions(id,organization_id,department_id,offering_id,outcome_code,root_cause,action,due_on,success_measure,baseline,evidence_ids,proposed_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12)",[id,m.organizationId,offering.department_id,offering.id,value.outcomeCode,value.rootCause,value.action,value.dueOn,value.successMeasure,json(value.baseline),value.evidenceIds,req.actor.user.id]);res.status(201).json({id});}));
   router.put("/academics/offerings/:id/obe/cqi/:actionId", route(async(req,res)=>{const m=requireAdministrator(req);const offering=await scopedOffering(req,req.params.id);await permittedDepartment(req,offering.department_id);const current=(await db.query("SELECT * FROM obe_cqi_actions WHERE id=$1 AND offering_id=$2 AND organization_id=$3",[req.params.actionId,offering.id,m.organizationId])).rows[0];if(!current)throw fail(404,"CQI action not found.");const transitions={proposed:["approved"],approved:["in_progress"],in_progress:["verification"],verification:["effective","ineffective"],effective:["closed"],ineffective:["in_progress"]};if(!transitions[current.state]?.includes(req.body?.state))throw fail(409,"Invalid CQI state transition.");if(["effective","ineffective","closed"].includes(req.body.state)&&(!req.body.followUp||typeof req.body.followUp!=="object"))throw fail(400,"Effectiveness decisions require follow-up evidence.");await db.query("UPDATE obe_cqi_actions SET state=$1,follow_up=COALESCE($2::jsonb,follow_up),approved_by=CASE WHEN $1='approved' THEN $3 ELSE approved_by END,updated_at=NOW() WHERE id=$4",[req.body.state,req.body.followUp?json(req.body.followUp):null,req.actor.user.id,current.id]);res.json({saved:true,state:req.body.state});}));
-  router.post("/academics/offerings/:id/obe/moderations", route(async(req,res)=>{const m=requireAdministrator(req);const offering=(await db.query("SELECT * FROM course_offerings WHERE id=$1 AND organization_id=$2",[req.params.id,m.organizationId])).rows[0];if(!offering)throw fail(404,"Course offering not found.");await permittedDepartment(req,offering.department_id);const value=validateModeration(req.body);if(req.actor.user.id===req.body?.preparedBy)throw fail(409,"The moderator must be different from the assessment preparer.");const file=(await db.query("SELECT revision FROM obe_course_files WHERE offering_id=$1",[offering.id])).rows[0];if(!file)throw fail(409,"Save the course file before moderation.");const id=randomUUID();await db.query("INSERT INTO obe_assessment_moderations(id,organization_id,offering_id,revision,stage,decision,checklist,reason,moderated_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9) ON CONFLICT(offering_id,revision,stage) DO UPDATE SET decision=EXCLUDED.decision,checklist=EXCLUDED.checklist,reason=EXCLUDED.reason,moderated_by=EXCLUDED.moderated_by,created_at=NOW()",[id,m.organizationId,offering.id,file.revision,value.stage,value.decision,json(value.checklist),value.reason,req.actor.user.id]);res.status(201).json({saved:true});}));
+  router.post("/academics/offerings/:id/obe/moderations", route(async(req,res)=>{const m=requireAdministrator(req);const offering=(await db.query("SELECT * FROM course_offerings WHERE id=$1 AND organization_id=$2",[req.params.id,m.organizationId])).rows[0];if(!offering)throw fail(404,"Course offering not found.");await permittedDepartment(req,offering.department_id);const value=validateModeration(req.body);if(m.role==='department_admin'&&value.reviewerRole!=='subject_expert')throw fail(403,"Department administrators may record only the subject-expert review.");if(['owner','org_admin'].includes(m.role)&&value.reviewerRole==='subject_expert')throw fail(403,"A department subject expert must record the subject-expert review.");const file=(await db.query("SELECT revision,updated_by FROM obe_course_files WHERE offering_id=$1 AND organization_id=$2",[offering.id,m.organizationId])).rows[0];if(!file)throw fail(409,"Save the course file before moderation.");if(req.actor.user.id===file.updated_by)throw fail(409,"The moderator must be different from the course-file preparer.");const priorActor=(await db.query("SELECT 1 FROM obe_assessment_moderations WHERE offering_id=$1 AND revision=$2 AND moderated_by=$3",[offering.id,file.revision,req.actor.user.id])).rowCount;if(priorActor)throw fail(409,"One person cannot fill multiple moderation roles for the same revision.");const id=randomUUID();await db.query("INSERT INTO obe_assessment_moderations(id,organization_id,offering_id,revision,stage,decision,checklist,reason,moderated_by,reviewer_role,prepared_by) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",[id,m.organizationId,offering.id,file.revision,value.stage,value.decision,json(value.checklist),value.reason,req.actor.user.id,value.reviewerRole,file.updated_by]);res.status(201).json({saved:true,reviewerRole:value.reviewerRole});}));
 
   router.get("/academics/obe/programs/:programId/attainment", route(async(req,res)=>{const m=membership(req);const program=(await db.query("SELECT * FROM obe_programs WHERE id=$1 AND organization_id=$2",[req.params.programId,m.organizationId])).rows[0];if(!program)throw fail(404,"Program not found.");const rows=(await db.query(`SELECT f.approval_snapshot,s.specification FROM obe_course_files f JOIN course_offerings co ON co.id=f.offering_id JOIN obe_course_specifications s ON s.id=co.obe_course_specification_id JOIN obe_program_versions pv ON pv.id=s.program_version_id WHERE pv.program_id=$1 AND f.state='approved'`,[program.id])).rows;const contributions=[];for(const row of rows){for(const result of row.approval_snapshot?.attainment?.clos||[]){if(result.percentage===null)continue;const clo=row.specification?.clos?.find((item)=>item.code===result.code);for(const mapping of clo?.mappings||[])contributions.push({ploCode:mapping.ploCode,percentage:result.percentage,weight:mapping.strength});}}res.json({program:{id:program.id,code:program.code,name:program.name},results:aggregateProgramAttainment(contributions,Number(req.query.target||60)),note:"Weighted approved course contributions; institutional reviewers retain final authority."});}));
+  router.get("/academics/obe/programs/:programId/longitudinal", route(async(req,res)=>{const m=membership(req);const program=(await db.query("SELECT * FROM obe_programs WHERE id=$1 AND organization_id=$2",[req.params.programId,m.organizationId])).rows[0];if(!program)throw fail(404,"Program not found.");const target=Number(req.query.target||60);const rows=(await db.query(`SELECT f.approval_snapshot,spec.specification,c.code course_code,sem.name period,sem.starts_on::text period_start FROM obe_course_files f JOIN course_offerings co ON co.id=f.offering_id JOIN courses c ON c.id=co.course_id JOIN academic_semesters sem ON sem.id=co.semester_id JOIN obe_course_specifications spec ON spec.id=co.obe_course_specification_id JOIN obe_program_versions pv ON pv.id=spec.program_version_id WHERE pv.program_id=$1 AND f.state='approved' ORDER BY sem.starts_on,c.code`,[program.id])).rows;const observations=[];for(const row of rows){for(const result of row.approval_snapshot?.attainment?.clos||[]){if(result.percentage===null)continue;const clo=row.specification?.clos?.find((item)=>item.code===result.code);for(const mapping of clo?.mappings||clo?.plos?.map((ploCode)=>({ploCode,strength:1}))||[])observations.push({outcomeCode:mapping.ploCode,percentage:result.percentage,courseCode:row.course_code,period:row.period,periodStart:row.period_start});}}const outcomes=analyzeLongitudinalAttainment(observations,target);res.json({program:{id:program.id,code:program.code,name:program.name},target,outcomes,recurringGaps:outcomes.filter((item)=>item.recurringGap).map((item)=>item.outcomeCode),note:"Recurring means below target in at least two consecutive approved observations; it is a review signal, not a causal conclusion."});}));
   return router;
 }

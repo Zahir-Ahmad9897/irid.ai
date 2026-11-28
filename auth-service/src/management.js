@@ -13,7 +13,9 @@ import { announcementAudienceFor, announcementAudiencesFor, validateAnnouncement
 import { administratorCanCorrect, teacherCanEdit } from './gradebook-policy.js';
 import { permanentOrganizationDeletionDenied, validateOrganizationSuspension } from './organization-lifecycle.js';
 import { MAX_ACTIVE_SEMESTERS, canActivateSemester, canManageAcademicScheduling, canScheduleSemester, semesterTypeForLevel, validateCourseCustomization } from './academic-scheduling-policy.js';
-import { validateTimetableWorkspace } from './timetable-workspace-policy.js';
+import { eligibleTimetableRoomSql } from './timetable-room-policy.js';
+import { TIMETABLE_WORKSPACE_MAX_BYTES, validateTimetableWorkspace, validateTimetableWorkspaceDraft } from './timetable-workspace-policy.js';
+import { closeClassSession, expireFinishedSessions, findTimetableRoomConflict, lockResource, nextClassNumber, MAX_CLASSES_PER_OFFERING } from './attendance-lifecycle.js';
 import { AttendanceSessionPolicyError, attendanceTestingEnabled, selectAttendanceCamera, validateActiveClassWindow, validateActiveTeachingDay, validateTeachingHours } from './attendance-session-policy.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -29,6 +31,17 @@ function validateAccount(body) {
   if (!EMAIL.test(body?.email || '')) return 'A valid administrator email is required.';
   if (typeof body?.password !== 'string' || body.password.length < 12) return 'The initial password must contain at least 12 characters.';
   return null;
+}
+
+function teacherTimePreference(body) {
+  const start = body?.preferredStart || null;
+  const end = body?.preferredEnd || null;
+  const priority = body?.preferencePriority || 'low';
+  const validTime = (value) => /^([01]\d|2[0-3]):(00|30)$/.test(String(value || ''));
+  if (Boolean(start) !== Boolean(end)) return { error: 'Preferred teaching time requires both a start and end.' };
+  if (start && (!validTime(start) || !validTime(end) || start >= end)) return { error: 'Preferred teaching time must use a valid 30-minute start and end.' };
+  if (!['low', 'medium', 'high', 'maximum'].includes(priority)) return { error: 'Preference priority must be low, medium, high, or maximum.' };
+  return { start, end, priority };
 }
 
 async function actorFor(request) {
@@ -116,30 +129,11 @@ async function transitionExpiredTeacherSessions(organizationId, teacherUserId) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const expired = await client.query(
-      `UPDATE class_sessions cs
-          SET state='review',ended_by_user_id=t.user_id
-         FROM teachers t
-        WHERE cs.teacher_id=t.id AND cs.organization_id=$1 AND t.user_id=$2
-          AND cs.state='active' AND cs.actual_end<=NOW()
-        RETURNING cs.id,cs.department_id`,
-      [organizationId, teacherUserId],
-    );
-    for (const session of expired.rows) {
-      await client.query(
-        `UPDATE attendance_records
-            SET status=CASE WHEN evidence_status='live_match' THEN 'present' ELSE 'absent' END,updated_at=NOW()
-          WHERE session_id=$1 AND status='unresolved'`,
-        [session.id],
-      );
-      await client.query(
-        `INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values)
-         VALUES($1,$2,$3,'AUTO_END_CLASS','class_session',$4,$5::jsonb)`,
-        [organizationId, session.department_id, teacherUserId, session.id, JSON.stringify({ state: 'review', reason: 'configured class end reached' })],
-      );
-    }
+    const teachers = await client.query('SELECT id FROM teachers WHERE organization_id=$1 AND user_id=$2', [organizationId, teacherUserId]);
+    let closed = 0;
+    for (const teacher of teachers.rows) closed += await expireFinishedSessions(client, { organizationId, teacherId: teacher.id });
     await client.query('COMMIT');
-    return expired.rowCount;
+    return closed;
   } catch (cause) {
     await client.query('ROLLBACK');
     throw cause;
@@ -265,21 +259,57 @@ export function createManagementRouter() {
     });
   });
 
+  const EMPTY_TIMETABLE_WORKSPACE = Object.freeze({ departments: [], semesters: [], sections: [], courses: [], teachers: [], assignments: [], rooms: [], daySettings: { dayStart: '08:00', dayEnd: '17:00', breakStart: '13:00', breakDurationMinutes: 60 } });
+  const isoOrNull = (value) => (value ? new Date(value).toISOString() : null);
+
   router.get('/timetable/workspace', async (request, response) => {
     if (!hasTimetableProductAccess(request.actor)) return error(response, 403, 'An active timetable subscription is required.');
-    const result = await db.query(`SELECT workspace,updated_at AS "updatedAt" FROM external_timetable_workspaces WHERE user_id=$1`, [request.actor.user.id]);
-    return response.json(result.rows[0] || { workspace: {}, updatedAt: null });
+    try {
+      const result = await db.query(`SELECT workspace,updated_at AS "updatedAt" FROM external_timetable_workspaces WHERE user_id=$1`, [request.actor.user.id]);
+      const row = result.rows[0];
+      const workspace = row?.workspace || EMPTY_TIMETABLE_WORKSPACE;
+      return response.json({ workspace, updatedAt: row?.updatedAt || null, validation: validateTimetableWorkspace(workspace) });
+    } catch {
+      return error(response, 503, 'The timetable workspace could not be loaded. Try again shortly.');
+    }
   });
 
+  // FR-TIMETABLE-002: the workspace is a per-account draft. Saves accept
+  // incomplete records (autosave while the client types) and report the
+  // completeness result as advisory `validation`; generation enforces it.
+  // `expectedUpdatedAt` provides optimistic concurrency so a second tab or
+  // device cannot silently overwrite newer work (409 returns the live copy).
   router.put('/timetable/workspace', async (request, response) => {
     if (!hasTimetableProductAccess(request.actor)) return error(response, 403, 'An active timetable subscription is required.');
     const workspace = request.body?.workspace;
-    const validation = validateTimetableWorkspace(workspace);
-    if (validation) return error(response, 400, validation);
+    const draftError = validateTimetableWorkspaceDraft(workspace);
+    if (draftError) return error(response, 400, draftError);
     const encoded = JSON.stringify(workspace);
-    if (Buffer.byteLength(encoded, 'utf8') > 1_500_000) return error(response, 413, 'The timetable workspace is too large.');
-    const saved = await db.query(`INSERT INTO external_timetable_workspaces(user_id,workspace,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(user_id) DO UPDATE SET workspace=EXCLUDED.workspace,updated_at=NOW() RETURNING updated_at AS "updatedAt"`, [request.actor.user.id,encoded]);
-    return response.json({ saved: true, updatedAt: saved.rows[0].updatedAt });
+    if (Buffer.byteLength(encoded, 'utf8') > TIMETABLE_WORKSPACE_MAX_BYTES) return error(response, 413, 'The timetable workspace is too large. Remove unused records before saving.');
+    const hasExpectation = Object.prototype.hasOwnProperty.call(request.body || {}, 'expectedUpdatedAt');
+    const expectedUpdatedAt = hasExpectation ? isoOrNull(request.body.expectedUpdatedAt) : undefined;
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(`SELECT workspace,updated_at AS "updatedAt" FROM external_timetable_workspaces WHERE user_id=$1 FOR UPDATE`, [request.actor.user.id]);
+      const currentUpdatedAt = isoOrNull(current.rows[0]?.updatedAt);
+      if (hasExpectation && currentUpdatedAt !== expectedUpdatedAt) {
+        await client.query('ROLLBACK');
+        return response.status(409).json({
+          error: { code: 'workspace_conflict', message: 'This workspace was saved from another tab or device after you loaded it. Review the latest copy before saving again.' },
+          workspace: current.rows[0]?.workspace || EMPTY_TIMETABLE_WORKSPACE,
+          updatedAt: current.rows[0]?.updatedAt || null,
+        });
+      }
+      const saved = await client.query(`INSERT INTO external_timetable_workspaces(user_id,workspace,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(user_id) DO UPDATE SET workspace=EXCLUDED.workspace,updated_at=NOW() RETURNING updated_at AS "updatedAt"`, [request.actor.user.id, encoded]);
+      await client.query('COMMIT');
+      return response.json({ saved: true, updatedAt: saved.rows[0].updatedAt, validation: validateTimetableWorkspace(workspace) });
+    } catch {
+      await client.query('ROLLBACK').catch(() => {});
+      return error(response, 503, 'The timetable workspace could not be saved. Your changes are kept in this browser; try again shortly.');
+    } finally {
+      client.release();
+    }
   });
 
   router.get('/external-timetable-clients', async (request, response) => {
@@ -953,7 +983,7 @@ export function createManagementRouter() {
               WHERE c.organization_id=$1 AND c.archived_at IS NULL
           ) x) "centralCourses",
           (SELECT COALESCE(json_agg(x ORDER BY x.code), '[]') FROM (SELECT co.id, co.semester_id AS "semesterId", co.department_id AS "departmentId", COALESCE(custom.code,c.code) code, COALESCE(custom.title,c.title) title FROM course_offerings co JOIN courses c ON c.id = co.course_id LEFT JOIN department_course_customizations custom ON custom.course_id=c.id AND custom.department_id=co.department_id WHERE co.organization_id = $1 AND ($2::uuid[] IS NULL OR co.department_id = ANY($2)) AND co.archived_at IS NULL AND c.archived_at IS NULL) x) offerings,
-          (SELECT COALESCE(json_agg(x ORDER BY x."createdAt" DESC, x.name), '[]') FROM (SELECT t.id, p.name, p.registration_number AS "registrationNumber", p.created_at AS "createdAt", p.id AS "personId", t.department_id AS "departmentId", d.code AS "departmentCode", d.name AS "departmentName", t.specialization,t.scheduling_type AS "schedulingType", u.email, ARRAY(SELECT tq.course_id::text FROM teacher_course_qualifications tq JOIN courses c ON c.id=tq.course_id WHERE tq.teacher_id=t.id AND c.archived_at IS NULL) AS "approvedCourseIds", ARRAY(SELECT tq.course_id::text FROM teacher_course_qualifications tq JOIN courses c ON c.id=tq.course_id WHERE tq.teacher_id=t.id AND c.archived_at IS NULL AND c.department_id=t.department_id) AS "primaryCourseIds", ARRAY(SELECT tq.course_id::text FROM teacher_course_qualifications tq JOIN courses c ON c.id=tq.course_id WHERE tq.teacher_id=t.id AND c.archived_at IS NULL AND c.department_id<>t.department_id) AS "secondaryCourseIds", ARRAY(SELECT DISTINCT assignment.course_id::text FROM teacher_course_assignments assignment JOIN academic_semesters active ON active.id=assignment.semester_id AND active.is_active AND active.archived_at IS NULL WHERE assignment.teacher_id=t.id AND assignment.organization_id=t.organization_id AND assignment.archived_at IS NULL) AS "activeCourseIds" FROM teachers t JOIN people p ON p.id=t.person_id JOIN departments d ON d.id=t.department_id LEFT JOIN "user" u ON u.id=t.user_id WHERE t.organization_id=$1 AND ($2::uuid[] IS NULL OR t.department_id=ANY($2) OR EXISTS(SELECT 1 FROM teacher_course_qualifications tq JOIN courses qc ON qc.id=tq.course_id WHERE tq.teacher_id=t.id AND qc.archived_at IS NULL AND qc.department_id=ANY($2))) AND t.archived_at IS NULL) x) teachers,
+          (SELECT COALESCE(json_agg(x ORDER BY x."createdAt" DESC, x.name), '[]') FROM (SELECT t.id, p.name, p.registration_number AS "registrationNumber", p.created_at AS "createdAt", p.id AS "personId", t.department_id AS "departmentId", d.code AS "departmentCode", d.name AS "departmentName", t.specialization,t.scheduling_type AS "schedulingType", t.preferred_start_time::text AS "preferredStart", t.preferred_end_time::text AS "preferredEnd", t.preference_priority AS "preferencePriority", u.email, ARRAY(SELECT tq.course_id::text FROM teacher_course_qualifications tq JOIN courses c ON c.id=tq.course_id WHERE tq.teacher_id=t.id AND c.archived_at IS NULL) AS "approvedCourseIds", ARRAY(SELECT tq.course_id::text FROM teacher_course_qualifications tq JOIN courses c ON c.id=tq.course_id WHERE tq.teacher_id=t.id AND c.archived_at IS NULL AND c.department_id=t.department_id) AS "primaryCourseIds", ARRAY(SELECT tq.course_id::text FROM teacher_course_qualifications tq JOIN courses c ON c.id=tq.course_id WHERE tq.teacher_id=t.id AND c.archived_at IS NULL AND c.department_id<>t.department_id) AS "secondaryCourseIds", ARRAY(SELECT DISTINCT assignment.course_id::text FROM teacher_course_assignments assignment JOIN academic_semesters active ON active.id=assignment.semester_id AND active.is_active AND active.archived_at IS NULL WHERE assignment.teacher_id=t.id AND assignment.organization_id=t.organization_id AND assignment.archived_at IS NULL) AS "activeCourseIds" FROM teachers t JOIN people p ON p.id=t.person_id JOIN departments d ON d.id=t.department_id LEFT JOIN "user" u ON u.id=t.user_id WHERE t.organization_id=$1 AND ($2::uuid[] IS NULL OR t.department_id=ANY($2) OR EXISTS(SELECT 1 FROM teacher_course_qualifications tq JOIN courses qc ON qc.id=tq.course_id WHERE tq.teacher_id=t.id AND qc.archived_at IS NULL AND qc.department_id=ANY($2))) AND t.archived_at IS NULL) x) teachers,
           (SELECT COALESCE(json_agg(x ORDER BY x."courseId",x.role), '[]') FROM (SELECT assignment.teacher_id AS "teacherId",assignment.course_id AS "courseId",assignment.semester_id AS "semesterId",assignment.role FROM teacher_course_assignments assignment JOIN academic_semesters semester ON semester.id=assignment.semester_id WHERE assignment.organization_id=$1 AND assignment.archived_at IS NULL AND semester.is_active AND ($2::uuid[] IS NULL OR semester.department_id=ANY($2))) x) "teacherCourseAssignments",
           COALESCE((SELECT json_build_object('dayStart',settings.day_start::text,'dayEnd',settings.day_end::text,'breakStart',settings.break_start::text,'breakDurationMinutes',settings.break_duration_minutes) FROM organization_settings settings WHERE settings.organization_id=$1),json_build_object('dayStart','08:00','dayEnd','17:00','breakStart','13:00','breakDurationMinutes',60)) AS "daySettings",
           (SELECT COALESCE(json_agg(x ORDER BY x."courseCode", x."dayOfWeek", x."startTime"), '[]') FROM (
@@ -982,6 +1012,8 @@ export function createManagementRouter() {
           : !request.body?.specialization?.trim() ? 'Teacher specialization is required.' : null)
       : validateAccount(request.body);
     if (validation) return error(response, 400, validation);
+    const preference = teacherTimePreference(request.body);
+    if (preference.error) return error(response, 400, preference.error);
     if (!schedulingOnly && request.body.password !== request.body.confirmPassword) return error(response, 400, 'Teacher passwords do not match.');
     let departmentId = request.body.departmentId;
     const linkedPersonId = request.body.personId || null;
@@ -1005,7 +1037,7 @@ export function createManagementRouter() {
         const personId = linkedPersonId || randomUUID(); const teacherId = randomUUID();
         if (linkedPersonId) await client.query(`UPDATE people SET name=$1,updated_at=NOW() WHERE id=$2`, [request.body.name.trim(), personId]);
         else await client.query(`INSERT INTO people (id, organization_id, department_id, person_type, registration_number, name) VALUES ($1,$2,$3,'faculty',$4,$5)`, [personId, membership.organizationId, departmentId, request.body.registrationNumber.trim(), request.body.name.trim()]);
-        await client.query(`INSERT INTO teachers (id, organization_id, department_id, person_id, user_id, specialization,scheduling_type) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [teacherId, membership.organizationId, departmentId, personId, createdUser?.id || null, request.body.specialization?.trim() || (schedulingOnly ? 'Scheduling record - biometric enrollment pending' : null),request.body.schedulingType==='secondary-capable'?'secondary-capable':'primary']);
+        await client.query(`INSERT INTO teachers (id, organization_id, department_id, person_id, user_id, specialization,scheduling_type,preferred_start_time,preferred_end_time,preference_priority) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [teacherId, membership.organizationId, departmentId, personId, createdUser?.id || null, request.body.specialization?.trim() || (schedulingOnly ? 'Scheduling record - biometric enrollment pending' : null),request.body.schedulingType==='secondary-capable'?'secondary-capable':'primary',preference.start,preference.end,preference.priority]);
         const primaryCourseIds = Array.isArray(request.body.primaryCourseIds) ? [...new Set(request.body.primaryCourseIds)] : (Array.isArray(request.body.courseIds) ? [...new Set(request.body.courseIds)] : []);
         const secondaryCourseIds = Array.isArray(request.body.secondaryCourseIds) ? [...new Set(request.body.secondaryCourseIds)] : [];
         const courseIds = [...new Set([...primaryCourseIds, ...secondaryCourseIds])];
@@ -1080,6 +1112,8 @@ export function createManagementRouter() {
     const primaryCourseIds = Array.isArray(request.body?.primaryCourseIds) ? [...new Set(request.body.primaryCourseIds)] : (Array.isArray(request.body?.courseIds) ? [...new Set(request.body.courseIds)] : []);
     const secondaryCourseIds = Array.isArray(request.body?.secondaryCourseIds) ? [...new Set(request.body.secondaryCourseIds)] : [];
     const courseIds = [...new Set([...primaryCourseIds, ...secondaryCourseIds])];
+    const preference = teacherTimePreference(request.body);
+    if (preference.error) return error(response, 400, preference.error);
     const activeCourseIds = Array.isArray(request.body?.activeCourseIds) ? [...new Set(request.body.activeCourseIds)] : [];
     if (primaryCourseIds.some((courseId) => secondaryCourseIds.includes(courseId))) return error(response, 400, 'A course cannot be both primary and secondary.');
     const client = await db.connect();
@@ -1095,7 +1129,7 @@ export function createManagementRouter() {
         if (primaryCourseIds.some((id) => byId.get(id)?.department_id !== homeDepartment) || secondaryCourseIds.some((id) => byId.get(id)?.department_id === homeDepartment)) { await client.query('ROLLBACK'); return error(response, 400, 'Primary courses must belong to the faculty department; secondary courses must belong to another department.'); }
       }
       await client.query(`UPDATE people SET name=$1,updated_at=NOW() WHERE id=$2`, [name, teacher.rows[0].person_id]);
-      await client.query(`UPDATE teachers SET specialization=$1,scheduling_type=$2 WHERE id=$3`, [request.body?.specialization?.trim() || null, request.body?.schedulingType==='secondary-capable'||secondaryCourseIds.length?'secondary-capable':'primary', request.params.teacherId]);
+      await client.query(`UPDATE teachers SET specialization=$1,scheduling_type=$2,preferred_start_time=$3,preferred_end_time=$4,preference_priority=$5 WHERE id=$6`, [request.body?.specialization?.trim() || null, request.body?.schedulingType==='secondary-capable'||secondaryCourseIds.length?'secondary-capable':'primary',preference.start,preference.end,preference.priority,request.params.teacherId]);
       await client.query(`DELETE FROM teacher_course_qualifications WHERE teacher_id=$1`, [request.params.teacherId]);
       for (const courseId of courseIds) await client.query(`INSERT INTO teacher_course_qualifications(teacher_id,course_id) VALUES($1,$2)`, [request.params.teacherId, courseId]);
       await syncActiveTeacherCourseAssignments(client, { organizationId: scope.membership.organizationId, teacherId: request.params.teacherId, primaryCourseIds, secondaryCourseIds, activeCourseIds });
@@ -1119,7 +1153,7 @@ export function createManagementRouter() {
               AND active_assignment.course_id=assignment.course_id
               AND active_assignment.archived_at IS NULL
           ))`, [request.params.teacherId, teacher.rows[0].department_id]);
-      await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,before_values,after_values) VALUES ($1,$2,$3,'UPDATE_TEACHER_SCHEDULING','teacher',$4,$5::jsonb,$6::jsonb)`, [scope.membership.organizationId, teacher.rows[0].department_id, request.actor.user.id, request.params.teacherId, JSON.stringify({ name: teacher.rows[0].name, specialization: teacher.rows[0].specialization }), JSON.stringify({ name, specialization: request.body?.specialization?.trim() || null, primaryCourseIds, secondaryCourseIds, activeCourseIds })]);
+      await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,before_values,after_values) VALUES ($1,$2,$3,'UPDATE_TEACHER_SCHEDULING','teacher',$4,$5::jsonb,$6::jsonb)`, [scope.membership.organizationId, teacher.rows[0].department_id, request.actor.user.id, request.params.teacherId, JSON.stringify({ name: teacher.rows[0].name, specialization: teacher.rows[0].specialization }), JSON.stringify({ name, specialization: request.body?.specialization?.trim() || null, preferredStart: preference.start, preferredEnd: preference.end, preferencePriority: preference.priority, primaryCourseIds, secondaryCourseIds, activeCourseIds })]);
       await client.query('COMMIT');
       return response.json({ updated: true });
     } catch { await client.query('ROLLBACK'); return error(response, 409, 'Faculty scheduling details could not be updated.'); } finally { client.release(); }
@@ -1230,12 +1264,17 @@ export function createManagementRouter() {
           return response.status(201).json({ ids: semesterIds, kind, departmentsScheduled: semesterIds.length });
         } catch (cause) { await client.query('ROLLBACK'); throw cause; } finally { client.release(); }
       }
-      else if (kind === 'course') {const deliveryType=request.body.deliveryType==='lab'?'lab':'lecture';const schedulingMode=request.body.schedulingMode==='supervised'?'supervised':'timetabled';const credits=deliveryType==='lab'?1:Number(request.body.creditHours);const sessionHours=Number(request.body.sessionHours)||(deliveryType==='lab'?3:credits===3?1.5:credits);const sessionsPerWeek=Number(request.body.sessionsPerWeek)||(deliveryType==='lecture'&&credits===3?2:1);created = await db.query(`INSERT INTO courses (id,organization_id,department_id,code,title,credit_hours,delivery_type,scheduling_mode,session_hours,sessions_per_week) SELECT $1,$2,d.id,$3,$4,$5,$6,$7,$8,$9 FROM departments d WHERE d.id=$10 AND d.organization_id=$2 AND ($11::uuid[] IS NULL OR d.id=ANY($11)) AND d.archived_at IS NULL RETURNING id`, [id,org,request.body.code?.trim().toUpperCase(),request.body.title?.trim(),credits,deliveryType,schedulingMode,sessionHours,sessionsPerWeek,request.body.departmentId,departmentIds]);}
+      else if (kind === 'course') {
+        const { value, error: courseError } = validateCourseCustomization(request.body);
+        if (courseError) return error(response, 400, courseError);
+        const {code,title,creditHours:credits,deliveryType,schedulingMode,sessionHours,sessionsPerWeek} = value;
+        created = await db.query(`INSERT INTO courses (id,organization_id,department_id,code,title,credit_hours,delivery_type,scheduling_mode,session_hours,sessions_per_week) SELECT $1,$2,d.id,$3,$4,$5,$6,$7,$8,$9 FROM departments d WHERE d.id=$10 AND d.organization_id=$2 AND ($11::uuid[] IS NULL OR d.id=ANY($11)) AND d.archived_at IS NULL RETURNING id`, [id,org,code,title,credits,deliveryType,schedulingMode,sessionHours,sessionsPerWeek,request.body.departmentId,departmentIds]);
+      }
       else if (kind === 'timetable') {
         const offeringId = randomUUID();
         const client = await db.connect();
         try { await client.query('BEGIN');
-          const scope = await client.query(`SELECT s.department_id FROM courses c JOIN academic_semesters s ON s.id=$2 AND s.organization_id=c.organization_id AND s.is_active JOIN teachers t ON t.id=$3 AND t.organization_id=c.organization_id JOIN rooms r ON r.id=$4 AND r.organization_id=c.organization_id WHERE c.id=$1 AND c.organization_id=$5 AND c.archived_at IS NULL AND (c.department_id=s.department_id OR EXISTS(SELECT 1 FROM course_offerings linked WHERE linked.course_id=c.id AND linked.department_id=s.department_id) OR EXISTS(SELECT 1 FROM department_course_customizations custom WHERE custom.course_id=c.id AND custom.department_id=s.department_id))`, [request.body.courseId,request.body.semesterId,request.body.teacherId,request.body.roomId,org]);
+          const scope = await client.query(`SELECT s.department_id FROM courses c JOIN academic_semesters s ON s.id=$2 AND s.organization_id=c.organization_id AND s.is_active JOIN teachers t ON t.id=$3 AND t.organization_id=c.organization_id JOIN rooms r ON r.id=$4 AND r.organization_id=c.organization_id AND r.archived_at IS NULL AND ${eligibleTimetableRoomSql} WHERE c.id=$1 AND c.organization_id=$5 AND c.archived_at IS NULL AND (c.department_id=s.department_id OR EXISTS(SELECT 1 FROM course_offerings linked WHERE linked.course_id=c.id AND linked.department_id=s.department_id) OR EXISTS(SELECT 1 FROM department_course_customizations custom WHERE custom.course_id=c.id AND custom.department_id=s.department_id))`, [request.body.courseId,request.body.semesterId,request.body.teacherId,request.body.roomId,org]);
           if (scope.rowCount !== 1 || (departmentIds && !departmentIds.includes(String(scope.rows[0].department_id)))) throw new Error('Invalid timetable relationship.');
           const requestedSectionId = String(request.body.sectionId || '');
           const section = requestedSectionId.startsWith('default-') || !requestedSectionId
@@ -1301,7 +1340,7 @@ export function createManagementRouter() {
           JOIN teacher_course_qualifications q ON q.teacher_id=t.id AND q.course_id=c.id
           JOIN rooms r ON r.id=$4 AND r.organization_id=c.organization_id AND r.archived_at IS NULL
           WHERE c.id=$1 AND c.organization_id=$5 AND c.archived_at IS NULL
-            AND (r.department_id=s.department_id OR r.borrowable OR EXISTS(SELECT 1 FROM room_department_grants g WHERE g.room_id=r.id AND g.department_id=s.department_id AND g.revoked_at IS NULL))`,
+            AND ${eligibleTimetableRoomSql}`,
           [item.courseId,item.semesterId,item.teacherId,item.roomId,actorScope.membership.organizationId]);
         if (resource.rowCount !== 1) throw new Error('A generated course, teacher, room, qualification or sharing approval changed. Generate again.');
         const row = resource.rows[0];
@@ -1393,9 +1432,10 @@ export function createManagementRouter() {
     const scope = await academicSchedulingActor(request);
     if (!scope) return error(response, 403, 'Academic-scheduling access required.');
     const requestedWeekdays = Array.isArray(request.body?.activeWeekdays) ? [...new Set(request.body.activeWeekdays.map(Number))].sort() : null;
-    const activeDays = requestedWeekdays?.length || Number(request.body?.activeDays);
+    const activeDays = requestedWeekdays?.length ?? Number(request.body?.activeDays);
+    if (!Number.isInteger(activeDays) || activeDays < 1 || activeDays > 7) return error(response, 400, 'Choose one to seven active teaching days.');
     const activeWeekdays = requestedWeekdays || Array.from({ length: activeDays }, (_, index) => index + 1);
-    if (!Number.isInteger(activeDays) || activeDays < 1 || activeDays > 5 || activeWeekdays.some((day) => !Number.isInteger(day) || day < 1 || day > 5)) return error(response, 400, 'Choose one to five unique weekdays from Monday through Friday.');
+    if ((requestedWeekdays && requestedWeekdays.length !== request.body.activeWeekdays.length) || activeWeekdays.some((day) => !Number.isInteger(day) || day < 1 || day > 7)) return error(response, 400, 'Choose one to seven unique days from Monday through Sunday.');
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -1919,7 +1959,7 @@ export function createManagementRouter() {
     if (!membership || !membership.attendanceEnabled) return error(response, 403, 'Attendance access is not active.');
     const client = await db.connect();
     try { await client.query('BEGIN');
-      const row = await client.query(`SELECT co.id offering_id,co.policy_id,te.id,te.department_id,te.room_id,te.day_of_week,te.start_time,te.end_time,te.effective_from,te.effective_until,t.id teacher_id,
+      const row = await client.query(`SELECT co.id offering_id,co.policy_id,te.id,te.department_id,te.room_id,te.day_of_week,te.start_time,te.end_time,te.effective_from::text effective_from,te.effective_until::text effective_until,t.id teacher_id,
           semester.active_weekdays,
           COALESCE(os.timezone,'Asia/Karachi') timezone,
           COALESCE(os.day_start::text,'08:00') day_start,COALESCE(os.day_end::text,'17:00') day_end,
@@ -1946,7 +1986,7 @@ export function createManagementRouter() {
       const times=await client.query(`SELECT (($1::date+$2::time) AT TIME ZONE $4) scheduled_start,(($1::date+$3::time) AT TIME ZONE $4) scheduled_end,
         CASE WHEN $5::text='' THEN (($1::date+$2::time) AT TIME ZONE $4) ELSE ($5::timestamp AT TIME ZONE $4) END actual_start,
         CASE WHEN $6::text='' THEN (($1::date+$3::time) AT TIME ZONE $4) ELSE ($6::timestamp AT TIME ZONE $4) END actual_end,
-        CASE WHEN $5::text='' THEN $1::date ELSE $5::timestamp::date END actual_date,
+        (CASE WHEN $5::text='' THEN $1::date ELSE $5::timestamp::date END)::text actual_date,
         EXTRACT(ISODOW FROM CASE WHEN $5::text='' THEN ($1::date+$2::time)::timestamp ELSE $5::timestamp END)::int actual_day_of_week,
         CASE WHEN $5::text='' THEN $2::time ELSE $5::timestamp::time END::text actual_start_time,
         CASE WHEN $6::text='' THEN $3::time ELSE $6::timestamp::time END::text actual_end_time`,[scheduledDate,item.start_time,item.end_time,item.timezone,request.body.actualStart||'',request.body.actualEnd||'']);
@@ -1966,18 +2006,23 @@ export function createManagementRouter() {
         || actualStart.getTime()!==times.rows[0].scheduled_start.getTime()
         || actualEnd.getTime()!==times.rows[0].scheduled_end.getTime();
       if(changed&&!request.body.overrideReason?.trim()){await client.query('ROLLBACK');return error(response,400,'A reason is required for room or time changes.');}
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(item.teacher_id)]);
+      await lockResource(client,'teacher',item.teacher_id);
+      await lockResource(client,'offering',item.offering_id);
+      await lockResource(client,'room',roomId);
+      if(selectedCamera?.id)await lockResource(client,'camera',selectedCamera.id);
+      // A class whose end time has passed must not block this start while the sweep is pending.
+      await expireFinishedSessions(client,{organizationId:membership.organizationId,teacherId:item.teacher_id,roomId,cameraId:selectedCamera?.id||null});
       const teacherActive=await client.query(`SELECT cs.id,cs.actual_end,COALESCE(custom.code,c.code) course_code
           FROM class_sessions cs JOIN course_offerings co ON co.id=cs.offering_id JOIN courses c ON c.id=co.course_id
           LEFT JOIN department_course_customizations custom ON custom.course_id=c.id AND custom.department_id=co.department_id
-         WHERE cs.teacher_id=$1 AND cs.organization_id=$2 AND cs.state='active'
+         WHERE cs.teacher_id=$1 AND cs.organization_id=$2 AND cs.state='active' AND cs.actual_end>NOW()
          LIMIT 1`,[item.teacher_id,membership.organizationId]);
       if(teacherActive.rowCount){await client.query('ROLLBACK');return error(response,409,`You already have an active ${teacherActive.rows[0].course_code} class. Stop it before starting another class, or wait until ${teacherActive.rows[0].actual_end.toISOString()} for automatic timeout.`);}
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(item.offering_id)]);
-      const sequence=await client.query(`SELECT COALESCE(MAX(class_number),0)::int+1 AS "classNumber" FROM class_sessions WHERE offering_id=$1`,[item.offering_id]);
-      const classNumber=sequence.rows[0].classNumber;
-      if(!attendanceTestingMode&&classNumber>16){await client.query('ROLLBACK');return error(response,409,'All 16 classes for this semester have already been scheduled. Open attendance history to review them.');}
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(roomId)]);
+      const sequence=await nextClassNumber(client,item.offering_id);
+      const classNumber=sequence.classNumber;
+      if(!attendanceTestingMode&&sequence.capReached){await client.query('ROLLBACK');return error(response,409,`All ${MAX_CLASSES_PER_OFFERING} classes for this semester have already been held. Rejected or deleted classes do not count. Open attendance history to review them.`);}
+      const roomConflict=await findTimetableRoomConflict(client,{organizationId:membership.organizationId,roomId,offeringId:item.offering_id,actualDate,dayOfWeek:times.rows[0].actual_day_of_week,startTime:times.rows[0].actual_start_time,endTime:times.rows[0].actual_end_time});
+      if(roomConflict){await client.query('ROLLBACK');return error(response,409,`The timetable gives this room to ${roomConflict.course_code} from ${roomConflict.start_time.slice(0,5)} to ${roomConflict.end_time.slice(0,5)}. Choose another room or a time outside that class.`);}
       const occupied=await client.query(`SELECT cs.id,cs.actual_end,r.code room_code
           FROM class_sessions cs JOIN rooms r ON r.id=cs.actual_room_id
          WHERE cs.actual_room_id=$1 AND cs.organization_id=$2 AND cs.state='active' AND cs.actual_end>NOW()
@@ -1991,7 +2036,7 @@ export function createManagementRouter() {
       const roster=await client.query(`INSERT INTO attendance_records (session_id,student_id,status,evidence_status) SELECT $1,ce.student_id,'unresolved','not_seen' FROM course_enrollments ce JOIN course_offerings co ON co.id=ce.offering_id WHERE co.id=(SELECT offering_id FROM timetable_entries WHERE id=$2) AND ce.dropped_at IS NULL RETURNING student_id`,[sessionId,item.id]);
       if(!roster.rowCount){await client.query('ROLLBACK');return error(response,409,'This class roster is empty. Confirm that students are enrolled in this department and that their enrollment year resolves to this semester, then start the class again.');}
       await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'START_CLASS','class_session',$4,$5::jsonb,$6)`,[membership.organizationId,item.department_id,request.actor.user.id,sessionId,JSON.stringify({roomId,actualStart,actualEnd}),request.body.overrideReason?.trim()||null]);
-      await client.query('COMMIT'); return response.status(201).json({sessionId,classNumber,state:'active',roomId,captureMode,cameraId:assignedCameraId,cameraSourceType:selectedCamera?.sourceType||'browser',cameraName:selectedCamera?.name||'This device camera'});
+      await client.query('COMMIT'); return response.status(201).json({sessionId,classNumber,state:'active',roomId,actualStart,actualEnd,captureMode,cameraId:assignedCameraId,cameraSourceType:selectedCamera?.sourceType||'browser',cameraName:selectedCamera?.name||'This device camera'});
     } catch(cause){
       await client.query('ROLLBACK');
       if(cause?.code==='23505'){
@@ -2010,14 +2055,10 @@ export function createManagementRouter() {
     if (!membership || !membership.attendanceEnabled) return error(response, 403, 'Attendance access is not active.');
     const client = await db.connect();
     try { await client.query('BEGIN');
-      const ended = await client.query(`UPDATE class_sessions cs SET state='review',actual_end=NOW(),ended_by_user_id=$1
-        FROM course_offering_teachers cot,teachers t WHERE cs.id=$2 AND cs.organization_id=$3 AND cot.offering_id=cs.offering_id AND t.id=cot.teacher_id AND t.user_id=$1 AND cs.state='active'
-        RETURNING cs.id,cs.department_id`, [request.actor.user.id,request.params.sessionId,membership.organizationId]);
-      if(ended.rowCount!==1){await client.query('ROLLBACK');return error(response,409,'Only your active class can be ended.');}
-      await client.query(`UPDATE attendance_records SET status=CASE WHEN evidence_status='live_match' THEN 'present' ELSE 'absent' END,updated_at=NOW() WHERE session_id=$1 AND status='unresolved'`,[request.params.sessionId]);
-      await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id) VALUES ($1,$2,$3,'END_CLASS','class_session',$4)`,[membership.organizationId,ended.rows[0].department_id,request.actor.user.id,request.params.sessionId]);
+      const ended = await closeClassSession(client,{sessionId:request.params.sessionId,organizationId:membership.organizationId,actorUserId:request.actor.user.id,teacherUserId:request.actor.user.id,automatic:false});
+      if(!ended){await client.query('ROLLBACK');return error(response,409,'Only the teacher who started this active class can stop it.');}
       const roster=await client.query(`SELECT ar.student_id AS id,p.name,p.registration_number AS "registrationNumber",ar.status,ar.evidence_status AS "evidenceStatus",ar.first_seen_at AS "firstSeenAt",ar.best_similarity AS "bestSimilarity" FROM attendance_records ar JOIN people p ON p.id=ar.student_id WHERE ar.session_id=$1 ORDER BY p.name`,[request.params.sessionId]);
-      const summary={total:roster.rowCount,present:roster.rows.filter((student)=>student.status==='present').length,absent:roster.rows.filter((student)=>student.status==='absent').length};
+      const summary={total:roster.rowCount,present:roster.rows.filter((student)=>student.status==='present').length,absent:roster.rows.filter((student)=>student.status==='absent').length,unresolved:roster.rows.filter((student)=>student.status==='unresolved').length};
       await client.query('COMMIT');return response.json({sessionId:request.params.sessionId,state:'review',cameraReleased:true,summary,students:roster.rows});
     }catch{await client.query('ROLLBACK');return error(response,409,'Class could not be ended.');}finally{client.release();}
   });

@@ -18,7 +18,10 @@ export async function runLangGraphObeAgents(input) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || 'The OBE agent service could not complete this review.');
-    if (data.orchestrator !== 'langgraph' || data.summary?.requiresHumanApproval !== true || !Array.isArray(data.agents))
+    if (data.orchestrator !== 'langgraph' || data.summary?.requiresHumanApproval !== true || !Array.isArray(data.agents)
+      || typeof data.version !== 'string' || typeof data.promptVersion !== 'string'
+      || typeof data.modelProvider !== 'string' || typeof data.model !== 'string'
+      || typeof data.calculationVersion !== 'string')
       throw new Error('The OBE agent service returned an invalid governed workflow result.');
     return data;
   } catch (error) {

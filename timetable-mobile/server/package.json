@@ -1,0 +1,9 @@
+{
+  "name": "@iridai/timetable-server",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "jsonwebtoken": "^9.0.3",
+    "stripe": "23.0.0"
+  }
+}

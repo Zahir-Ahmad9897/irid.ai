@@ -43,6 +43,10 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  await expect(path+'/obe','PUT',{revision:0,document},200);
  await expect(path+'/obe','PUT',{revision:0,document},409);
  await expect(path+'/obe/approve','POST',{revision:1},200);
+ const referenceId=randomUUID();
+ await query(`INSERT INTO obe_accreditation_references
+   (id,organization_id,authority,document_code,title,version_label,source_reference,approved_excerpt,state,created_by,approved_by,approved_at)
+   VALUES($1,'a','HEC','HEC-TEST','Controlled fixture','2026','TEST-REF','Approved fixture wording.','approved','admin','admin',NOW())`,[referenceId]);
  const workflow=await expect(path+'/obe/workflows','POST',{workflowType:'accreditation_review'},201);
  assert.equal(workflow.state,'awaiting_review');
  assert.equal(workflow.agentResults.summary.requiresHumanApproval,true);

@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validatePolicy,attendanceSummary,csv} from '../src/academic-policy.js';
-import {calculateAttainment,validateObe,scrutinize} from '../src/obe.js';
+import {calculateAttainment,minimizeObeEvidenceForAgents,validateObe,scrutinize} from '../src/obe.js';
 import {isActiveEntitlement,selectMembership,validateSubscriptionConfig} from '../src/modules.js';
 const rules={minimumAttendance:75,basis:'session',lateCredit:0.5,excused:'exclude',editHours:24,lecture:{mid:25,final:75},lab:{task:100}};
 const doc={outline:'Approved outline',feedback:'',plos:[{code:'P1',description:'Problem solving'}],clos:[{code:'C1',description:'Analysis',plos:['P1']}],questions:[{code:'Q1',clo:'C1',maximum:10}],marks:[{studentId:'s1',question:'Q1',score:8},{studentId:'s2',question:'Q1',score:4}],weeklyPlan:[],cqi:[],studentTarget:50,cohortTarget:60};
-test('attainment uses verified numeric results and cohort denominator',()=>{const r=calculateAttainment(doc,['s1','s2']);assert.equal(r.clos[0].percentage,50);assert.equal(r.clos[0].attained,false);assert.equal(r.plos[0].percentage,50);});
+test('attainment uses verified numeric results and exposes calculation evidence',()=>{const r=calculateAttainment(doc,['s1','s2']);assert.equal(r.clos[0].percentage,50);assert.equal(r.clos[0].attained,false);assert.equal(r.clos[0].attainedStudents,1);assert.equal(r.clos[0].rosterSize,2);assert.deepEqual(r.clos[0].assessedQuestions,['Q1']);assert.match(r.clos[0].explanation,/1 of 2 students/);assert.equal(r.plos[0].percentage,50);assert.deepEqual(r.plos[0].contributions,[{cloCode:'C1',percentage:50,strength:1}]);});
 test('approved direct and indirect weights are applied deterministically',()=>{const r=calculateAttainment({...doc,indirectResults:[{clo:'C1',percentage:80}],calculationPolicy:{directWeight:.75,indirectWeight:.25}},['s1','s2']);assert.equal(r.clos[0].directPercentage,50);assert.equal(r.clos[0].percentage,57.5);});
 test('missing marks remain incomplete rather than zero',()=>{const r=calculateAttainment({...doc,marks:doc.marks.slice(0,1)},['s1','s2']);assert.equal(r.complete,false);assert.equal(r.clos[0].percentage,null);});
 test('marks cannot reference an outside student',()=>assert.throws(()=>calculateAttainment(doc,['s1']),/outside/));
+test('agent evidence contains aggregate attainment without student identifiers or individual scores',()=>{const evidence=minimizeObeEvidenceForAgents(doc,['s1','s2']);assert.deepEqual(evidence.marks,[]);assert.equal(evidence.marksSummary.rosterSize,2);assert.equal(evidence.marksSummary.recordCount,2);assert.equal(evidence.marksSummary.individualRecordsWithheld,true);assert.equal(evidence.attainment.clos[0].percentage,50);assert.equal('students' in evidence.attainment.clos[0],false);assert.equal(JSON.stringify(evidence).includes('s1'),false);assert.equal(JSON.stringify(evidence).includes('s2'),false);});
 test('duplicate marks and out-of-range scores rejected',()=>{assert.throws(()=>validateObe({...doc,marks:[...doc.marks,doc.marks[0]]}));assert.throws(()=>validateObe({...doc,marks:[{...doc.marks[0],score:11}]}));});
 test('invalid mappings and thresholds rejected',()=>{assert.throws(()=>validateObe({...doc,studentTarget:''}));assert.throws(()=>validateObe({...doc,clos:[{...doc.clos[0],plos:['other']}]}));});
 test('paper scrutiny identifies unassessed outcomes',()=>assert.deepEqual(scrutinize({...doc,clos:[...doc.clos,{code:'C2',description:'Other',plos:[]}]}).unassessedClos,['C2']));
