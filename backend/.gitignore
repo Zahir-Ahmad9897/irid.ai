@@ -1,8 +1,9 @@
 __pycache__/
 *.py[cod]
 .venv/
-venv/
 .env
+.env.*
+!.env.example
 models/*.onnx
 .pytest_cache/
 .hypothesis/
@@ -21,6 +22,10 @@ qdrant_storage/
 qdrant_snapshots/
 data/*.json
 data/*.npy
+data/*.npz
+data/*.index
+data/*.pickle
+data/*.pkl
 data/*.faiss
 data/*.bak
 data/local/
@@ -35,6 +40,9 @@ data/exports/
 # Local inference weights and optimized engine artifacts
 models/*.bin
 models/*.engine
+models/**/*.onnx
+models/**/*.bin
+models/**/*.engine
 *.pt
 *.pth
 *.ckpt

@@ -77,6 +77,8 @@ venv.bak/
 
 # Testing / Logs
 .pytest_cache/
+.pytest_tmp/
+.pytest-tmp/
 .hypothesis/
 .mypy_cache/
 .ruff_cache/
@@ -101,6 +103,8 @@ pip-delete-this-directory.txt
 # Models, Caches & Data (Do Not Track)
 # ==============================================================================
 # ONNX model weights (auto-downloaded)
+*.onnx
+*.onnx.data
 backend/models/*.onnx
 backend/models/*.bin
 backend/models/*.engine
@@ -111,6 +115,9 @@ backend/models/*.engine
 *.safetensors
 
 # Application Data (Volumes)
+*.npy
+*.npz
+*.faiss
 backend/data/*.json
 backend/data/*.npy
 backend/data/*.npz
@@ -142,6 +149,17 @@ qdrant_snapshots/
 # ==============================================================================
 # Frontend (Node / React)
 # ==============================================================================
+node_modules/
+.pnpm-store/
+.vite/
+.vite-temp/
+.eslintcache
+*.tsbuildinfo
+# Expo / React Native generated state
+.expo/
+.expo-export*/
+web-build/
+.test-build/
 frontend/node_modules/
 auth-service/node_modules/
 auth-service/.env
@@ -197,6 +215,11 @@ docker-compose.override.yml
 *.sqlite-journal
 *.sqlite-shm
 *.sqlite-wal
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
+*.db-shm
+*.db-wal
 
 # ==============================================================================
 # Temporary / Agent Files
@@ -211,6 +234,7 @@ update_management.py
 
 # Local task notes and source/reference material
 changes_fix.txt
+/changes.txt
 Uetmardan_timetable/
 
 # Local experiments that are not part of the irid.ai product
