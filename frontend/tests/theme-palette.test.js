@@ -18,11 +18,44 @@ const contrast = (first, second) => {
   return (values[0] + 0.05) / (values[1] + 0.05);
 };
 
-test('shared application light theme uses the approved blue palette', () => {
-  assert.match(styles, /--bg-color:\s*#F5F9FF/i);
-  assert.match(styles, /--accent-primary:\s*#2563EB/i);
-  assert.match(styles, /--accent-secondary:\s*#3B82F6/i);
-  assert.match(styles, /--auth-background:\s*#F5F9FF/i);
+const palettes = [
+  ['light', styles.match(/:root\s*\{([^}]+)/)[1]],
+  ['dark', styles.match(/\[data-theme='dark'\]\s*\{([^}]+)/)[1]],
+];
+const ledger = readFileSync(new URL('../src/ledger.css', import.meta.url), 'utf8');
+const tailwind = readFileSync(new URL('../tailwind.config.js', import.meta.url), 'utf8');
+const light = Object.fromEntries([...palettes[0][1].matchAll(/--([\w-]+):\s*(#[a-f\d]{6})/gi)].map(([, key, value]) => [key, value]));
+
+for (const [theme, css] of palettes) {
+  const colors = { ...light, ...Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[a-f\d]{6})/gi)].map(([, key, value]) => [key, value])) };
+  const requireContrast = (ink, paper, minimum) => {
+    assert.ok(colors[ink] && colors[paper], `Missing token for ${ink} on ${paper}`);
+    assert.ok(contrast(colors[ink], colors[paper]) >= minimum, `${ink} on ${paper} requires ${minimum}:1`);
+  };
+  test(`${theme} ledger text, controls, and focus meet their contrast targets`, () => {
+    for (const surface of ['bg-color', 'surface-elevated', 'surface-hover', 'accent-primary-soft']) {
+      for (const color of ['on-surface', 'on-surface-muted', 'on-surface-variant', 'accent-primary']) {
+        requireContrast(color, surface, 4.5);
+      }
+      requireContrast('focus-ring', surface, 3);
+      requireContrast('control-border', surface, 3);
+    }
+    requireContrast('on-primary-text', 'accent-primary', 4.5);
+    requireContrast('on-primary-text', 'accent-primary-hover', 4.5);
+    for (const tone of ['success', 'warning', 'error', 'info']) {
+      requireContrast(`status-${tone}`, `status-${tone}-bg`, 4.5);
+      requireContrast('focus-ring', `status-${tone}-bg`, 3);
+    }
+    assert.ok(contrast(colors['legacy-on-primary'], colors['legacy-primary-fill'] || colors['accent-primary']) >= 4.5);
+    for (const fill of ['danger-fill', 'success-fill']) assert.ok(contrast('FFFFFF', colors[fill]) >= 4.5);
+  });
+}
+
+test('modern and legacy filled controls use the foreground assigned to their fill', () => {
+  assert.match(ledger, /ledger-button--primary\s*\{[^}]*color: var\(--on-primary-text\)/);
+  assert.match(tailwind, /primary: 'var\(--legacy-primary-fill\)'/);
+  assert.match(tailwind, /'on-primary': 'var\(--legacy-on-primary\)'/);
+  assert.match(styles, /\.bg-primary\s*\{\s*color: var\(--legacy-on-primary\)/);
 });
 
 test('authentication uses clean centered cards without split promotional panels', () => {
@@ -36,30 +69,4 @@ test('authentication uses clean centered cards without split promotional panels'
 test('public and shared palettes contain no legacy orange accent', () => {
   const sources = `${styles}\n${landing}\n${publicChrome}`;
   assert.doesNotMatch(sources, /#e38614|#c8730d|#cf8121|#fff3e2|#99580b|#ead3b5|#fffaf2|#fbe8ce|#fff8ee|#f0a13e/i);
-});
-
-test('dark theme uses neutral black surfaces with readable text', () => {
-  assert.match(styles, /\[data-theme='dark'\][\s\S]*--bg-color:\s*#272727/i);
-  assert.match(styles, /\[data-theme='dark'\][\s\S]*--surface-elevated:\s*#353535/i);
-  assert.doesNotMatch(styles.match(/\[data-theme='dark'\][\s\S]*?\n\}/)?.[0] || '', /#0b1220|#111827|#172033|#1e2b40/i);
-  assert.ok(contrast('FFFFFF', '272727') >= 7, 'primary dark text should exceed enhanced contrast');
-  assert.ok(contrast('C3C3C3', '353535') >= 4.5, 'muted dark text should remain readable on cards');
-  assert.match(styles, /\[data-theme='dark'\][\s\S]*--accent-primary:\s*#237A4B/i);
-  assert.match(styles, /\[data-theme='dark'\][\s\S]*--on-primary-text:\s*#FFFFFF/i);
-  assert.ok(contrast('FFFFFF', '237A4B') >= 4.5, 'green dark-theme controls need readable white text');
-});
-
-test('every solid green primary surface enforces white text', () => {
-  assert.match(styles, /\.bg-primary,[\s\S]*\[data-theme='dark'\] \.btn-primary[\s\S]*color:\s*#FFFFFF/);
-});
-
-test('dark theme keeps accent text white and warning notices use theme-aware contrast', () => {
-  assert.match(styles, /\[data-theme='dark'\] \.text-primary,[\s\S]*\.text-status-success[\s\S]*color:\s*#FFFFFF/);
-  assert.match(styles, /\.status-banner-warning[\s\S]*color:\s*#2563EB[\s\S]*background-color:\s*#EAF3FF/);
-  assert.match(styles, /\[data-theme='dark'\] \.status-banner-warning[\s\S]*color:\s*#FFFFFF/);
-});
-
-test('shared secondary buttons have a visible themed surface and dark-mode white text', () => {
-  assert.match(styles, /\.btn-secondary\s*\{[\s\S]*background-color:\s*var\(--accent-primary-soft\)[\s\S]*border:\s*1px solid var\(--accent-primary\)/);
-  assert.match(styles, /\[data-theme='dark'\] \.btn-secondary,[\s\S]*color:\s*#FFFFFF/);
 });

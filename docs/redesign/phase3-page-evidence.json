@@ -1,0 +1,6100 @@
+[
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 320,
+    "theme": "light",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 360,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\login\\phase3\\after-idle-360-light.png",
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "stateFile": "screens\\login\\phase3\\after-error-360-light.png",
+    "stateErrors": [
+      "email:email-error",
+      "password:password-error"
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 768,
+    "theme": "light",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 1280,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\login\\phase3\\after-idle-1280-light.png",
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "stateFile": "screens\\login\\phase3\\after-error-1280-light.png",
+    "stateErrors": [
+      "email:email-error",
+      "password:password-error"
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 1536,
+    "theme": "light",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 320,
+    "theme": "dark",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 360,
+    "theme": "dark",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 768,
+    "theme": "dark",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 1280,
+    "theme": "dark",
+    "filled": false,
+    "file": "screens\\login\\phase3\\after-idle-1280-dark.png",
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "stateFile": "screens\\login\\phase3\\after-error-1280-dark.png",
+    "stateErrors": [
+      "email:email-error",
+      "password:password-error"
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "login",
+    "route": "/login",
+    "role": "visitor",
+    "width": 1536,
+    "theme": "dark",
+    "filled": false,
+    "title": "Sign in to irid.ai",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "OPERATOR SIGN-IN",
+      "Sign in to irid.ai",
+      "Use the account your institution approved for you.",
+      "Email address *",
+      "Password *",
+      "Forgot password?",
+      "Sign in",
+      "INSTITUTION SINGLE SIGN-ON",
+      "Enter your institution email above to use single sign-on, if your institution has set it up.",
+      "Continue with institution sign-in",
+      "No account yet? Request organization or timetable access"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "email",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Show password",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 320,
+    "theme": "light",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\n\n",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 360,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\missing-route\\phase3\\after-idle-360-light.png",
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 768,
+    "theme": "light",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\n\n",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 1280,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\missing-route\\phase3\\after-idle-1280-light.png",
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\nH",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 1536,
+    "theme": "light",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\nH",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 320,
+    "theme": "dark",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\n\n",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 360,
+    "theme": "dark",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 768,
+    "theme": "dark",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\n\n",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 1280,
+    "theme": "dark",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\nH",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "missing-route",
+    "route": "/missing-route",
+    "role": "visitor",
+    "width": 1536,
+    "theme": "dark",
+    "filled": false,
+    "title": "This address does not exist",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "PAGE NOT FOUND",
+      "This address does not exist",
+      "Check the address, or go back to where you started.",
+      "Requested: /missing-route",
+      "Go to the home page"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Go to the home page",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Identity & academics",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Timetable intelligence",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Trust architecture",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Sign in",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Request an account",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nINSTITUTION INTELLIGENCE\nH",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 320,
+    "theme": "light",
+    "filled": false,
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 360,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\obe\\phase3\\after-sparse-360-light.png",
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 768,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\obe\\phase3\\after-sparse-768-light.png",
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 1280,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\obe\\phase3\\after-sparse-1280-light.png",
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 1536,
+    "theme": "light",
+    "filled": false,
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 320,
+    "theme": "dark",
+    "filled": false,
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 360,
+    "theme": "dark",
+    "filled": false,
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 768,
+    "theme": "dark",
+    "filled": false,
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 1280,
+    "theme": "dark",
+    "filled": false,
+    "file": "screens\\obe\\phase3\\after-sparse-1280-dark.png",
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "obe",
+    "route": "/obe",
+    "role": "org_admin",
+    "width": 1536,
+    "theme": "dark",
+    "filled": false,
+    "title": "Outcome based education",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 4,
+    "visibleText": [
+      "ACADEMIC QUALITY WORKSPACE",
+      "Outcome based education",
+      "Manage course outcomes, evidence and academic approval within irid.ai.",
+      "Governed academic records",
+      "01",
+      "Define outcomes",
+      "02",
+      "Collect evidence",
+      "03",
+      "Review & improve",
+      "INSTITUTIONAL OBE CONTROL CENTRE"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "STEP 1\nCreate a program\nRegister the academic award and",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 2\nDefine outcomes and curriculum\nCreate a versione",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "STEP 3\nReview and publish\nAuthorize a governed version ",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/academics/obe/governance",
+      "GET /api/management/academics/offerings"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 320,
+    "theme": "light",
+    "filled": false,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 360,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\teaching\\phase3\\after-sparse-360-light.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 768,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\teaching\\phase3\\after-sparse-768-light.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1280,
+    "theme": "light",
+    "filled": false,
+    "file": "screens\\teaching\\phase3\\after-sparse-1280-light.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1536,
+    "theme": "light",
+    "filled": false,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 320,
+    "theme": "dark",
+    "filled": false,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 360,
+    "theme": "dark",
+    "filled": false,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 768,
+    "theme": "dark",
+    "filled": false,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1280,
+    "theme": "dark",
+    "filled": false,
+    "file": "screens\\teaching\\phase3\\after-sparse-1280-dark.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1536,
+    "theme": "dark",
+    "filled": false,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "No courses are linked to your teacher account yet.",
+      "Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.",
+      "Open my tasks",
+      "Read announcements"
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Read announcements",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Open my tasks",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 320,
+    "theme": "light",
+    "filled": true,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 360,
+    "theme": "light",
+    "filled": true,
+    "file": "screens\\teaching\\phase3\\after-filled-360-light.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 768,
+    "theme": "light",
+    "filled": true,
+    "file": "screens\\teaching\\phase3\\after-filled-768-light.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1280,
+    "theme": "light",
+    "filled": true,
+    "file": "screens\\teaching\\phase3\\after-filled-1280-light.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1536,
+    "theme": "light",
+    "filled": true,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#20251F"
+      ],
+      [
+        "--on-surface-variant",
+        "#4D5148"
+      ],
+      [
+        "--on-surface-muted",
+        "#606257"
+      ],
+      [
+        "--bg-color",
+        "#F7F4ED"
+      ],
+      [
+        "--surface-elevated",
+        "#FFFFFF"
+      ],
+      [
+        "--accent-primary",
+        "#76530F"
+      ],
+      [
+        "--on-primary-text",
+        "#FFFFFF"
+      ],
+      [
+        "--status-success",
+        "#28583E"
+      ],
+      [
+        "--status-error",
+        "#9D3534"
+      ],
+      [
+        "--status-warning",
+        "#714B0B"
+      ],
+      [
+        "--status-info",
+        "#36576A"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 320,
+    "theme": "dark",
+    "filled": true,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 360,
+    "theme": "dark",
+    "filled": true,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 768,
+    "theme": "dark",
+    "filled": true,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\nirid.ai\nHome / My teaching schedul",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1280,
+    "theme": "dark",
+    "filled": true,
+    "file": "screens\\teaching\\phase3\\after-filled-1280-dark.png",
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  },
+  {
+    "slug": "teaching",
+    "route": "/teaching",
+    "role": "teacher",
+    "width": 1536,
+    "theme": "dark",
+    "filled": true,
+    "title": "My classes",
+    "headings": 1,
+    "overflow": 0,
+    "tableCount": 0,
+    "visibleText": [
+      "My classes",
+      "Start with the timetable defaults, or change the room and time for one class.",
+      "AUD101",
+      "Sample course",
+      "Audit department",
+      "Semester 1",
+      "Section A",
+      "Monday 09:00–10:00 · R01 — Sample room",
+      "Start class",
+      "Attendance by class",
+      "No class attendance has been recorded yet."
+    ],
+    "colors": [
+      [
+        "--on-surface",
+        "#F3EFE5"
+      ],
+      [
+        "--on-surface-variant",
+        "#D5D2C6"
+      ],
+      [
+        "--on-surface-muted",
+        "#B6B5A7"
+      ],
+      [
+        "--bg-color",
+        "#191B18"
+      ],
+      [
+        "--surface-elevated",
+        "#242722"
+      ],
+      [
+        "--accent-primary",
+        "#D5B16A"
+      ],
+      [
+        "--on-primary-text",
+        "#241D11"
+      ],
+      [
+        "--status-success",
+        "#A6D1AE"
+      ],
+      [
+        "--status-error",
+        "#F4ABA6"
+      ],
+      [
+        "--status-warning",
+        "#E5C281"
+      ],
+      [
+        "--status-info",
+        "#AECAD9"
+      ]
+    ],
+    "focus": [
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Activity log",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content\n\nirid.ai\n\nACTIVE INSTITUTION\n\nAudi",
+        "main": false,
+        "visible": false,
+        "focusVisible": false,
+        "skip": false
+      },
+      {
+        "control": "Skip to main content",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": true
+      },
+      {
+        "control": "Start class",
+        "main": true,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      },
+      {
+        "control": "Overview",
+        "main": false,
+        "visible": true,
+        "focusVisible": true,
+        "skip": false
+      }
+    ],
+    "console": [],
+    "api": [
+      "GET /api/auth/get-session",
+      "GET /api/management/context",
+      "GET /api/management/notifications",
+      "GET /api/management/teacher/schedule"
+    ]
+  }
+]

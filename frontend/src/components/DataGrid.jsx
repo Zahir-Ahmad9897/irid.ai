@@ -1,6 +1,7 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { SkeletonRow } from './ui.jsx';
+import { Button, EmptyState, Field, Select, Table } from './ledger.jsx';
 import { toCSV } from '../csv.js';
 
 const PAGE_SIZE = 10;
@@ -44,7 +45,6 @@ export default function DataGrid({
   showPagination = true,
 }) {
   const [page, setPage] = useState(1);
-  const searchId = useId();
   const activePage = serverPagination?.page || page;
   const totalPages = serverPagination?.totalPages || Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const totalResults = serverPagination?.total ?? rows.length;
@@ -65,90 +65,83 @@ export default function DataGrid({
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-sm p-md border-b border-border-subtle">
         {onSearchChange && (
-          <div className="relative flex-1 min-w-[200px]">
-            <label htmlFor={searchId} className="sr-only">{searchPlaceholder}</label>
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-muted" />
-            <input
-              id={searchId}
-              type="text"
-              value={search}
-              onChange={(e) => {
-                onSearchChange(e.target.value);
-                setPage(1);
-              }}
-              placeholder={searchPlaceholder}
-              className="w-full min-h-[44px] pl-9 pr-md py-2 rounded-lg input-flat text-body-sm"
-            />
-          </div>
+          <Field
+            label={searchPlaceholder}
+            hideLabel
+            value={search}
+            onChange={(e) => {
+              onSearchChange(e.target.value);
+              setPage(1);
+            }}
+            placeholder={searchPlaceholder}
+            className="flex-1 min-w-[min(100%,200px)]"
+          />
         )}
 
         {filters && (
-          <select
+          <Select
+            label={filters.label}
+            hideLabel
             value={filters.value}
             onChange={(e) => {
               filters.onChange(e.target.value);
               setPage(1);
             }}
-            className="px-md py-2 rounded-lg input-flat text-body-sm min-h-[44px]"
-            aria-label={filters.label}
+            className="max-w-full"
           >
             {filters.options.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         )}
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={() => onExport ? onExport() : downloadCSV(rows, columns, exportFilename)}
           disabled={rows.length === 0}
-          className="inline-flex items-center gap-sm px-md py-2 min-h-[44px] rounded-lg text-body-sm font-medium border border-border-subtle text-on-surface hover:bg-surface-hover transition-colors disabled:opacity-40"
         >
-          <Download className="w-4 h-4" />
+          <Download aria-hidden="true" />
           {onExport ? 'Export all matching records' : serverPagination ? 'Export current page' : 'Export CSV'}
-        </button>
+        </Button>
       </div>
 
       {/* Table */}
-      <div className="max-h-[70vh] overflow-auto overscroll-contain">
-        <table className="w-full text-left">
-          <caption className="sr-only">Data results</caption>
-          <thead className="sticky top-0 z-10 bg-surface-elevated shadow-[0_1px_0_var(--border-subtle)]">
-            <tr className="border-b border-border-subtle">
-              {columns.map((c) => (
-                <th key={c.key} className="px-md py-sm text-label-sm text-on-surface-variant whitespace-nowrap">
-                  {c.label}
-                </th>
-              ))}
+      <Table caption="Data results" hideCaption className="max-h-[70vh]">
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.key} scope="col">
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {loading &&
+            Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} cols={columns.length} />)}
+
+          {!loading && paged.length === 0 && (
+            <tr>
+              <td colSpan={columns.length}>
+                <EmptyState title="No matching results." />
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {loading &&
-              Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} cols={columns.length} />)}
+          )}
 
-            {!loading && paged.length === 0 && (
-              <tr>
-                <td colSpan={columns.length} className="px-md py-xl text-center text-body-sm text-on-surface-muted">
-                  No matching results.
-                </td>
+          {!loading &&
+            paged.map((row, i) => (
+              <tr key={row.id ?? i}>
+                {columns.map((c) => (
+                  <td key={c.key}>
+                    {c.render ? c.render(row) : row[c.key]}
+                  </td>
+                ))}
               </tr>
-            )}
-
-            {!loading &&
-              paged.map((row, i) => (
-                <tr key={row.id ?? i} className="border-b border-border-subtle/60 hover:bg-surface-hover transition-colors">
-                  {columns.map((c) => (
-                    <td key={c.key} className="px-md py-sm text-body-sm text-on-surface whitespace-nowrap">
-                      {c.render ? c.render(row) : row[c.key]}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
+            ))}
+        </tbody>
+      </Table>
 
       {/* Pagination — large tap targets per Fitts's Law */}
       {showPagination && !loading && rows.length > 0 && (

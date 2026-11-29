@@ -95,10 +95,10 @@ function Navigation({ onNavigate, showMenus = true, controlIdPrefix = 'desktop' 
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
-      <div className="flex h-16 items-center gap-md border-b border-border-subtle px-md">
+      <NavLink to="/welcome" onClick={onNavigate} aria-label="irid.ai welcome" className="flex h-16 items-center gap-md border-b border-border-subtle px-md">
         <img src="/irid.ai-logo.png" alt="" className="h-10 w-10 rounded-full object-cover" />
         <p className="brand-wordmark text-[18px] font-bold leading-tight text-primary">irid.ai</p>
-      </div>
+      </NavLink>
 
       {showMenus && !['super_admin', 'external_user'].includes(role) && (
         <div className="border-b border-border-subtle p-md">
@@ -136,8 +136,8 @@ function Navigation({ onNavigate, showMenus = true, controlIdPrefix = 'desktop' 
 
       {showMenus ? <nav aria-label="Primary" className="flex-grow overflow-y-auto px-sm py-md">
         {groups.map((group) => (
-          <section key={group.label} aria-labelledby={`nav-${group.label.replace(/\s+/g, '-').toLowerCase()}`} className="mb-md">
-            <h2 id={`nav-${group.label.replace(/\s+/g, '-').toLowerCase()}`} className="px-md pb-xs text-caption font-semibold uppercase tracking-wider text-on-surface-muted">
+          <section key={group.label} aria-labelledby={`${controlIdPrefix}-nav-${group.label.replace(/\s+/g, '-').toLowerCase()}`} className="mb-md">
+            <h2 id={`${controlIdPrefix}-nav-${group.label.replace(/\s+/g, '-').toLowerCase()}`} className="px-md pb-xs text-caption font-semibold uppercase tracking-wider text-on-surface-muted">
               {t(group.label)}
             </h2>
             <ul className="flex flex-col gap-xs">
@@ -193,7 +193,9 @@ export default function Sidebar() {
   const drawerRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
-  const { accessContext } = useAuth();
+  const { accessContext, role } = useAuth();
+  const currentGroup = NAV_GROUPS.find(group => group.items.some(item => item.to === location.pathname && item.roles.includes(role)));
+  const currentItem = currentGroup?.items.find(item => item.to === location.pathname && item.roles.includes(role));
   const organization = activeOrganization(accessContext);
 
   useEffect(() => setOpen(false), [location.pathname]);
@@ -206,12 +208,17 @@ export default function Sidebar() {
         buttonRef.current?.focus();
       }
     };
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const closeOnDesktop = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener('change', closeOnDesktop);
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     main?.setAttribute('inert', '');
     drawerRef.current?.querySelector('a, select, button')?.focus();
     window.addEventListener('keydown', close);
     return () => {
-      document.body.style.overflow = '';
+      desktop.removeEventListener('change', closeOnDesktop);
+      document.body.style.overflow = previousOverflow;
       main?.removeAttribute('inert');
       window.removeEventListener('keydown', close);
     };
@@ -220,7 +227,7 @@ export default function Sidebar() {
   return (
     <>
       <aside className="fixed left-0 top-0 z-50 hidden h-screen w-52 border-r border-border-subtle lg:block flat-sidebar" aria-label="Account sidebar">
-        <Navigation showMenus={false} />
+        <Navigation />
       </aside>
       <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between border-b border-border-subtle bg-background px-md lg:hidden">
         <div className="flex min-w-0 items-center gap-sm">
@@ -228,7 +235,7 @@ export default function Sidebar() {
           <img src="/irid.ai-logo.png" alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
           <div className="min-w-0">
             <span className="brand-wordmark block font-bold text-primary">irid.ai</span>
-            <span className="block truncate text-caption text-on-surface-muted">{organization?.organizationName || 'Institution operations'}</span>
+            <span className="block truncate text-caption text-on-surface-muted">{currentItem ? <span aria-current="page">{currentGroup.label} / {currentItem.roleLabels?.[role] || currentItem.label}</span> : organization?.organizationName || 'Institution operations'}</span>
           </div>
         </div>
         <button ref={buttonRef} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="mobile-navigation" aria-label={open ? 'Close menu' : 'Open menu'} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg hover:bg-surface-hover">

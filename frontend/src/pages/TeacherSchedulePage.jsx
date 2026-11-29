@@ -9,6 +9,7 @@ import {
   XCircle,
   Ban,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import StatusBanner from "../components/StatusBanner.jsx";
 import { ATTENDANCE_STATUSES, REASON_REQUIRED_STATUSES, acceptedByCamera, evidenceLabel, reviewBlocker, reviewSummary } from "../lib/attendanceReview.js";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
@@ -583,7 +584,12 @@ export default function TeacherSchedulePage() {
           </section>
         ) : (
           <div className="flat-card p-xl text-center text-on-surface-muted">
-            No approved or scheduled courses are linked to this teacher account.
+            <p className="font-semibold text-on-surface">No courses are linked to your teacher account yet.</p>
+            <p className="mt-xs">Your department administrator assigns courses to your profile. Check your tasks for pending requests, or read announcements for scheduling updates.</p>
+            <div className="mt-md flex flex-wrap justify-center gap-sm">
+              <Link to="/tasks" className="ledger-button ledger-button--primary">Open my tasks</Link>
+              <Link to="/announcements" className="ledger-button ledger-button--secondary">Read announcements</Link>
+            </div>
           </div>
         ))}
       </div>

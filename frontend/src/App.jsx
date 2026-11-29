@@ -1,5 +1,4 @@
-import AcademicWorkspace from './pages/AcademicWorkspace.jsx';
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { LocaleProvider } from './context/LocaleContext.jsx';
@@ -9,29 +8,31 @@ import Sidebar from './components/Sidebar.jsx';
 import AppHeader from './components/AppHeader.jsx';
 import AppFooter from './components/AppFooter.jsx';
 import LoginPage from './pages/LoginPage.jsx';
-import AccountRecoveryPage from './pages/AccountRecoveryPage.jsx';
-import TwoFactorPage from './pages/TwoFactorPage.jsx';
-import DashboardPage from './pages/DashboardPage.jsx';
-import MyTasksPage from './pages/MyTasksPage.jsx';
-import LogsPage from './pages/LogsPage.jsx';
-import IncidentsPage from './pages/IncidentsPage.jsx';
-import EnrollPage from './pages/EnrollPage.jsx';
-import BulkEnrollPage from './pages/BulkEnrollPage.jsx';
-import RecognizePage from './pages/RecognizePage.jsx';
-import LivePage from './pages/LivePage.jsx';
-import EntitiesPage from './pages/EntitiesPage.jsx';
-import AdministrationPage from './pages/AdministrationPage.jsx';
-import SemesterSchedulingPage from './pages/SemesterSchedulingPage.jsx';
-import TeacherSchedulePage from './pages/TeacherSchedulePage.jsx';
-import GradebookPage from './pages/GradebookPage.jsx';
-import AnnouncementsPage from './pages/AnnouncementsPage.jsx';
-import AttendancePage from './pages/AttendancePage.jsx';
-import ReportsPage from './pages/ReportsPage.jsx';
-import SignupPage from './pages/SignupPage.jsx';
-import TimetableProductPage from './pages/TimetableProductPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
-import WelcomePage from './pages/WelcomePage.jsx';
 import { PublicFooter, PublicHeader } from './components/PublicSiteChrome.jsx';
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
+const AcademicWorkspace = lazy(() => import('./pages/AcademicWorkspace.jsx'));
+const AccountRecoveryPage = lazy(() => import('./pages/AccountRecoveryPage.jsx'));
+const TwoFactorPage = lazy(() => import('./pages/TwoFactorPage.jsx'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
+const MyTasksPage = lazy(() => import('./pages/MyTasksPage.jsx'));
+const LogsPage = lazy(() => import('./pages/LogsPage.jsx'));
+const IncidentsPage = lazy(() => import('./pages/IncidentsPage.jsx'));
+const EnrollPage = lazy(() => import('./pages/EnrollPage.jsx'));
+const BulkEnrollPage = lazy(() => import('./pages/BulkEnrollPage.jsx'));
+const RecognizePage = lazy(() => import('./pages/RecognizePage.jsx'));
+const LivePage = lazy(() => import('./pages/LivePage.jsx'));
+const EntitiesPage = lazy(() => import('./pages/EntitiesPage.jsx'));
+const AdministrationPage = lazy(() => import('./pages/AdministrationPage.jsx'));
+const SemesterSchedulingPage = lazy(() => import('./pages/SemesterSchedulingPage.jsx'));
+const TeacherSchedulePage = lazy(() => import('./pages/TeacherSchedulePage.jsx'));
+const GradebookPage = lazy(() => import('./pages/GradebookPage.jsx'));
+const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage.jsx'));
+const AttendancePage = lazy(() => import('./pages/AttendancePage.jsx'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage.jsx'));
+const SignupPage = lazy(() => import('./pages/SignupPage.jsx'));
+const TimetableProductPage = lazy(() => import('./pages/TimetableProductPage.jsx'));
+const WelcomePage = lazy(() => import('./pages/WelcomePage.jsx'));
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
@@ -72,6 +73,7 @@ function AppShell() {
       {isAuthenticated && <Sidebar />}
       {isAuthenticated && <AppHeader />}
       <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-52 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
+        <Suspense fallback={<p role="status" className="p-lg text-body-sm text-on-surface-variant">Loading page…</p>}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/two-factor" element={<TwoFactorPage />} />
@@ -151,8 +153,9 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </main>
       {isAuthenticated && <AppFooter />}
       {!isAuthenticated && <PublicFooter />}

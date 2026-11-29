@@ -1,0 +1,380 @@
+[
+  {
+    "width": 320,
+    "theme": "light",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#815715",
+      "bg-color": "#F7F4ED",
+      "surface-elevated": "#FFFFFF",
+      "accent-primary-soft": "#F2E6CE",
+      "control-border": "#887F6A",
+      "status-success": "#28583E",
+      "status-success-bg": "#E4EFE5",
+      "status-warning": "#714B0B",
+      "status-warning-bg": "#F7E9C9",
+      "status-error": "#9D3534",
+      "status-error-bg": "#F8E6E4",
+      "status-info": "#36576A",
+      "status-info-bg": "#E6EEF3"
+    },
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 360,
+    "theme": "light",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#815715",
+      "bg-color": "#F7F4ED",
+      "surface-elevated": "#FFFFFF",
+      "accent-primary-soft": "#F2E6CE",
+      "control-border": "#887F6A",
+      "status-success": "#28583E",
+      "status-success-bg": "#E4EFE5",
+      "status-warning": "#714B0B",
+      "status-warning-bg": "#F7E9C9",
+      "status-error": "#9D3534",
+      "status-error-bg": "#F8E6E4",
+      "status-info": "#36576A",
+      "status-info-bg": "#E6EEF3"
+    },
+    "file": "sheet-360-light.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#815715",
+      "bg-color": "#F7F4ED",
+      "surface-elevated": "#FFFFFF",
+      "accent-primary-soft": "#F2E6CE",
+      "control-border": "#887F6A",
+      "status-success": "#28583E",
+      "status-success-bg": "#E4EFE5",
+      "status-warning": "#714B0B",
+      "status-warning-bg": "#F7E9C9",
+      "status-error": "#9D3534",
+      "status-error-bg": "#F8E6E4",
+      "status-info": "#36576A",
+      "status-info-bg": "#E6EEF3"
+    },
+    "file": "sheet-768-light.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 1280,
+    "theme": "light",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#815715",
+      "bg-color": "#F7F4ED",
+      "surface-elevated": "#FFFFFF",
+      "accent-primary-soft": "#F2E6CE",
+      "control-border": "#887F6A",
+      "status-success": "#28583E",
+      "status-success-bg": "#E4EFE5",
+      "status-warning": "#714B0B",
+      "status-warning-bg": "#F7E9C9",
+      "status-error": "#9D3534",
+      "status-error-bg": "#F8E6E4",
+      "status-info": "#36576A",
+      "status-info-bg": "#E6EEF3"
+    },
+    "file": "primitive-sheet.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 1536,
+    "theme": "light",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#815715",
+      "bg-color": "#F7F4ED",
+      "surface-elevated": "#FFFFFF",
+      "accent-primary-soft": "#F2E6CE",
+      "control-border": "#887F6A",
+      "status-success": "#28583E",
+      "status-success-bg": "#E4EFE5",
+      "status-warning": "#714B0B",
+      "status-warning-bg": "#F7E9C9",
+      "status-error": "#9D3534",
+      "status-error-bg": "#F8E6E4",
+      "status-info": "#36576A",
+      "status-info-bg": "#E6EEF3"
+    },
+    "file": "sheet-1536-light.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 320,
+    "theme": "dark",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#E6C683",
+      "bg-color": "#191B18",
+      "surface-elevated": "#242722",
+      "accent-primary-soft": "#3D3321",
+      "control-border": "#8C8D7B",
+      "status-success": "#A6D1AE",
+      "status-success-bg": "#293D2F",
+      "status-warning": "#E5C281",
+      "status-warning-bg": "#40341F",
+      "status-error": "#F4ABA6",
+      "status-error-bg": "#482D2C",
+      "status-info": "#AECAD9",
+      "status-info-bg": "#2C3C46"
+    },
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 360,
+    "theme": "dark",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#E6C683",
+      "bg-color": "#191B18",
+      "surface-elevated": "#242722",
+      "accent-primary-soft": "#3D3321",
+      "control-border": "#8C8D7B",
+      "status-success": "#A6D1AE",
+      "status-success-bg": "#293D2F",
+      "status-warning": "#E5C281",
+      "status-warning-bg": "#40341F",
+      "status-error": "#F4ABA6",
+      "status-error-bg": "#482D2C",
+      "status-info": "#AECAD9",
+      "status-info-bg": "#2C3C46"
+    },
+    "file": "sheet-360-dark.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#E6C683",
+      "bg-color": "#191B18",
+      "surface-elevated": "#242722",
+      "accent-primary-soft": "#3D3321",
+      "control-border": "#8C8D7B",
+      "status-success": "#A6D1AE",
+      "status-success-bg": "#293D2F",
+      "status-warning": "#E5C281",
+      "status-warning-bg": "#40341F",
+      "status-error": "#F4ABA6",
+      "status-error-bg": "#482D2C",
+      "status-info": "#AECAD9",
+      "status-info-bg": "#2C3C46"
+    },
+    "file": "sheet-768-dark.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 1280,
+    "theme": "dark",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#E6C683",
+      "bg-color": "#191B18",
+      "surface-elevated": "#242722",
+      "accent-primary-soft": "#3D3321",
+      "control-border": "#8C8D7B",
+      "status-success": "#A6D1AE",
+      "status-success-bg": "#293D2F",
+      "status-warning": "#E5C281",
+      "status-warning-bg": "#40341F",
+      "status-error": "#F4ABA6",
+      "status-error-bg": "#482D2C",
+      "status-info": "#AECAD9",
+      "status-info-bg": "#2C3C46"
+    },
+    "file": "sheet-1280-dark.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  },
+  {
+    "width": 1536,
+    "theme": "dark",
+    "overflow": 0,
+    "reducedMotion": true,
+    "skeletonDuration": "1e-06s",
+    "required": true,
+    "hint": "Use the code from the register.",
+    "error": "Enter a value of 0 or greater.",
+    "selectError": "Select a reviewer.",
+    "fonts": [
+      "IBM Plex Mono",
+      "Source Sans 3"
+    ],
+    "colors": {
+      "focus-ring": "#E6C683",
+      "bg-color": "#191B18",
+      "surface-elevated": "#242722",
+      "accent-primary-soft": "#3D3321",
+      "control-border": "#8C8D7B",
+      "status-success": "#A6D1AE",
+      "status-success-bg": "#293D2F",
+      "status-warning": "#E5C281",
+      "status-warning-bg": "#40341F",
+      "status-error": "#F4ABA6",
+      "status-error-bg": "#482D2C",
+      "status-info": "#AECAD9",
+      "status-info-bg": "#2C3C46"
+    },
+    "file": "sheet-1536-dark.png",
+    "keyboard": [
+      "toast launch and dismiss",
+      "2px form focus",
+      "tab arrow skip, Home, End, wrap and Enter",
+      "modal launch, focus containment, Escape, close button and focus return"
+    ],
+    "logs": []
+  }
+]

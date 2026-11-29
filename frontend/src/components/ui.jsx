@@ -1,18 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, AlertCircle, Info, X, WifiOff, AlertTriangle } from 'lucide-react';
+import { X, WifiOff, AlertTriangle } from 'lucide-react';
+import { Button, Feedback } from './ledger.jsx';
 
 /* ────────────────────────────────────────────────────────────────────
  * Toast notification center — stackable, auto-dismissing, ARIA live.
  * ──────────────────────────────────────────────────────────────────── */
 const ToastContext = createContext(null);
 let toastSeq = 0;
-
-const TOAST_STYLES = {
-  success: { text: 'text-status-success', bg: 'bg-status-success-bg', border: 'border-status-success-border', Icon: CheckCircle2 },
-  error: { text: 'text-status-error', bg: 'bg-status-error-bg', border: 'border-status-error-border', Icon: AlertCircle },
-  info: { text: 'text-status-info', bg: 'bg-status-info-bg', border: 'border-status-info-border', Icon: Info },
-};
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
@@ -47,32 +42,15 @@ export function ToastProvider({ children }) {
       {children}
       {createPortal(
         <div
-          className="fixed top-lg right-lg z-[100] flex flex-col gap-sm w-full max-w-sm pointer-events-none"
+          className="ledger-notifications"
           role="region"
           aria-label="Notifications"
         >
-          {toasts.map((toast) => {
-            const { text, bg, border, Icon } = TOAST_STYLES[toast.type] || TOAST_STYLES.info;
-            return (
-              <div
-                key={toast.id}
-                role="status"
-                aria-live="polite"
-                className={`pointer-events-auto flex items-start gap-sm rounded-lg px-md py-sm flat-card ${bg} ${text} border-l-2 ${border} animate-slide-up shadow-level-3`}
-              >
-                <Icon className="w-5 h-5 shrink-0 mt-0.5" />
-                <p className="text-body-sm font-medium flex-1">{toast.message}</p>
-                <button
-                  type="button"
-                  onClick={() => dismiss(toast.id)}
-                  className="shrink-0 min-w-[24px] min-h-[24px] opacity-70 hover:opacity-90 transition-all duration-150 ease-in-out motion-reduce:transition-none active:scale-95 cursor-pointer"
-                  aria-label="Dismiss notification"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            );
-          })}
+          {toasts.map(toast => (
+            <Feedback key={toast.id} tone={toast.type} toast dismissLabel="Dismiss notification" onDismiss={() => dismiss(toast.id)}>
+              {toast.message}
+            </Feedback>
+          ))}
         </div>,
         document.body
       )}
@@ -125,72 +103,52 @@ export function NetworkBanner() {
   );
 }
 
-/* ────────────────────────────────────────────────────────────────────
- * Modal — accessible dialog with focus trap-lite (Escape to close, click backdrop)
- * ──────────────────────────────────────────────────────────────────── */
-export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
+export function Dialog({ open, onClose, title, children, footer, size = 'md' }) {
   const ref = useRef(null);
   const titleId = React.useId();
-  const previousFocus = useRef(null);
+  const backdropPressed = useRef(false);
 
   useEffect(() => {
     if (!open) return undefined;
-    previousFocus.current = document.activeElement;
-    const appRoot = document.getElementById('root');
-    appRoot?.setAttribute('inert', '');
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'Tab') {
-        const items = ref.current?.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
-        if (!items?.length) return;
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    ref.current?.focus();
+    const dialog = ref.current;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
     return () => {
-      window.removeEventListener('keydown', onKey);
-      appRoot?.removeAttribute('inert');
-      previousFocus.current?.focus?.();
+      dialog.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl' };
+  }, [open]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-md">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in" onClick={onClose} />
-      <div
-        ref={ref}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={`relative w-full ${widths[size]} flat-card p-lg animate-slide-up outline-none`}
-      >
-        <div className="flex items-start justify-between gap-md mb-md">
-          <h2 id={titleId} className="text-headline-md text-on-surface">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 min-w-[24px] min-h-[24px] p-1.5 rounded-full text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-all duration-150 ease-in-out motion-reduce:transition-none active:scale-95 cursor-pointer"
-            aria-label="Close dialog"
-          >
-            <X className="w-5 h-5" />
-          </button>
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      className={`ledger-dialog ledger-dialog--${size}`}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onPointerDown={event => { backdropPressed.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        if (backdropPressed.current && event.target === event.currentTarget) onClose();
+        backdropPressed.current = false;
+      }}
+    >
+      {open && (
+        <div className="ledger-dialog-content">
+          <div className="ledger-dialog-header">
+            <h2 id={titleId}>{title}</h2>
+            <button type="button" onClick={onClose} className="ledger-icon-button" aria-label="Close dialog">
+              <X aria-hidden="true" />
+            </button>
+          </div>
+          <div>{children}</div>
+          {footer && <div className="ledger-dialog-footer">{footer}</div>}
         </div>
-        <div>{children}</div>
-        {footer && <div className="mt-lg flex justify-end gap-sm">{footer}</div>}
-      </div>
-    </div>,
+      )}
+    </dialog>,
     document.body
   );
 }
+
+export { Dialog as Modal };
 
 /**
  * Destructive-action confirmation modal (Fitts's Law: large, clearly
@@ -198,36 +156,24 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
  */
 export function ConfirmModal({ open, onClose, onConfirm, title, message, confirmLabel = 'Delete', busy = false }) {
   return (
-    <Modal
+    <Dialog
       open={open}
       onClose={onClose}
       title={title}
       footer={
         <>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-w-[110px] min-h-[44px] px-6 py-sm rounded-lg text-body-sm font-medium text-on-surface-variant border border-border-subtle hover:bg-surface-hover hover:opacity-90 transition-all duration-150 ease-in-out motion-reduce:transition-none active:scale-95 cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            aria-disabled={busy}
-            className="min-w-[110px] min-h-[44px] px-6 py-sm rounded-lg text-body-sm font-semibold bg-status-error text-white hover:brightness-110 hover:opacity-90 transition-all duration-150 ease-in-out motion-reduce:transition-none active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
-          >
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" busy={busy} onClick={onConfirm}>
             {busy ? 'Working…' : confirmLabel}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="flex items-start gap-sm">
-        <AlertTriangle className="w-5 h-5 text-status-warning shrink-0 mt-0.5" />
+        <AlertTriangle className="w-5 h-5 text-status-warning shrink-0 mt-0.5" aria-hidden="true" />
         <p className="text-body-sm text-on-surface-variant">{message}</p>
       </div>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -235,12 +181,12 @@ export function ConfirmModal({ open, onClose, onConfirm, title, message, confirm
  * Skeleton loaders
  * ──────────────────────────────────────────────────────────────────── */
 export function Skeleton({ className = '' }) {
-  return <div className={`animate-pulse rounded-md bg-surface-hover ${className}`} />;
+  return <div aria-hidden="true" className={`ledger-skeleton animate-pulse ${className}`} />;
 }
 
 export function SkeletonRow({ cols = 4 }) {
   return (
-    <tr>
+    <tr aria-hidden="true">
       {Array.from({ length: cols }).map((_, i) => (
         <td key={i} className="px-md py-sm">
           <Skeleton className="h-4 w-full" />
@@ -252,7 +198,8 @@ export function SkeletonRow({ cols = 4 }) {
 
 export function SkeletonCard() {
   return (
-    <div className="flat-card p-lg space-y-sm">
+    <div className="flat-card p-lg space-y-sm" role="status">
+      <span className="sr-only">Loading</span>
       <Skeleton className="h-5 w-1/3" />
       <Skeleton className="h-4 w-2/3" />
       <Skeleton className="h-4 w-1/2" />

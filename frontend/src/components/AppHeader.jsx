@@ -90,9 +90,9 @@ export default function AppHeader() {
   return <header ref={headerRef} className="fixed inset-x-0 top-0 z-40 hidden h-16 items-center justify-between border-b border-border-subtle bg-background px-md lg:left-52 lg:flex xl:px-lg">
     <div className="mr-sm flex shrink-0 items-center gap-xs border-r border-border-subtle pr-sm">
       <button type="button" onClick={() => navigate(-1)} className="inline-flex min-h-[44px] items-center gap-xs rounded-md px-sm text-body-sm font-semibold text-on-surface-variant hover:bg-surface-hover hover:text-on-surface" aria-label="Go back to the previous page" title="Back"><ArrowLeft className="h-4 w-4" aria-hidden="true" /><span className="hidden 2xl:inline">Back</span></button>
-      {currentItem && <div className="hidden max-w-32 xl:block" aria-label="Current location"><p className="truncate text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">{currentItem.groupLabel}</p><p className="truncate text-xs font-semibold text-on-surface">{currentItem.roleLabels?.[role] || currentItem.label}</p></div>}
+      {currentItem && <div className="max-w-32" aria-label="Breadcrumb" role="navigation"><p className="truncate text-[10px] font-semibold uppercase tracking-wider text-on-surface-muted">{currentItem.groupLabel}</p><p aria-current="page" className="truncate text-xs font-semibold text-on-surface">{currentItem.roleLabels?.[role] || currentItem.label}</p></div>}
     </div>
-    <nav aria-label="Primary workspace navigation" className="flex min-w-0 flex-1 items-center">
+    <nav aria-label="Primary workspace navigation" className="hidden 2xl:flex min-w-0 flex-1 items-center">
       {groups.map((group) => {
         const items = group.items;
         const active = items.some((item) => pathname === item.to || pathname.startsWith(`${item.to}/`));
