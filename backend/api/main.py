@@ -8,7 +8,7 @@ from api.core import bootstrap  # noqa: F401  (must load .env before config impo
 
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -18,6 +18,7 @@ from api.core.lifecycle import lifespan
 from api.routers import attendance, enrollment, health, identities, logs, platform_gateway, recognition
 from src.db import DatabaseUnavailableError
 from src.runtime_config import assert_production_security_config
+from api.deps import tenant_database_context
 
 assert_production_security_config(os.environ)
 
@@ -61,8 +62,9 @@ async def database_unavailable_handler(_: Request, __: DatabaseUnavailableError)
     )
 
 
-for module in (health, enrollment, recognition, attendance, identities, logs):
-    app.include_router(module.router)
+app.include_router(health.router)
+for module in (enrollment, recognition, attendance, identities, logs):
+    app.include_router(module.router, dependencies=[Depends(tenant_database_context)])
 
 # The consolidated deployment exposes one public backend. Better Auth and the
 # timetable solver remain private loopback modules behind these routes.

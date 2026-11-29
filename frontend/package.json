@@ -10,7 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "better-auth": "^1.7.4",
+    "@better-auth/core": "1.7.28",
+    "@better-auth/sso": "1.7.28",
+    "better-auth": "1.7.28",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.292.0",
     "react": "^18.2.0",

@@ -7,8 +7,19 @@ from fastapi import Depends, HTTPException, Request, status
 
 from api.security import require_module, require_role, require_user
 from src.rate_limit import BiometricRateLimiter, ConcurrencyLimitExceeded, RateLimitExceeded
+from src.db import tenant_database_scope
 
 logger = logging.getLogger(__name__)
+
+
+async def tenant_database_context(user: dict = Depends(require_user)):
+    # An async yield dependency propagates context to downstream sync handlers
+    # and their worker threads, then resets it at the end of this request.
+    if user.get('organization_id') and user.get('role') != 'super_admin':
+        with tenant_database_scope(user['organization_id']):
+            yield
+    else:
+        yield  # downstream role guard denies access; no tenant scope is granted
 _biometric_rate_limiter = BiometricRateLimiter()
 
 

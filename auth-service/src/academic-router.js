@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { withControlDatabase } from './database-scope.js';
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "./db.js";
 import {
@@ -7,7 +8,7 @@ import {
   legacyMaximums,
   csv,
 } from "./academic-policy.js";
-import { validateObe, calculateAttainment, minimizeObeEvidenceForAgents, scrutinize } from "./obe.js";
+import { validateObe, calculateAttainment, minimizeObeEvidenceForAgents, scrutinize, OBE_CALCULATION_VERSION } from "./obe.js";
 import {
   decideWorkflow,
   OBE_WORKFLOW_TYPES,
@@ -28,7 +29,6 @@ const route = (fn) => async (req, res, next) => {
   }
 };
 const json = (value) => JSON.stringify(value);
-const OBE_CALCULATION_VERSION = "obe-attainment-v1";
 const DEFAULT_ATTENDANCE_RULES = Object.freeze({
   minimumAttendance: 5,
   basis: "session",
@@ -123,10 +123,12 @@ export function createAcademicRouter() {
         )
       )
         throw fail(403, "Institution membership required.");
-      await db.query(
+      // Membership above is authoritative. Switching the user's selected tenant
+      // spans two scopes and is an explicit control-plane operation.
+      await withControlDatabase(() => db.query(
         "INSERT INTO user_active_organizations(user_id,organization_id) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET organization_id=EXCLUDED.organization_id",
         [req.actor.user.id, req.body.organizationId],
-      );
+      ));
       res.json({ organizationId: req.body.organizationId });
     }),
   );
@@ -666,7 +668,7 @@ export function createAcademicRouter() {
           if (policy) {
             candidate.studentTarget = policy.studentTarget;
             candidate.cohortTarget = policy.cohortTarget;
-            candidate.calculationPolicy = { directWeight: policy.directWeight, indirectWeight: policy.indirectWeight };
+            candidate.calculationPolicy = { directWeight: policy.directWeight, indirectWeight: policy.indirectWeight, mappingMethod: policy.mappingMethod || "strength_weighted" };
           }
           const document = parse(validateObe, candidate);
           const students = await roster(co, client);

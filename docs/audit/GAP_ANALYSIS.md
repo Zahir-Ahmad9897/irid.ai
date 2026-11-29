@@ -1,4 +1,39 @@
-# GAP ANALYSIS
+# Gap analysis — evidence review, 2026-11-28
+
+The review table below supersedes the historical inventory further down. Status
+refers to the original gap, not certification of a production-ready feature.
+The original summary says 15 gaps but lists 13.
+
+| ID | Reviewed status | Evidence / remaining work |
+| --- | --- | --- |
+| GAP-ATT-001 | Original gap closed | `auth-service/src/academic-policy.js` and `academic-router.js` implement course policies and calculations. Effective-dated university-wide settings remain separate work. |
+| GAP-ATT-002 | Original gap closed | Offering attendance route returns percentages and policy source; `academic.integration.test.js` covers the workflow. |
+| GAP-EXPORT-001 | Partial | CSV attendance, assessment and OBE exports exist in `academic-router.js`; a PDF accreditation course-file pack remains open. |
+| GAP-SEC-001 | Original backend audit-read gap closed | `/audit-log` requires organization administration; repository uses authenticated tenant scope and scoped security-barrier views; migration 102 forces audit RLS. Backend audit isolation tests exist. This is not proof of all-table RLS or isolation of every route. |
+| GAP-SEC-002 | Original gap closed | `backend/src/db.py:init_db()` opens the pool without creating tables; migrations own schema. |
+| GAP-PRIV-001 | Partial | Migration 103 and `src/retention.py` implement cleanup. Verify tenant policy provisioning and DELETE authorization under a non-superuser production role. |
+| GAP-PRIV-002 | Original enrollment gap closed | Migration 104 and enrollment persistence require granted versioned consent; withdrawal disables eligibility. Self-service consent/export and lifecycle deletion remain work. |
+| GAP-RBAC-001 | Original gap closed | `api/security.py:require_admin()` delegates to server-side owner/org-admin checks and rejects platform administrators. `test_security_permissions.py` covers allowed and denied roles. |
+| GAP-TEST-001 | Original gap closed | Backend, auth, frontend and timetable suites and CI exist. Tests do not prove all integrations or RLS roles. |
+| GAP-CAM-001 | Open | Persistent proactive camera monitoring and alerts remain work. |
+| GAP-OPS-001 | Partial | Auth/timetable readiness and coordinated expiry added in the current phase. Structured request logging, metrics, tracing and dashboards remain open. |
+| GAP-A11Y-001 | Partial; rendered verification needed | Accessibility contracts have automated coverage. Use `docs/testing/manual-test-checklist.md`; do not infer WCAG conformance from source tests. |
+| GAP-MULTI-001 | Open | Per-university terminology and translations remain work; existing locale support is not a complete terminology system. |
+
+Additional launch gates are tracked in
+[multi-university launch hardening](../requirements/multi-university-launch-hardening.md).
+Migration 134 now adds forced direct/inherited tenant RLS. Shared request context
+wires operational queries to transaction-local tenant settings; authentication
+and maintenance use separate control access. Non-superuser policy and request
+scope tests pass locally. Provisioning the separate database roles and the full
+PostgreSQL 16 staging route matrix remain launch gates.
+The current vector store is Qdrant, not FAISS. See the
+[recovery runbook](../operations/backup-recovery.md).
+
+## Historical inventory (superseded)
+
+The descriptions and Open labels below record the original audit findings;
+use the reviewed statuses above for present decisions.
 
 This document details the architectural, security, privacy, and UX gaps identified during the comprehensive repository audit against UET Mardan requirements and production standards.
 

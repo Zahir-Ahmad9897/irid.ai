@@ -1,10 +1,12 @@
+import { isProductionRuntime } from './runtime-config.js';
+
 const MAX_FUTURE_START_MS = 5 * 60 * 1000;
 const MAX_CLASS_DURATION_MS = 4 * 60 * 60 * 1000;
 
 export class AttendanceSessionPolicyError extends Error {}
 
 export function attendanceTestingEnabled(environment = process.env) {
-  return environment.NODE_ENV !== 'production' && environment.ATTENDANCE_TEST_MODE !== 'false';
+  return !isProductionRuntime(environment) && environment.ATTENDANCE_TEST_MODE !== 'false';
 }
 
 export function validateActiveClassWindow({ actualStart, actualEnd, now = new Date() }) {

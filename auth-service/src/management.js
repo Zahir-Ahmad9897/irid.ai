@@ -3,10 +3,12 @@ import { createAcademicRouter } from './academic-router.js';
 import { createObeGovernanceRouter } from './obe-governance-router.js';
 import { createIncidentRouter } from './incident-router.js';
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { createSafeRouter as Router } from './safe-router.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import { auth } from './auth.js';
 import { db } from './db.js';
+import { withControlDatabase, withDatabaseScope } from './database-scope.js';
+import { requiresAdminMfa } from './mfa-policy.js';
 import { encryptCameraSecret } from './camera-secrets.js';
 import { cameraAdapterState, cameraProcessingProfile, validateCameraInput } from './camera-policy.js';
 import { announcementAudienceFor, announcementAudiencesFor, validateAnnouncementInput } from './announcement-policy.js';
@@ -227,8 +229,13 @@ export function createManagementRouter() {
 
   router.use(async (request, response, next) => {
     try {
-      request.actor = await actorFor(request);
+      request.actor = await withControlDatabase(() => actorFor(request));
       if (!request.actor) return error(response, 401, 'Authentication required.');
+      if (request.path !== '/context' && requiresAdminMfa(request.actor.user, request.actor.memberships[0]) && !request.actor.user.twoFactorEnabled) {
+        return error(response, 403, 'Set up two-factor authentication in account security before using protected tools.');
+      }
+      if (request.actor.user.role === 'super_admin') return withControlDatabase(next);
+      if (request.actor.activeOrganizationId) return withDatabaseScope(request.actor.activeOrganizationId, next);
       next();
     } catch {
       return error(response, 503, 'Authorization service is unavailable.');

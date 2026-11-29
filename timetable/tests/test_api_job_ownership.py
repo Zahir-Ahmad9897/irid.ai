@@ -16,6 +16,9 @@ _REAL_RUN_JOB = api._run_job
 @pytest.fixture(autouse=True)
 def isolated_jobs(monkeypatch):
     api._JOBS.clear()
+    # These tests exercise the in-memory development backend deliberately.
+    # A DATABASE_URL inherited from backend tests must not switch their backend.
+    monkeypatch.setattr(api.jobs, 'database_url', lambda: None)
     # Keep jobs queued so the tests observe the active-job bookkeeping.
     monkeypatch.setattr(api, "_run_job", lambda _job_id, _payload: None)
     yield

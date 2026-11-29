@@ -43,7 +43,8 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - ENVIRONMENT=${ENVIRONMENT:-development}
-      - DATABASE_URL=postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai
+      - DATABASE_URL=${APP_DATABASE_URL:-postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai}
+      - CONTROL_DATABASE_URL=${CONTROL_DATABASE_URL:-}
       - DB_POOL_MIN=${DB_POOL_MIN:-1}
       - DB_POOL_MAX=${DB_POOL_MAX:-10}
       - DB_POOL_TIMEOUT_SECONDS=${DB_POOL_TIMEOUT_SECONDS:-5}
@@ -78,6 +79,11 @@ services:
       - NODE_ENV=${NODE_ENV:-development}
       - ATTENDANCE_TEST_MODE=${ATTENDANCE_TEST_MODE:-true}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-development-secret-change-before-production}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - EMAIL_FROM=${EMAIL_FROM:-}
+      - REQUIRE_EMAIL_VERIFICATION=${REQUIRE_EMAIL_VERIFICATION:-false}
+      - REQUIRE_ADMIN_MFA=${REQUIRE_ADMIN_MFA:-false}
+      - INSTITUTION_SSO_JSON=${INSTITUTION_SSO_JSON:-[]}
       - BETTER_AUTH_URL=http://localhost:3000
       - TRUSTED_ORIGINS=http://localhost:3000,http://localhost:5173
       - CAMERA_CREDENTIAL_KEY=${CAMERA_CREDENTIAL_KEY:-}

@@ -615,7 +615,9 @@ function Obe({ id, administrative, run }) {
                     </td>
                     <td className="text-body-sm text-on-surface-muted">
                       {x.explanation}
-                      {x.assessedQuestions?.length > 0 && <span className="block">Questions: {x.assessedQuestions.join(", ")} · {x.attainedStudents}/{x.rosterSize} students attained.</span>}
+                      {/* Snapshots approved before obe-attainment-v2 have no assessedStudents; fall back to the roster. */}
+                      {x.assessedQuestions?.length > 0 && <span className="block">Questions: {x.assessedQuestions.join(", ")} · {x.attainedStudents}/{x.assessedStudents ?? x.rosterSize} assessed students attained{x.excludedStudents > 0 ? ` (${x.excludedStudents} excused or withdrawn excluded)` : ""}.</span>}
+                      {Number.isFinite(x.studentAttainmentPercentage) && <span className="block">Student level: {x.attainedStudents}/{x.assessedStudents} students attained this PLO ({x.studentAttainmentPercentage.toFixed(2)}%).</span>}
                       {x.contributions?.length > 0 && <span className="block">Contributions: {x.contributions.map((item) => `${item.cloCode} ${item.percentage === null ? "incomplete" : `${item.percentage.toFixed(2)}%`} × ${item.strength}`).join("; ")}.</span>}
                     </td>
                   </tr>

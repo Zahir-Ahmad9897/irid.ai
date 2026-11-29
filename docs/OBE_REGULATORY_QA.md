@@ -35,6 +35,24 @@ evidence. The Kroolo article is product-comparison context, not an authority.
 | Requester approves own agent workflow | Yes | A different authorized user must review it. |
 | Reviewer accepts analysis after source revision changed | Yes | Review fails closed; staff must run a new workflow. |
 
+## Second review (2026-11-29)
+
+Requirements: `docs/requirements/obe-hec-pec-calculation-rules.md`. Each
+finding was reproduced by a failing test before the fix.
+
+| Finding | Resolution |
+| --- | --- |
+| Excused marks scored as zero; one withdrawn mark made the course file permanently incomplete | Excused questions leave the student's maximum; withdrawn students leave the cohort (calculation `obe-attainment-v2`). |
+| PLO attainment only at cohort level | Per-student PLO results and student attainment percentage added; withheld from agents. |
+| `mappingMethod: "equal"` accepted but never applied | Applied to course and program PLO aggregation. |
+| Duplicate CLO→PLO mappings double-counted in program results | Rejected in course files and specifications. |
+| Taxonomy differed across layers (A6 accepted, P6/P7 rejected); domain/level mismatch accepted; bad PLO domain silently became cognitive | One shared taxonomy; mismatch and unknown domain rejected. |
+| Specification blueprint/weekly plan unvalidated | Validated before approval. |
+| Evidence/CQI/moderation validation errors and bad dates returned 500 | Return 400. CQI outcome and evidence links are verified against the offering. |
+| Authors could publish/approve their own program versions, specifications and CQI | Independent approver and reason required. |
+| Evidence, CQI, moderation and specification assignment were not audited | Attributed audit events written in the same transaction. |
+| Program analytics ignored department scope; `?target=abc` returned 500 | Scoped like the governance listing; target validated. |
+
 ## Still unsupported and therefore not compliance claims
 
 - Program Educational Objectives and PEO-to-PLO lifecycle.

@@ -75,10 +75,15 @@ def require_user(request: Request) -> dict:
         )
         # Revalidate membership and entitlements on every API request. JWT claims
         # cannot prolong access after a membership or subscription is revoked.
-        from src.db import get_db
+        from src.db import get_db, get_tenant_db
         if claims.get("role") == "super_admin":
             return claims
-        with get_db() as conn:
+        if claims.get('account_type') != 'external_user' and not claims.get('organization_id'):
+            raise HTTPException(status_code=403, detail='Organization context required.')
+        # The signature has been validated before using a token's tenant. A
+        # stale membership still fails the authoritative query below.
+        scoped = get_tenant_db(claims.get('organization_id')) if claims.get('account_type') != 'external_user' else get_db()
+        with scoped as conn:
             if claims.get("account_type") == "external_user":
                 external = conn.execute(
                     "SELECT status FROM external_timetable_subscriptions WHERE user_id=%s",
@@ -100,6 +105,10 @@ def require_user(request: Request) -> dict:
             ).fetchone()
             if not member:
                 raise HTTPException(status_code=403, detail="Organization membership is no longer active.")
+            if os.getenv('REQUIRE_ADMIN_MFA') == 'true' and {'owner','org_admin','department_admin'}.intersection(role.strip() for role in member['role'].split(',')):
+                factor = conn.execute('SELECT "twoFactorEnabled" AS enabled FROM "user" WHERE id=%s', (claims['sub'],)).fetchone()
+                if not factor or factor['enabled'] is not True:
+                    raise HTTPException(status_code=403, detail='Two-factor enrollment is required for administrative access.')
         claims.update(organization_role=member["role"], modules=member["modules"] or [],
                       department_ids=member["departments"] or [])
         return claims

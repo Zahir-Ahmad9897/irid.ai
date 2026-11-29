@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { createSafeRouter as Router } from './safe-router.js';
 import { db } from './db.js';
 
 const SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);

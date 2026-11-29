@@ -4,12 +4,37 @@ import logging
 import os
 from uuid import uuid4
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 from psycopg import OperationalError
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 logger = logging.getLogger(__name__)
+_tenant_scope = ContextVar('database_tenant_scope', default=None)
+_control_scope = ContextVar('database_control_scope', default=False)
+
+
+@contextmanager
+def tenant_database_scope(organization_id):
+    tenant = str(organization_id or '').strip()
+    if not tenant:
+        raise ValueError('Organization scope is required.')
+    token = _tenant_scope.set(tenant)
+    try:
+        yield
+    finally:
+        _tenant_scope.reset(token)
+
+
+@contextmanager
+def control_database_scope():
+    """Internal maintenance only; never authorize this from client input."""
+    token = _control_scope.set(True)
+    try:
+        yield
+    finally:
+        _control_scope.reset(token)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
@@ -41,24 +66,64 @@ POOL = ConnectionPool(
     kwargs={"row_factory": dict_row, "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS},
     open=False,
 )
+CONTROL_POOL = ConnectionPool(
+    conninfo=os.getenv('CONTROL_DATABASE_URL') or DATABASE_URL,
+    min_size=0, max_size=3, timeout=DB_POOL_TIMEOUT_SECONDS,
+    kwargs={"row_factory": dict_row, "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS},
+    open=False,
+)
 
 
 def init_db() -> None:
     POOL.open(wait=True, timeout=DB_POOL_STARTUP_TIMEOUT_SECONDS)
+    CONTROL_POOL.open(wait=True, timeout=DB_POOL_STARTUP_TIMEOUT_SECONDS)
+    if os.getenv('ENVIRONMENT', '').lower() == 'production':
+        if not os.getenv('CONTROL_DATABASE_URL'):
+            raise RuntimeError('Production requires a separate control database credential.')
+        with POOL.connection() as conn:
+            role = conn.execute("""SELECT rolsuper,rolbypassrls,
+                EXISTS(SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace
+                  AND pg_has_role(current_user,relowner,'MEMBER')) AS owns_tables,
+                EXISTS(SELECT 1 FROM pg_roles r WHERE (r.rolsuper OR r.rolbypassrls)
+                  AND pg_has_role(current_user,r.oid,'MEMBER')) AS privileged_membership,
+                has_schema_privilege(current_user,'public','CREATE') AS can_create_in_schema,
+                EXISTS(SELECT 1 FROM pg_database d WHERE d.datname=current_database()
+                  AND pg_has_role(current_user,d.datdba,'MEMBER')) AS owns_database
+                FROM pg_roles WHERE rolname=current_user""").fetchone()
+            if any(role[key] for key in ('rolsuper', 'rolbypassrls', 'owns_tables',
+                                        'privileged_membership', 'can_create_in_schema', 'owns_database')):
+                raise RuntimeError('Operational database role must be non-owner, non-superuser and NOBYPASSRLS.')
+            incomplete = conn.execute("""SELECT EXISTS(
+                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                JOIN pg_attribute a ON a.attrelid=c.oid AND NOT a.attisdropped
+                WHERE n.nspname='public' AND c.relkind IN ('r','p')
+                  AND (a.attname IN ('organization_id','organizationId') OR (c.relname='organization' AND a.attname='id'))
+                  AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity
+                    OR NOT EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='iridai_scope_guard'))
+                ) OR to_regclass('public.auth_rate_limit_counters') IS NULL AS incomplete""").fetchone()['incomplete']
+            if incomplete:
+                raise RuntimeError('Tenant isolation migrations are incomplete.')
+        with CONTROL_POOL.connection() as conn:
+            if not conn.execute('SELECT rolsuper OR rolbypassrls AS allowed FROM pg_roles WHERE rolname=current_user').fetchone()['allowed']:
+                raise RuntimeError('Control database role must have explicit RLS bypass for authentication and maintenance.')
 
 
 def close_db() -> None:
     POOL.close()
+    CONTROL_POOL.close()
 
 
 @contextmanager
 def get_db():
     try:
-        with POOL.connection(timeout=DB_POOL_TIMEOUT_SECONDS) as conn:
+        pool = CONTROL_POOL if _control_scope.get() else POOL
+        with pool.connection(timeout=DB_POOL_TIMEOUT_SECONDS) as conn:
             conn.execute(
                 "SELECT set_config('statement_timeout', %s, true)",
                 (f"{DB_STATEMENT_TIMEOUT_MS}ms",),
             )
+            if _tenant_scope.get() and not _control_scope.get():
+                conn.execute("SELECT set_config('iridai.tenant_id', %s, true)", (_tenant_scope.get(),))
             yield conn
     except (OperationalError, PoolTimeout) as exc:
         logger.error("database_unavailable error_type=%s", type(exc).__name__)

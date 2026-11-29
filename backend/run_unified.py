@@ -99,6 +99,12 @@ def main() -> int:
         ROOT / "timetable",
         environment,
     )
+    try:
+        wait_for_http('timetable', processes[-1], 'http://127.0.0.1:8020/health/ready')
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        stop_all()
+        return 1
     start(
         "api",
         [sys.executable, "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"],

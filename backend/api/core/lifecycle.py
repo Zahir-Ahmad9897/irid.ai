@@ -17,7 +17,7 @@ from api.services.enrollment_reconciliation import (
 )
 from api.services.retention_worker import retention_worker
 from src.capacity import InferenceCapacity
-from src.db import close_db, init_db
+from src.db import close_db, init_db, control_database_scope
 from src.recognizer import FaceRecognizer
 
 logger = logging.getLogger(__name__)
@@ -42,16 +42,19 @@ async def lifespan(app: FastAPI):
     try:
         logger.info("Loading FaceRecognizer model...")
         app.state.recognizer = FaceRecognizer()
-        reconcile_biometric_enrollments(app.state.recognizer)
-        recover_biometric_deletions(app.state.recognizer)
-        recover_department_purges(app.state.recognizer)
-        background_tasks.extend(
-            [
-                asyncio.create_task(enrollment_reconciliation_worker(app.state.recognizer)),
-                asyncio.create_task(retention_worker()),
-                asyncio.create_task(department_purge_worker(app.state.recognizer)),
-            ]
-        )
+        # Only trusted maintenance tasks inherit control-plane database access.
+        # Request tasks are created outside this context and cannot inherit it.
+        with control_database_scope():
+            reconcile_biometric_enrollments(app.state.recognizer)
+            recover_biometric_deletions(app.state.recognizer)
+            recover_department_purges(app.state.recognizer)
+            background_tasks.extend(
+                [
+                    asyncio.create_task(enrollment_reconciliation_worker(app.state.recognizer)),
+                    asyncio.create_task(retention_worker()),
+                    asyncio.create_task(department_purge_worker(app.state.recognizer)),
+                ]
+            )
         logger.info("FaceRecognizer ready.")
         yield
     finally:

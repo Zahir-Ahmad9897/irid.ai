@@ -20,10 +20,11 @@ def _mock_day_settings(monkeypatch):
             return Result()
 
     @contextmanager
-    def get_db():
+    def get_db(organization_id):
+        assert organization_id == 'org-a'
         yield Connection()
 
-    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(get_db=get_db))
+    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(get_tenant_db=get_db))
 
 
 def test_department_admin_cannot_submit_another_department_before_solver_runs():
@@ -185,10 +186,11 @@ def test_institution_room_grants_are_revalidated_server_side(monkeypatch):
             return Result(many=[])
 
     @contextmanager
-    def get_db():
+    def get_db(organization_id):
+        assert organization_id == 'org-a'
         yield Connection()
 
-    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(get_db=get_db))
+    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(get_tenant_db=get_db))
     user = {
         "organization_id": "org-a", "organization_role": "org_admin",
         "department_ids": [], "modules": ["timetable"],

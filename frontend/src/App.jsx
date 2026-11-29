@@ -9,6 +9,8 @@ import Sidebar from './components/Sidebar.jsx';
 import AppHeader from './components/AppHeader.jsx';
 import AppFooter from './components/AppFooter.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import AccountRecoveryPage from './pages/AccountRecoveryPage.jsx';
+import TwoFactorPage from './pages/TwoFactorPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import MyTasksPage from './pages/MyTasksPage.jsx';
 import LogsPage from './pages/LogsPage.jsx';
@@ -72,6 +74,12 @@ function AppShell() {
       <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-52 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/two-factor" element={<TwoFactorPage />} />
+          <Route path="/account-security" element={<TwoFactorPage key="setup" setup />} />
+          <Route path="/forgot-password" element={<AccountRecoveryPage key="request" />} />
+          <Route path="/reset-password" element={<AccountRecoveryPage key="reset" mode="reset" />} />
+          <Route path="/verify-email" element={<AccountRecoveryPage key="verify" mode="verify" />} />
+          <Route path="/accept-invitation" element={<AccountRecoveryPage key="invitation" mode="invitation" />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/" element={<RoleHome />} />
           <Route path="/welcome" element={<ProtectedRoute roles={['super_admin','org_admin','department_admin','teacher','student','log_viewer','external_user']}><WelcomePage /></ProtectedRoute>} />

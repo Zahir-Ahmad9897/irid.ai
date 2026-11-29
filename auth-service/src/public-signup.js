@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { createSafeRouter as Router } from './safe-router.js';
 import { auth } from './auth.js';
 import { db } from './db.js';
 import { MODULES } from './modules.js';

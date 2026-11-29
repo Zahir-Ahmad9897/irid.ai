@@ -1,10 +1,13 @@
 import { createAuthClient } from 'better-auth/react';
-import { adminClient, jwtClient, organizationClient } from 'better-auth/client/plugins';
+import { adminClient, jwtClient, organizationClient, twoFactorClient } from 'better-auth/client/plugins';
+import { ssoClient } from '@better-auth/sso/client';
 import { createTokenCache } from './lib/tokenCache.js';
 
 export const authClient = createAuthClient({
   baseURL: import.meta.env.VITE_AUTH_URL || window.location.origin,
-  plugins: [adminClient(), organizationClient({ dynamicAccessControl: { enabled: true } }), jwtClient()],
+  plugins: [adminClient(), organizationClient({ dynamicAccessControl: { enabled: true } }), jwtClient(),
+    ssoClient({ domainVerification: { enabled: true } }),
+    twoFactorClient({ onTwoFactorRedirect() { window.location.assign('/two-factor'); } })],
 });
 
 const apiTokenCache = createTokenCache(async () => {

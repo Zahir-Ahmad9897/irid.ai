@@ -9,6 +9,7 @@ import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 
 from timetable import jobs
 from timetable.api import JOB_STALE_SECONDS, MAX_CONCURRENT_JOBS, _run_job, router as timetable_router
@@ -37,3 +38,25 @@ app = FastAPI(
 )
 
 app.include_router(timetable_router)
+
+
+@app.get('/health/live')
+def liveness():
+    return {'status': 'alive'}
+
+
+@app.get('/health')
+@app.get('/health/ready')
+def readiness():
+    try:
+        if not jobs.database_url():
+            raise RuntimeError('Job persistence is not configured')
+        with jobs.connection() as db:
+            db.execute("SET LOCAL statement_timeout = '3000ms'")
+            # Validate both connectivity and the required queue schema/privileges.
+            db.execute('SELECT id FROM timetable_generation_jobs LIMIT 0')
+        return {'status': 'healthy', 'database_ready': True}
+    except Exception:
+        return JSONResponse(status_code=503,
+                            content={'status': 'degraded', 'database_ready': False},
+                            headers={'Retry-After': '5'})

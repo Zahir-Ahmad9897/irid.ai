@@ -13,6 +13,7 @@ export const NAV_GROUPS = [
   {
     label: 'Home',
     items: [
+      { to: '/account-security', label: 'Account security', Icon: ShieldCheck, roles: ['super_admin', 'org_admin', 'department_admin', 'teacher', 'student', 'log_viewer', 'external_user'] },
       { to: '/timetable', label: 'Auto-generate timetable', Icon: CalendarRange, roles: ['external_user'], module: 'timetable' },
       { to: '/tasks', label: 'My tasks', Icon: ClipboardCheck, roles: ['org_admin', 'department_admin', 'teacher', 'log_viewer'] },
       { to: '/dashboard', label: 'Overview', Icon: LayoutDashboard, roles: ['org_admin', 'department_admin'], anyModule: true },

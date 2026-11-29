@@ -58,6 +58,7 @@ test('attendance testing mode is convenient in development and impossible in pro
   assert.equal(attendanceTestingEnabled({ NODE_ENV: 'development' }), true);
   assert.equal(attendanceTestingEnabled({ NODE_ENV: 'development', ATTENDANCE_TEST_MODE: 'false' }), false);
   assert.equal(attendanceTestingEnabled({ NODE_ENV: 'production', ATTENDANCE_TEST_MODE: 'true' }), false);
+  assert.equal(attendanceTestingEnabled({ ENVIRONMENT: 'production', NODE_ENV: 'development', ATTENDANCE_TEST_MODE: 'true' }), false);
 });
 
 test('a 2,000-case deterministic adversarial sweep never accepts unsafe windows', () => {

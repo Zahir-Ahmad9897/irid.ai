@@ -16,6 +16,14 @@ test('development configuration remains convenient', () => {
   assert.doesNotThrow(() => assertProductionSecurityConfig({ NODE_ENV: 'development' }));
 });
 
+test('email verification cannot be enabled without a working sender configuration', () => {
+  assert.throws(() => assertProductionSecurityConfig({ REQUIRE_EMAIL_VERIFICATION: 'true' }), /configured account email sender/);
+});
+
+test('unified production mode cannot be bypassed by NODE_ENV=development', () => {
+  assert.throws(() => assertProductionSecurityConfig({ ENVIRONMENT: 'production', NODE_ENV: 'development' }), /Unsafe production configuration/);
+});
+
 test('secure production configuration is accepted', () => {
   assert.doesNotThrow(() => assertProductionSecurityConfig(secure));
 });

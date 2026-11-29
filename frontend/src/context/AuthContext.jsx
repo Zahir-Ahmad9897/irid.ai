@@ -40,8 +40,9 @@ export function AuthProvider({ children }) {
     setLoggingIn(true);
     setLoginError(null);
     try {
-      const { error } = await authClient.signIn.email({ email, password });
+      const { data, error } = await authClient.signIn.email({ email, password });
       if (error) throw new Error(error.message || 'Invalid email or password.');
+      if (data?.twoFactorRedirect) return false;
       setSessionExpired(false);
       await refetch();
       return true;

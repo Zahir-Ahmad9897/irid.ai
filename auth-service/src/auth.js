@@ -1,7 +1,14 @@
 import 'dotenv/config';
 import { betterAuth } from 'better-auth';
-import { admin, jwt, organization } from 'better-auth/plugins';
-import { db } from './db.js';
+import { admin, jwt, organization, twoFactor } from 'better-auth/plugins';
+import { sso } from '@better-auth/sso';
+import { institutionProviders, institutionUserResolver } from './institution-sso.js';
+import { APIError } from 'better-auth/api';
+import { requiresAdminMfa } from './mfa-policy.js';
+// Better Auth owns global authentication and validates organization membership
+// internally. Its pool must not inherit a tenant request's operational scope.
+import { controlDb as db } from './db.js';
+import { createAccountEmail } from './email.js';
 import { assertProductionSecurityConfig } from './runtime-config.js';
 import {
   adminAccessControl,
@@ -27,6 +34,9 @@ const trustedOrigins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000,ht
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+const accountEmail = createAccountEmail();
+const ssoProviders = institutionProviders();
+
 export const auth = betterAuth({
   appName: 'irid.ai',
   baseURL: process.env.BETTER_AUTH_URL,
@@ -38,6 +48,14 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 12,
+    sendResetPassword: accountEmail.sendResetPassword,
+    revokeSessionsOnPasswordReset: true,
+    requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
+  },
+  emailVerification: {
+    sendVerificationEmail: accountEmail.sendVerificationEmail,
+    sendOnSignUp: accountEmail.configured,
+    autoSignInAfterVerification: false,
   },
   session: {
     expiresIn: 60 * 60 * 8,
@@ -67,6 +85,15 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    twoFactor({ issuer: 'irid.ai', skipVerificationOnEnable: false, allowPasswordless: true }),
+    sso({
+      providersLimit: 0, defaultSSO: ssoProviders,
+      domainVerification: { enabled: true },
+      organizationProvisioning: { disabled: true },
+      disableImplicitSignUp: true,
+      resolveUser: institutionUserResolver(ssoProviders),
+      guardProviderMutation: async () => { throw new Error('Provider changes require deployment configuration review.'); },
+    }),
     admin({
       ac: adminAccessControl,
       roles: { super_admin: superAdmin, user: userAc },
@@ -83,6 +110,8 @@ export const auth = betterAuth({
         log_viewer: logViewer,
       },
       creatorRole: 'owner',
+      sendInvitationEmail: accountEmail.sendInvitationEmail,
+      requireEmailVerificationOnInvitation: true,
       allowUserToCreateOrganization: (user) => user.role === 'super_admin',
       dynamicAccessControl: {
         enabled: true,
@@ -113,6 +142,9 @@ export const auth = betterAuth({
             [user.id],
           );
           const tenant = access.rows[0] || {};
+          if (requiresAdminMfa(user, { role: tenant.organization_role }) && !user.twoFactorEnabled) {
+            throw new APIError('FORBIDDEN', { message: 'Set up two-factor authentication in account security before using protected tools.' });
+          }
           const external = tenant.organization_id ? null : (await db.query(`SELECT status FROM external_timetable_subscriptions WHERE user_id=$1`, [user.id])).rows[0];
           return {
             sub: user.id, email: user.email, name: user.name,

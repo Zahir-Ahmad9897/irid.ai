@@ -271,8 +271,8 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
             detail="Room-pooling policy does not match your organization role.",
         )
     config = payload.get("config") or {}
-    from src.db import get_db
-    with get_db() as conn:
+    from src.db import get_tenant_db
+    with get_tenant_db(user['organization_id']) as conn:
         settings_row = conn.execute(
             """SELECT day_start::text,day_end::text,break_start::text,
                       (break_start + make_interval(mins => break_duration_minutes))::time::text AS break_end

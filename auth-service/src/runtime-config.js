@@ -1,5 +1,9 @@
 const FORBIDDEN_SECRET_PARTS = ['development', 'change-me', 'dev-only', 'replace-with'];
 
+export function isProductionRuntime(environment = process.env) {
+  return environment.NODE_ENV === 'production' || environment.ENVIRONMENT === 'production';
+}
+
 function strongSecret(value) {
   const normalized = String(value || '');
   return normalized.length >= 32
@@ -7,7 +11,10 @@ function strongSecret(value) {
 }
 
 export function assertProductionSecurityConfig(environment) {
-  if (environment.NODE_ENV !== 'production') return;
+  if (environment.REQUIRE_EMAIL_VERIFICATION === 'true' && (!environment.RESEND_API_KEY || !environment.EMAIL_FROM)) {
+    throw new Error('Email verification requires a configured account email sender.');
+  }
+  if (!isProductionRuntime(environment)) return;
 
   const problems = [];
   if (!strongSecret(environment.BETTER_AUTH_SECRET)) {

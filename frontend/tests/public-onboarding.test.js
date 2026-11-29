@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { postLoginDestination } from '../src/lib/accountNavigation.js';
 
 const read = (path) => readFile(new URL(`../src/${path}`, import.meta.url), 'utf8');
 
@@ -25,9 +26,13 @@ test('visitors receive public navigation and authenticated users receive onboard
   assert.match(welcome, /Your active access/);
 });
 
-test('successful sign-in always opens the welcome page first', async () => {
+test('sign-in opens welcome unless continuing a bounded institution invitation', async () => {
   const login = await read('pages/LoginPage.jsx');
-  assert.match(login, /const postLoginPath = '\/welcome'/);
+  assert.equal(postLoginDestination(undefined), '/welcome');
+  for (const target of ['https://attacker.example', '//attacker.example', '/dashboard', '/accept-invitation?', '/accept-invitation?id=' + 'x'.repeat(257)]) {
+    assert.equal(postLoginDestination(target), '/welcome');
+  }
+  assert.equal(postLoginDestination('/accept-invitation?id=a%26b&redirect=https://attacker.example'), '/accept-invitation?id=a%26b');
   assert.match(login, /navigate\(postLoginPath, \{ replace: true \}\)/);
   assert.doesNotMatch(login, /location\.state\?\.from \|\| '\/'/);
 });

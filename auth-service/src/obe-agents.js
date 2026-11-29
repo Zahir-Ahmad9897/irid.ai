@@ -1,4 +1,4 @@
-import { calculateAttainment, scrutinize, validateObe } from "./obe.js";
+import { calculateAttainment, OBE_CALCULATION_VERSION, scrutinize, validateObe } from "./obe.js";
 
 export const OBE_AGENT_VERSION = "obe-agents-v1";
 export const OBE_WORKFLOW_TYPES = Object.freeze([
@@ -123,7 +123,7 @@ export function runObeAgents({ document, roster = [], rosterSize, file, policy, 
     promptVersion: "deterministic-test-v1",
     modelProvider: "deterministic_test",
     model: null,
-    calculationVersion: "obe-attainment-v1",
+    calculationVersion: OBE_CALCULATION_VERSION,
     policyVersion: policy?.version ?? null,
     workflowType,
     generatedAt: new Date().toISOString(),
