@@ -1,6 +1,6 @@
 # irid.ai
 
-![irid.ai Logo](./irid.ai-logo.png)
+![irid.ai Logo](./docs/assets/irid.ai-logo.png)
 
 > **A production-oriented, privacy-aware biometric recognition and attendance platform.**
 
@@ -162,4 +162,4 @@ docker compose config
 
 ## Design Philosophy
 
-The product UI and behavior are designed to communicate precision, trust, security, and calm professionalism. We avoid generic SaaS templates, excessive gradients, or "fake" dashboard metrics. See [DESIGN.md](./DESIGN.md) for full principles.
+The product UI and behavior are designed to communicate precision, trust, security, and calm professionalism. We avoid generic SaaS templates, excessive gradients, or "fake" dashboard metrics. See [docs/redesign/DECISIONS.md](./docs/redesign/DECISIONS.md) for the design system and its rationale.

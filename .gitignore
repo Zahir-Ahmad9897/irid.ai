@@ -224,13 +224,17 @@ docker-compose.override.yml
 # ==============================================================================
 # Temporary / Agent Files
 # ==============================================================================
-implementation_plan.md
+/implementation_plan.md
 loop.md
 update.txt
 update_gradebook.py
 update_management.py
 .codex/
 .agents/
+.claude/settings.local.json
+.claude/worktrees/
+.cursor/
+.windsurf/
 
 # Local task notes and source/reference material
 changes_fix.txt
@@ -241,6 +245,9 @@ Uetmardan_timetable/
 /Multilayer_perceptron.py
 
 # Local scratch and backup files
+*.log.*
+.~lock.*#
+~$*
 *.tmp
 *.temp
 *.bak
