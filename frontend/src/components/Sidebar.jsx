@@ -4,7 +4,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ScanFace, UserPlus, ScrollText, Users, Layers,
   Video, LogOut, Menu, X, ShieldCheck, CalendarDays, BookOpenCheck,
-  Megaphone, Building2, ClipboardCheck, ShieldAlert, CalendarRange, ArrowLeft,
+  Megaphone, Building2, ClipboardCheck, ShieldAlert, CalendarRange, ArrowLeft, Cpu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLocale } from '../context/LocaleContext.jsx';
@@ -26,6 +26,7 @@ export const NAV_GROUPS = [
     label: 'Security operations',
     items: [
       { to: '/live', label: 'Live recognition', Icon: Video, roles: ['org_admin', 'department_admin'], module: 'security' },
+      { to: '/edge', label: 'Edge cameras', Icon: Cpu, roles: ['org_admin', 'department_admin'], module: 'security' },
       { to: '/recognize', label: 'Image verification', Icon: ScanFace, roles: ['org_admin', 'department_admin'], module: 'security' },
       { to: '/incidents', label: 'Security incidents', Icon: ShieldAlert, roles: ['org_admin', 'department_admin', 'log_viewer'], module: 'security' },
       { to: '/logs', label: 'Activity log', Icon: ScrollText, roles: ['org_admin', 'department_admin', 'log_viewer'], module: 'security' },

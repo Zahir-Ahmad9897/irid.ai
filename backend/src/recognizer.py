@@ -102,13 +102,42 @@ class FaceRecognizer:
             # graph. Its classification is intentionally discarded.
             self.liveness_detector.evaluate(detector_input, [240, 160, 400, 320])
 
-    def extract_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
-        """Preserve the existing ArcFace RGB, normalization, and L2 preprocessing."""
+    def extract_raw_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
+        """ArcFace output before L2 normalization; its norm is a quality signal."""
         rgb = cv2.cvtColor(aligned_face_bgr, cv2.COLOR_BGR2RGB)
         tensor = np.transpose(rgb, (2, 0, 1)).astype(np.float32)
         tensor = np.expand_dims((tensor - 127.5) / 128.0, axis=0)
-        embedding = self.session.run(None, {self.input_name: tensor})[0].flatten()
+        return np.asarray(self.session.run(None, {self.input_name: tensor})[0].flatten(), dtype=np.float32)
+
+    def extract_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
+        """Preserve the existing ArcFace RGB, normalization, and L2 preprocessing."""
+        embedding = self.extract_raw_embedding(aligned_face_bgr)
         return np.asarray(normalized_vector(embedding), dtype=np.float32)
+
+    def rank_identities(self, organization_id: str, embedding: np.ndarray, *, limit: int = 2,
+                        person_ids: Optional[list[str]] = None) -> List[Dict[str, Any]]:
+        """Best score per distinct active identity, highest first (multi-template gallery)."""
+        candidates = self.vector_store.search(
+            organization_id, embedding, model_version=self.model_version, limit=40,
+            **({"person_ids": person_ids} if person_ids is not None else {}),
+        )
+        ranked: list[dict] = []
+        seen: set[str] = set()
+        for item in candidates:  # already sorted by score, so the first hit per person is its best
+            if item.person_id in seen:
+                continue
+            seen.add(item.person_id)
+            if not self.active_identity_checker(organization_id, item.person_id):
+                continue
+            ranked.append({"person_id": item.person_id, "display_name": item.display_name,
+                           "score": float(item.score)})
+            if len(ranked) >= limit:
+                break
+        return ranked
+
+    def evaluate_liveness_crop(self, context_bgr: np.ndarray, bbox: List[int]) -> LivenessResult:
+        """Single-crop PAD for attendance edge cameras; the track vote happens upstream."""
+        return self._evaluate_liveness(context_bgr, bbox)
 
     def detect_faces(self, image: np.ndarray) -> List[Dict[str, Any]]:
         return [{

@@ -1,0 +1,22 @@
+# Model weights and TensorRT engines are deployed separately, never committed.
+models/*
+!models/.gitkeep
+trt_cache/
+*.engine
+*.trt
+calib*.cache
+
+# Spool holds biometric crops at rest.
+spool/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Local config with real IDs / env files with secrets.
+config.json
+*.env
+.env
+
+__pycache__/
+*.pyc
+.pytest_cache/

@@ -196,7 +196,13 @@ export function timetableRows(result) {
     || a.start.localeCompare(b.start) || a.course.localeCompare(b.course));
 }
 
-async function exportTimetable(rows) {
+// Student copy: same sessions, without the cross-department borrowing details
+// (red text and light-red highlight) that only administrators need.
+export function studentTimetableRows(rows) {
+  return rows.map((row) => ({ ...row, borrowed: false, borrowedCourse: false, crossDepartmentTeacher: false, borrowedRoom: false }));
+}
+
+async function exportTimetable(rows, audience = 'admin') {
   const ExcelJS = await import('exceljs/dist/exceljs.min.js');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'SSMS';
@@ -325,7 +331,7 @@ async function exportTimetable(rows) {
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `ssms-timetable-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  link.download = `ssms-timetable-${audience}-${new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -339,6 +345,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const [editBackup, setEditBackup] = useState([]);
   const [editing, setEditing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [viewAudience, setViewAudience] = useState('admin');
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
   const [showReadiness, setShowReadiness] = useState(false);
@@ -672,11 +679,11 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     setEditedRows(editBackup);
     setEditing(false);
   };
-  const downloadExcel = async () => {
+  const downloadExcel = async (audience) => {
     if (!generatedRows.length || exporting) return;
-    setExporting(true);
+    setExporting(audience);
     try {
-      await exportTimetable(generatedRows);
+      await exportTimetable(audience === 'student' ? studentTimetableRows(generatedRows) : generatedRows, audience);
     } catch {
       setStatus((current) => ({ ...current, error: 'The Excel timetable could not be exported. Try again.' }));
     } finally {
@@ -811,19 +818,23 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
           <div className="flex flex-wrap gap-sm">
             <button type="button" onClick={deleteTimetablePreview} title="Remove this generated preview from the page. Applied timetable entries are not deleted." className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error"><Trash2 className="h-4 w-4" aria-hidden="true" />Delete timetable</button>
             {editing ? <><button type="button" onClick={() => setEditing(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Save className="h-4 w-4" aria-hidden="true" />Save edits</button><button type="button" onClick={cancelEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><X className="h-4 w-4" aria-hidden="true" />Cancel</button></> : <button type="button" onClick={startEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Edit timetable</button>}
-            <button type="button" onClick={downloadExcel} disabled={exporting || editing} title={editing ? 'Save or cancel edits before exporting' : 'Export the current timetable to Excel'} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
-              {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-              {exporting ? 'Preparing Excel…' : 'Export Excel'}
-            </button>
+            {[['admin', 'Admin Excel', 'With cross-department borrowing details in red'], ['student', 'Student Excel', 'Clean copy for students: no borrowing details']].map(([audience, label, hint]) => <button key={audience} type="button" onClick={() => downloadExcel(audience)} disabled={Boolean(exporting) || editing} title={editing ? 'Save or cancel edits before exporting' : hint} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
+              {exporting === audience ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+              {exporting === audience ? 'Preparing Excel…' : label}
+            </button>)}
             {dataSource === 'system' && <button type="button" onClick={applyTimetable} disabled={applying || editing || applied} title={applied ? 'This generated timetable is already applied' : editing ? 'Save or cancel edits before applying' : 'Persist this generated timetable and assign its slots'} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
               {applying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
               {applying ? 'Applying…' : applied ? 'Timetable applied' : 'Apply timetable'}
             </button>}
           </div>
         </div>
-        {!editing && <WeeklyTimetableGrid rows={generatedRows} />}
-        {generatedRows.some((row) => row.borrowed) && <p className="rounded-md border border-red-200 bg-red-50 px-md py-sm text-body-sm text-red-900"><span className="font-semibold">Cross-department borrowing:</span> each light-red entry identifies exactly whether its course, teacher, room, or lab was borrowed and names the owning department.</p>}
-        {generatedRows.some((row) => row.borrowed) && <div className="grid gap-xs sm:grid-cols-2" aria-label="Borrowed cross-department resources">
+        {!editing && <div role="radiogroup" aria-label="Timetable view" className="flex flex-wrap items-center gap-sm">
+          <span className="text-label-md">View:</span>
+          {[['admin', 'Admin (with borrowing details)'], ['student', 'Student']].map(([value, label]) => <label key={value} className="flex min-h-[44px] items-center gap-xs"><input type="radio" name="timetable-view" value={value} checked={viewAudience === value} onChange={() => setViewAudience(value)} />{label}</label>)}
+        </div>}
+        {!editing && <WeeklyTimetableGrid rows={viewAudience === 'student' ? studentTimetableRows(generatedRows) : generatedRows} />}
+        {viewAudience === 'admin' && generatedRows.some((row) => row.borrowed) && <p className="rounded-md border border-red-200 bg-red-50 px-md py-sm text-body-sm text-red-900"><span className="font-semibold">Cross-department borrowing:</span> each light-red entry identifies exactly whether its course, teacher, room, or lab was borrowed and names the owning department.</p>}
+        {viewAudience === 'admin' && generatedRows.some((row) => row.borrowed) && <div className="grid gap-xs sm:grid-cols-2" aria-label="Borrowed cross-department resources">
           {generatedRows.filter((row) => row.borrowed).map((row) => <div key={`borrowed-${row.sourceIndex}`} className="rounded-md border border-red-200 bg-red-50 px-sm py-xs text-caption text-red-950">
             <span className="font-semibold">{row.course}</span>
             <ul className="mt-1 list-disc space-y-0.5 pl-lg">{borrowingLabels(row).map((label) => <li key={label}>{label}</li>)}</ul>

@@ -13,3 +13,4 @@ qdrant-client==1.15.1
 onnxruntime==1.19.2
 insightface==0.7.3
 huggingface_hub==0.25.1
+tzdata==2025.2  # zoneinfo data for EDGE_SITE_TIMEZONE in slim images

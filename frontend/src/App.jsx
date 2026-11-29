@@ -22,6 +22,7 @@ const EnrollPage = lazy(() => import('./pages/EnrollPage.jsx'));
 const BulkEnrollPage = lazy(() => import('./pages/BulkEnrollPage.jsx'));
 const RecognizePage = lazy(() => import('./pages/RecognizePage.jsx'));
 const LivePage = lazy(() => import('./pages/LivePage.jsx'));
+const EdgeCamerasPage = lazy(() => import('./pages/EdgeCamerasPage.jsx'));
 const EntitiesPage = lazy(() => import('./pages/EntitiesPage.jsx'));
 const AdministrationPage = lazy(() => import('./pages/AdministrationPage.jsx'));
 const SemesterSchedulingPage = lazy(() => import('./pages/SemesterSchedulingPage.jsx'));
@@ -36,7 +37,7 @@ const WelcomePage = lazy(() => import('./pages/WelcomePage.jsx'));
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
-  '/live': 'Live recognition', '/recognize': 'Image verification',
+  '/live': 'Live recognition', '/edge': 'Edge cameras', '/recognize': 'Image verification',
   '/enroll': 'Enroll identity', '/bulk-enroll': 'Bulk enrollment',
   '/entities': 'Students & faculty',
   '/attendance': 'Attendance', '/reports': 'Recognition report',
@@ -111,6 +112,7 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
+          <Route path="/edge" element={<ProtectedRoute roles={['org_admin', 'department_admin']} module="security"><EdgeCamerasPage /></ProtectedRoute>} />
           <Route
             path="/recognize"
             element={

@@ -21,8 +21,9 @@ test('automatic timetable payload includes sections from the academic catalog', 
 
 test('generated timetable exposes a section-aware Excel export', () => {
   assert.match(generator, /generatedRows\.length > 0/);
-  assert.match(generator, /Export Excel/);
-  assert.match(generator, /await exportTimetable\(generatedRows\)/);
+  assert.match(generator, /'admin', 'Admin Excel'/);
+  assert.match(generator, /'student', 'Student Excel'/);
+  assert.match(generator, /await exportTimetable\(audience === 'student' \? studentTimetableRows\(generatedRows\) : generatedRows, audience\)/);
   assert.match(generator, /\['Department', 'Semester', 'Section', 'Day', 'Start', 'End', 'Course', 'Teacher', 'Room', 'Room type'\]/);
   assert.match(generator, /link\.download = `ssms-timetable-/);
 });
@@ -30,7 +31,7 @@ test('generated timetable exposes a section-aware Excel export', () => {
 test('result and Excel use a weekday by time-slot timetable grid', () => {
   assert.match(generator, /function WeeklyTimetableGrid/);
   assert.match(generator, /gridSlots/);
-  assert.match(generator, /<WeeklyTimetableGrid rows=\{generatedRows\}/);
+  assert.match(generator, /<WeeklyTimetableGrid rows=\{viewAudience === 'student' \? studentTimetableRows\(generatedRows\) : generatedRows\}/);
   assert.match(generator, /workbook\.addWorksheet\('Weekly timetable'/);
   assert.match(generator, /sheet\.mergeCells\(firstDayRow, breakStartColumn, firstDayRow \+ displayDays\(group\.rows\)\.length - 1, breakEndColumn\)/);
   assert.match(generator, /workbook\.addWorksheet\('Session details'/);
@@ -147,4 +148,18 @@ test('borrowed resources include their owning department and stronger red treatm
   assert.doesNotMatch(generator, />Borrowed resource</i);
   assert.match(generator, /#FECACA/);
   assert.match(generator, /FFFECACA/);
+});
+
+test('student timetable hides cross-department borrowing details; admin keeps them', async () => {
+  const source = generator.slice(generator.indexOf('export function studentTimetableRows'), generator.indexOf('async function exportTimetable'));
+  const studentTimetableRows = new Function(`${source.replace('export ', '')}; return studentTimetableRows;`)();
+  const rows = [{ course: 'OS', teacher: 'T', room: 'Lab 2', borrowed: true, borrowedCourse: true, courseDepartment: 'CS',
+    crossDepartmentTeacher: true, teacherDepartment: 'EE', borrowedRoom: true, roomDepartment: 'ME' }];
+  const [student] = studentTimetableRows(rows);
+  assert.equal(student.borrowed || student.borrowedCourse || student.crossDepartmentTeacher || student.borrowedRoom, false);
+  assert.equal(student.course, 'OS');
+  assert.equal(student.room, 'Lab 2');
+  assert.equal(rows[0].borrowed, true, 'admin rows are not mutated');
+  assert.match(generator, /viewAudience === 'admin' && generatedRows\.some\(\(row\) => row\.borrowed\)/);
+  assert.match(generator, /ssms-timetable-\$\{audience\}-/);
 });

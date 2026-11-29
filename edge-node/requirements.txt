@@ -1,0 +1,7 @@
+# Runtime dependencies (CPU / generic x86_64 or aarch64).
+# On a Jetson Orin Nano replace `onnxruntime` with the JetPack-matched
+# onnxruntime-gpu wheel (CUDA + TensorRT providers); see README.md.
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+onnxruntime==1.19.2
+requests==2.32.3

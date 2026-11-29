@@ -15,9 +15,11 @@ from api.services.enrollment_reconciliation import (
     enrollment_reconciliation_worker,
     reconcile_biometric_enrollments,
 )
+from api.services.edge_ingest import EdgeRuntime
 from api.services.retention_worker import retention_worker
 from src.capacity import InferenceCapacity
-from src.db import close_db, init_db, control_database_scope
+from src.db import DATABASE_URL, close_db, init_db, control_database_scope
+from src.edge.notify_listener import EventListener
 from src.recognizer import FaceRecognizer
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,10 @@ async def lifespan(app: FastAPI):
     init_db()
     await platform_gateway.start_gateway()
     app.state.inference_capacity = InferenceCapacity()
+    app.state.edge_runtime = EdgeRuntime()
+    # LISTEN needs no table access, so the operational (RLS-bound) role is enough.
+    edge_listener = EventListener(DATABASE_URL, app.state.edge_runtime.broker)
+    edge_listener.start()
     background_tasks: list[asyncio.Task] = []
     try:
         logger.info("Loading FaceRecognizer model...")
@@ -60,6 +66,7 @@ async def lifespan(app: FastAPI):
     finally:
         for task in background_tasks:
             await _cancel(task)
+        await asyncio.to_thread(edge_listener.stop)
         app.state.inference_capacity.close()
         await platform_gateway.close_gateway()
         close_db()

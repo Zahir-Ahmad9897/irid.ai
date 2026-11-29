@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from api.core.errors import DomainError
 from api.core.http_security import add_security_headers, parse_cors_origins, security_headers
 from api.core.lifecycle import lifespan
-from api.routers import attendance, enrollment, health, identities, logs, platform_gateway, recognition
+from api.routers import attendance, edge, enrollment, health, identities, logs, platform_gateway, recognition
 from src.db import DatabaseUnavailableError
 from src.runtime_config import assert_production_security_config
 from api.deps import tenant_database_context
@@ -63,6 +63,9 @@ async def database_unavailable_handler(_: Request, __: DatabaseUnavailableError)
 
 
 app.include_router(health.router)
+# Edge nodes authenticate with device secrets and set their tenant scope per request.
+app.include_router(edge.device_router)
+app.include_router(edge.admin_router)
 for module in (enrollment, recognition, attendance, identities, logs):
     app.include_router(module.router, dependencies=[Depends(tenant_database_context)])
 

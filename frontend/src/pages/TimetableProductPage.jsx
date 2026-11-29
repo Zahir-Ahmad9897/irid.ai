@@ -6,15 +6,21 @@ import ManualTimetableWorkspace from '../components/ManualTimetableWorkspace.jsx
 import TimetableGenerator from '../components/TimetableGenerator.jsx';
 import StatusBanner from '../components/StatusBanner.jsx';
 
+// Last loaded catalog per user, so returning to this page renders at once while
+// a fresh copy loads in the background (in-memory only; cleared on reload).
+const catalogCache = new Map();
+
 export default function TimetableProductPage() {
   const { role, user, accessContext } = useAuth();
   const institutionName = accessContext?.memberships?.[0]?.organizationName || '';
   const canUseSystemData = ['org_admin','department_admin'].includes(role);
   const [mode,setMode] = useState(canUseSystemData ? 'system' : 'manual');
-  const [catalog,setCatalogState] = useState(null); const [error,setError] = useState('');
+  const [catalog,setCatalogState] = useState(() => catalogCache.get(user?.id) || null); const [error,setError] = useState('');
   const setCatalog = (value) => setCatalogState((current) => {
     const next = typeof value === 'function' ? value(current) : value;
-    return next ? { ...next, semesters: (next.semesters || []).filter((semester) => semester.isActive) } : next;
+    const filtered = next ? { ...next, semesters: (next.semesters || []).filter((semester) => semester.isActive) } : next;
+    if (user?.id) { if (filtered) catalogCache.set(user.id, filtered); else catalogCache.delete(user.id); }
+    return filtered;
   });
   const [notice,setNotice] = useState('');
   useEffect(()=>{if(mode!=='system'||!canUseSystemData)return;managementApi.academicCatalog().then(setCatalog).catch((cause)=>setError(cause.message));},[mode,canUseSystemData]);

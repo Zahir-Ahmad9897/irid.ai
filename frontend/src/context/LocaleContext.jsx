@@ -9,6 +9,7 @@ const messages = {
     'Announcements': 'اعلانات',
     'Security operations': 'سیکیورٹی آپریشنز',
     'Live recognition': 'لائیو شناخت',
+    'Edge cameras': 'ایج کیمرے',
     'Image verification': 'تصویری تصدیق',
     'Security incidents': 'سیکیورٹی واقعات',
     'Activity log': 'سرگرمی لاگ',

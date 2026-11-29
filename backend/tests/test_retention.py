@@ -23,8 +23,13 @@ def test_retention_uses_tenant_policy_and_does_not_touch_identities(monkeypatch)
             return False
 
     monkeypatch.setattr(retention, "get_db", lambda: Context())
-    assert retention.purge_expired_records() == {"system_logs": 1, "tenant_audit_events": 1}
-    assert all("organization_retention_policies" in query for query in captured)
+    assert retention.purge_expired_records() == {
+        "system_logs": 1, "tenant_audit_events": 1, "recognition_events": 1, "edge_messages": 1,
+    }
+    tenant_queries = [query for query in captured if "edge_messages" not in query]
+    assert all("organization_retention_policies" in query for query in tenant_queries)
+    # Idempotency keys are not personal data and expire after the edge buffering window.
+    assert any("edge_messages" in query and "1 day" in query for query in captured)
     assert all("DELETE FROM" in query for query in captured)
     assert all("biometric_identities" not in query for query in captured)
 

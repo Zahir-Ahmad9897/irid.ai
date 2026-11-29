@@ -329,3 +329,14 @@ fieldset.auth-form-fields { border: 0; }
   color: var(--on-surface-variant);
   padding-inline-end: var(--space-sm);
 }
+
+/* Edge cameras: alert rows are prominent but calm — a warning rule and tint,
+   no flashing; the row also carries a text "Alert" badge (not colour-only). */
+.edge-alert-row { background: var(--status-warning-bg); }
+.edge-alert-row > td:first-child { box-shadow: inset 3px 0 0 var(--status-warning-border); }
+.ledger-table tbody tr.edge-alert-row:hover { background: var(--status-warning-bg); }
+.edge-alert-card { box-shadow: inset 3px 0 0 var(--status-warning-border); }
+@media (max-width: 639px) {
+  .ledger-stack tbody tr.edge-alert-row { box-shadow: inset 3px 0 0 var(--status-warning-border); padding-inline-start: var(--space-xs); }
+  .ledger-stack tbody tr.edge-alert-row > td:first-child { box-shadow: none; }
+}

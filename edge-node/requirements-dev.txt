@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==8.3.3
+# Optional: enables tests/test_contract.py against backend/src/edge/contract.py
+pydantic==2.9.2

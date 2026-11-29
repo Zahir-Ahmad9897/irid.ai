@@ -20,4 +20,16 @@ def purge_expired_records() -> dict[str, int]:
                  AND a.occurred_at < NOW() - make_interval(days => p.audit_event_days)
                RETURNING a.id"""
         ).fetchall()
-    return {"system_logs": len(logs), "tenant_audit_events": len(audits)}
+        events = conn.execute(
+            """DELETE FROM recognition_events e
+               USING organization_retention_policies p
+               WHERE e.organization_id = p.organization_id
+                 AND e.decided_at < NOW() - make_interval(days => p.recognition_event_days)
+               RETURNING e.id"""
+        ).fetchall()
+        # Idempotency keys only need to outlive the edge buffering window.
+        messages = conn.execute(
+            "DELETE FROM edge_messages WHERE received_at < NOW() - INTERVAL '1 day' RETURNING message_id"
+        ).fetchall()
+    return {"system_logs": len(logs), "tenant_audit_events": len(audits),
+            "recognition_events": len(events), "edge_messages": len(messages)}

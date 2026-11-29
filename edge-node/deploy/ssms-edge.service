@@ -1,0 +1,50 @@
+# /etc/systemd/system/ssms-edge.service
+# One unit per camera; for several cameras copy to ssms-edge@<name>.service with its own config.
+[Unit]
+Description=SSMS edge node (camera face crops -> central)
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=ssms-edge
+Group=ssms-edge
+# Membership needed for USB cameras and the GPU on Jetson.
+SupplementaryGroups=video render
+WorkingDirectory=/opt/ssms-edge
+# File containing SSMS_DEVICE_SECRET=... (root:ssms-edge, mode 0640).
+EnvironmentFile=/etc/ssms-edge/ssms-edge.env
+ExecStart=/opt/ssms-edge/venv/bin/python -m ssms_edge --config /etc/ssms-edge/config.json
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# Spool + TensorRT engine cache live here (config: spool_path, trt_cache_dir).
+StateDirectory=ssms-edge
+StateDirectoryMode=0700
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ReadWritePaths=/var/lib/ssms-edge
+ReadOnlyPaths=/etc/ssms-edge /opt/ssms-edge
+UMask=0077
+# Not set: MemoryDenyWriteExecute (breaks CUDA/TensorRT JIT) and PrivateDevices (hides /dev/video*, /dev/nv*).
+
+[Install]
+WantedBy=multi-user.target

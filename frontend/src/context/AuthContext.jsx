@@ -24,16 +24,21 @@ export function AuthProvider({ children }) {
     await refetch();
   }, [refetch]);
 
+  // Better Auth refetches the session when the tab regains focus and returns a
+  // new object each time. Key access loading on the signed-in identity, not on
+  // object identity, so switching tabs never remounts the open page.
+  const sessionUserId = session?.user?.id || null;
+  const sessionId = session?.session?.id || null;
   useEffect(() => {
     let active = true;
-    if (!session) { setAccessContext(null); return undefined; }
+    if (!sessionUserId) { setAccessContext(null); return undefined; }
     setAccessPending(true);
     managementApi.context()
       .then((data) => { if (active) setAccessContext(data); })
       .catch(async () => { if (active) { setAccessContext(null); await logout(); } })
       .finally(() => { if (active) setAccessPending(false); });
     return () => { active = false; };
-  }, [session, logout]);
+  }, [sessionUserId, sessionId, logout]);
 
   const login = useCallback(async (email, password) => {
     clearApiAccessToken();
@@ -79,7 +84,8 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     isAuthenticated: !!session && !!effectiveRole,
-    isPending: isPending || (!!session && accessPending),
+    // Block the UI only for the first check; background refreshes keep the page mounted.
+    isPending: (isPending && !session) || (!!session && accessPending && !accessContext),
     user: session?.user || null,
     role: effectiveRole,
     accessContext,
