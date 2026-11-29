@@ -252,3 +252,80 @@ textarea.ledger-control { resize: vertical; }
 @media (max-width: 479px) {
   .auth-sheet-header, .auth-form, .auth-section { padding-inline: var(--space-md); }
 }
+.auth-form-fields { display: grid; gap: var(--space-md); }
+.auth-codes {
+  overflow-x: auto;
+  padding: var(--space-md);
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-control);
+  line-height: 1.6;
+}
+.auth-start { justify-self: start; padding-inline: 0; text-decoration: underline; text-underline-offset: .2em; }
+.ledger-field.auth-mono .ledger-control { font-family: var(--font-mono); }
+.auth-links { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.auth-steps { display: grid; gap: var(--space-sm); counter-reset: none; }
+.auth-steps li {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-inline-start: 3px solid var(--border-subtle);
+}
+.auth-steps li[data-state=current] { border-inline-start-color: var(--accent-primary); }
+.auth-steps li[data-state=done] { border-inline-start-color: var(--status-success); }
+.auth-steps li[data-state=waiting] .auth-step-label { color: var(--on-surface-variant); }
+.auth-step-label { font-weight: 600; }
+
+/* A14: below 640px a data grid stacks each row as a labelled record so every
+   column (status, similarity, time) is visible without sideways scrolling. */
+@media (max-width: 639px) {
+  .ledger-stack thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ledger-stack table, .ledger-stack tbody, .ledger-stack tr { display: block; inline-size: 100%; }
+  .ledger-stack tbody tr { padding-block: var(--space-sm); border-block-end: 1px solid var(--border-subtle); }
+  .ledger-stack tbody td {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 38%) 1fr;
+    gap: var(--space-sm);
+    padding-block: var(--space-xs);
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ledger-stack tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--text-meta);
+    line-height: var(--leading-control);
+    font-weight: 600;
+    color: var(--on-surface-variant);
+  }
+  .ledger-stack tbody td[colspan] { display: block; }
+}
+.auth-choice { display: grid; gap: var(--space-sm); }
+.auth-choice-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.auth-choice-option[data-checked=true] { border-color: var(--accent-primary); box-shadow: inset 3px 0 0 var(--accent-primary); }
+.auth-choice-option input { margin-block-start: .3rem; accent-color: var(--accent-primary); inline-size: 1.1rem; block-size: 1.1rem; }
+fieldset.auth-form-fields { border: 0; }
+.auth-choice legend, .auth-form-fields legend { margin-block-end: var(--space-sm); }
+.welcome-list { margin-block-start: var(--space-sm); border-block-start: 2px solid var(--control-border); }
+.welcome-list li { border-block-end: 1px solid var(--border-subtle); }
+.welcome-list a { display: grid; gap: .125rem; padding: var(--space-sm) var(--space-xs); }
+.welcome-list a:hover { background: var(--surface-hover); }
+.welcome-list a:hover .font-semibold { text-decoration: underline; }
+.enroll-group { border-block-start: 2px solid var(--control-border); padding-block-start: var(--space-sm); }
+.enroll-group > legend {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--on-surface-variant);
+  padding-inline-end: var(--space-sm);
+}

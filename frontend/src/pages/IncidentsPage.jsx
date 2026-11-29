@@ -92,19 +92,19 @@ export default function IncidentsPage() {
   };
 
   return (
-    <div className="max-w-6xl animate-slide-up space-y-lg">
+    <div className="max-w-6xl space-y-lg">
       <header className="flex flex-wrap items-start justify-between gap-md border-b border-border-subtle pb-md">
         <div>
           <div className="flex items-center gap-sm"><ShieldAlert className="h-6 w-6 text-primary" aria-hidden="true" /><h1 className="text-headline-lg">Security incidents</h1></div>
           <p className="mt-xs text-body-sm text-on-surface-variant">Investigate, document and resolve security events within your authorized scope.</p>
         </div>
-        {canManage && <button type="button" onClick={() => setShowCreate((value) => !value)} className="btn-primary inline-flex min-h-[44px] items-center gap-sm rounded-md px-md"><Plus className="h-4 w-4" aria-hidden="true" />New incident</button>}
+        {canManage && <button type="button" onClick={() => setShowCreate((value) => !value)} aria-expanded={showCreate} aria-controls="incident-create" className="btn-primary inline-flex min-h-[44px] items-center gap-sm rounded-md px-md"><Plus className="h-4 w-4" aria-hidden="true" />{showCreate ? 'Close new incident' : 'New incident'}</button>}
       </header>
 
       {banner && <StatusBanner type={banner.type} message={banner.message} onDismiss={() => setBanner(null)} />}
 
       {showCreate && (
-        <form onSubmit={createIncident} className="flat-card grid gap-md p-lg md:grid-cols-2">
+        <form id="incident-create" aria-label="New incident" onSubmit={createIncident} className="flat-card grid gap-md p-lg md:grid-cols-2">
           <div className="md:col-span-2"><label htmlFor="incident-title" className="text-label-md">Title</label><input id="incident-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} minLength="5" maxLength="180" required className="input-flat mt-xs min-h-[44px] w-full px-md" /></div>
           <div><label htmlFor="incident-severity" className="text-label-md">Severity</label><select id="incident-severity" value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })} className="input-flat mt-xs min-h-[44px] w-full px-md"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></div>
           <div><label htmlFor="incident-department" className="text-label-md">Department</label><select id="incident-department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} className="input-flat mt-xs min-h-[44px] w-full px-md"><option value="">Organization-wide</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select></div>
@@ -113,9 +113,9 @@ export default function IncidentsPage() {
         </form>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-sm">
+      <div className="flex flex-wrap items-end justify-between gap-sm border-b-2 border-border-subtle pb-sm">
+        <h2 className="text-headline-sm">Incident register <span className="text-body-sm font-normal text-on-surface-muted">· {total} in this scope</span></h2>
         <label className="text-body-sm">Status <select value={filter} onChange={(e) => { setFilter(e.target.value); setVisibleCount(DEFAULT_PREVIEW_COUNT); }} className="input-flat ml-sm min-h-[44px] px-md">{STATUSES.map((status) => <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}</select></label>
-        <p className="text-caption text-on-surface-muted">{total} incidents in this scope</p>
       </div>
 
       {pending && !incidents.length ? <p role="status" className="flat-card p-lg">Loading incidents…</p> : incidents.length ? (

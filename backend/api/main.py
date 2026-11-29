@@ -1,4 +1,4 @@
-"""irid.ai API application composition.
+"""SSMS (Smart Security & Management System) API application composition.
 
 Business logic lives in routers, services, and repositories so this module
 only owns process lifecycle, middleware, error translation, and route wiring.
@@ -28,8 +28,8 @@ CORS_ORIGINS = parse_cors_origins(
 
 
 app = FastAPI(
-    title="irid.ai API",
-    description="irid.ai — privacy-aware face recognition using ArcFace and SCRFD.",
+    title="SSMS API",
+    description="SSMS (Smart Security & Management System): privacy-aware face recognition using ArcFace and SCRFD.",
     version="1.0.0",
     lifespan=lifespan,
 )

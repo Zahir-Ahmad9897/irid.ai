@@ -1,4 +1,4 @@
-# irid.ai Frontend — Agent Instructions
+# SSMS Frontend — Agent Instructions
 
 These instructions extend the repository-level `AGENTS.md` for `frontend/`.
 
@@ -32,7 +32,7 @@ The design should feel:
 - data-aware
 - trustworthy
 
-Preserve a coherent `irid.ai` visual identity. Evolve the existing Ink/Brass direction only when the result remains accessible and operationally clear.
+Preserve a coherent `SSMS` visual identity (shield-and-register mark in `src/components/BrandMark.jsx`). Evolve the existing Ink/Brass direction only when the result remains accessible and operationally clear.
 
 ## Dynamic Design Process
 

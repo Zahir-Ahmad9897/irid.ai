@@ -42,3 +42,18 @@ test('bulk identity permits a missing optional ID but rejects unsafe identifiers
  assert.equal(validBulkIdentity({registrationNumber:'../../x',name:'Student'}),false);
  assert.equal(validBulkIdentity({registrationNumber:'REG/01',name:'Student'}),true);
 });
+
+test('missingBulkFields names exactly what validBulkCandidate rejects', async () => {
+  const { missingBulkFields, validBulkCandidate } = await import('../src/lib/bulkEnrollment.js');
+  const student = { name: 'Ayesha Khan', registrationNumber: '2026-SE-001', personType: 'student', departmentId: 'd', semesterId: 's', batchNumber: '6', courseOfferingIds: ['o'] };
+  const faculty = { name: 'Dr. Ali', registrationNumber: 'FAC-1', personType: 'faculty', departmentId: 'd' };
+  const cases = [
+    student, faculty,
+    { ...student, name: ' ' }, { ...student, departmentId: '' }, { ...student, semesterId: '' },
+    { ...student, batchNumber: '' }, { ...student, courseOfferingIds: [] }, { ...student, registrationNumber: '-bad' },
+    { ...faculty, email: 'a@b.edu' }, { ...faculty, email: 'a@b.edu', password: 'x'.repeat(12), confirmPassword: 'y'.repeat(12) },
+    { ...faculty, email: 'a@b.edu', password: 'x'.repeat(12), confirmPassword: 'x'.repeat(12) },
+  ];
+  for (const item of cases) assert.equal(missingBulkFields(item).length === 0, validBulkCandidate(item), JSON.stringify(item));
+  assert.deepEqual(missingBulkFields({ ...student, departmentId: '', batchNumber: '' }), ['department', 'batch']);
+});

@@ -69,9 +69,9 @@ export default function RecognizePage() {
   };
 
   return (
-    <div className="max-w-6xl animate-slide-up space-y-lg">
+    <div className="max-w-6xl space-y-lg">
       <div className="border-b border-border-subtle pb-md">
-        <h1 className="text-display-lg text-on-surface tracking-tight">Image verification</h1>
+        <h1 className="text-headline-lg text-on-surface">Image verification</h1>
         <p className="mt-xs text-body-md text-on-surface-variant">
           Upload an authorized image to generate match candidates for human review.
         </p>
@@ -86,6 +86,7 @@ export default function RecognizePage() {
           )}
           {failure && <BiometricRecoveryPanel message={failure} onRetry={runRecognition} onReset={clearSelection} />}
 
+          <h2 className="text-label-md uppercase tracking-wider text-on-surface-muted">Step 1 · Choose an authorized image</h2>
           <div className="flat-card p-sm bg-surface-base">
             <UploadZone
               file={file}
@@ -98,6 +99,7 @@ export default function RecognizePage() {
             />
           </div>
 
+          <h2 className="text-label-md uppercase tracking-wider text-on-surface-muted">Step 2 · Run verification</h2>
           <form onSubmit={handleSubmit} className="flat-card p-lg space-y-lg" aria-busy={loading}>
             <div className="rounded-md border border-status-warning-border bg-status-warning-bg p-md text-body-sm"><p className="font-semibold text-on-surface">Human review required</p><p className="mt-xs text-on-surface-variant">Confirm the person and operational context through an approved secondary method before taking a consequential action. Use the manual verification process when biometric verification is unavailable or inappropriate.</p></div>
             <p className="text-body-sm text-on-surface-muted">The match threshold is controlled by the server's calibrated security policy and cannot be lowered here.</p>
@@ -108,19 +110,19 @@ export default function RecognizePage() {
               className="w-full btn-primary py-sm px-md rounded-lg flex items-center justify-center gap-sm text-body-md h-[44px]"
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Shield className="w-5 h-5" aria-hidden="true" />}
-              {loading ? 'Analyzing face…' : 'Identify Faces'}
+              {loading ? 'Analyzing face…' : file ? 'Identify faces' : 'Choose an image first'}
             </button>
           </form>
         </div>
 
         {/* Right: results panel */}
         <div className="space-y-sm">
-          <h2 className="text-label-md text-on-surface-muted uppercase tracking-wider mb-xs">Match Results</h2>
+          <h2 className="text-label-md text-on-surface-muted uppercase tracking-wider mb-xs">Step 3 · Review results</h2>
           <div className="flat-card p-md min-h-[300px]" aria-live="polite" aria-busy={loading}>
             {loading ? <RecognitionProgress /> : results.length === 0 ? (
               <div className="flex h-full items-center justify-center text-center">
                 <p className="text-body-sm text-on-surface-muted">
-                  Results will appear here after verification.
+                  Choose an image and run verification. Each detected face appears here with its similarity score.
                 </p>
               </div>
             ) : (
@@ -136,17 +138,17 @@ export default function RecognizePage() {
                       </p>
                       {typeof face.similarity === 'number' && (
                         <p className="text-caption text-on-surface-muted font-mono">
-                          {(face.similarity * 100).toFixed(1)}% similarity · not probability
+                          Similarity score {(face.similarity * 100).toFixed(1)}% · judged against the server-set acceptance threshold · not a probability
                         </p>
                       )}
                     </div>
                     {face.matched ? (
-                      <span className="shrink-0 inline-flex items-center gap-xs text-status-success">
-                        <CheckCircle2 className="w-5 h-5" aria-label="Potential match requiring review" />
+                      <span className="shrink-0 inline-flex items-center gap-xs text-caption font-semibold text-status-success">
+                        <CheckCircle2 className="w-5 h-5" aria-hidden="true" />Review required
                       </span>
                     ) : (
-                      <span className="shrink-0 inline-flex items-center gap-xs text-status-error">
-                        <XCircle className="w-5 h-5" aria-label="No match" />
+                      <span className="shrink-0 inline-flex items-center gap-xs text-caption font-semibold text-status-error">
+                        <XCircle className="w-5 h-5" aria-hidden="true" />No match
                       </span>
                     )}
                   </li>

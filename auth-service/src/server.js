@@ -67,5 +67,5 @@ app.get(['/health', '/health/ready'], createReadinessHandler(db));
 const port = Number(process.env.PORT || 3005);
 app.listen(port, '0.0.0.0', () => {
   startClassSessionExpiryWorker();
-  console.log(`irid.ai auth service listening on ${port}`);
+  console.log(`SSMS auth service listening on ${port}`);
 });

@@ -1,14 +1,54 @@
 import React from 'react';
-import { ArrowRight, BookOpenCheck, CalendarRange, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { PageHeader } from '../components/ledger.jsx';
+
+// A10: the role's next action and its active scope come first; secondary
+// destinations are a short ruled list instead of equal-weight cards.
+const PLANS = {
+  external_user: {
+    lead: ['/timetable', 'Open timetable workspace', 'Build a manual catalog, validate it, and generate an editable weekly schedule.'],
+    more: [['/timetable', 'Add resources', 'Departments, semesters, courses, teachers, rooms and day settings.']],
+  },
+  super_admin: {
+    lead: ['/administration', 'Review access requests', 'Approve institutions and activate subscriptions.'],
+    more: [],
+  },
+  teacher: {
+    lead: ['/teaching', 'Open my classes', 'Start today’s class and review attendance.'],
+    more: [['/tasks', 'My tasks', 'Requests and notices that need your action.'], ['/gradebook', 'Assessments', 'Enter marks for your course offerings.'], ['/obe', 'Outcome based education', 'Prepare course files and attainment evidence.']],
+  },
+  department_admin: {
+    lead: ['/dashboard', 'Open department overview', 'See what needs attention in your department.'],
+    more: [['/tasks', 'My tasks', 'Pending items assigned to you.'], ['/semester-scheduling', 'Semester scheduling', 'Semesters, offerings and timetable inputs.'], ['/gradebook', 'Department results', 'Review assessed results.']],
+  },
+  org_admin: {
+    lead: ['/dashboard', 'Open institution overview', 'See exceptions and work that needs attention.'],
+    more: [['/tasks', 'My tasks', 'Pending reviews and requests.'], ['/administration', 'Administration', 'Departments, people, roles and cameras.'], ['/timetable', 'Timetable', 'Check readiness and generate schedules.']],
+  },
+};
+
+const MODULE_NAMES = { security: 'Security', assessments: 'Assessments', obe: 'OBE', attendance_beta: 'Attendance', timetable: 'Timetable' };
 
 export default function WelcomePage() {
-  const { user, role, entitlements } = useAuth();
-  const external = role === 'external_user';
-  const firstPath = external ? '/timetable' : role === 'super_admin' ? '/administration' : role === 'teacher' ? '/tasks' : '/dashboard';
-  return <div className="mx-auto max-w-6xl space-y-lg"><section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-elevated"><div className="grid gap-lg p-lg sm:p-xl lg:grid-cols-[1fr_auto] lg:items-center"><div><span className="inline-flex items-center gap-xs rounded-full bg-status-success-bg px-sm py-xs text-caption font-semibold text-status-success"><CheckCircle2 className="h-4 w-4"/>Access active</span><h1 className="mt-md text-3xl font-bold">Welcome, {user?.name || 'operator'}.</h1><p className="mt-sm max-w-2xl text-body-lg text-on-surface-muted">{external ? 'Your timetable subscription is ready. Build a manual catalog, validate it, and generate an editable weekly schedule.' : role === 'super_admin' ? 'Review access requests, activate subscriptions, and oversee institutions from the platform administration workspace.' : 'Your institution workspace is ready. Available tools reflect your role and active subscriptions.'}</p><Link to={firstPath} className="btn-primary mt-lg inline-flex min-h-[46px] items-center gap-sm rounded-lg px-lg">Open workspace<ArrowRight className="h-4 w-4"/></Link></div><div className="grid h-28 w-28 place-items-center rounded-2xl bg-primary-soft text-primary"><Sparkles className="h-12 w-12"/></div></div></section>
-    <section><h2 className="text-headline-md">Recommended next steps</h2><div className="mt-md grid gap-md md:grid-cols-3">{(external ? [[CalendarRange,'Prepare resources','Add departments, semesters, courses, teachers, assignments, rooms, and day settings.','/timetable'],[BookOpenCheck,'Review validation','Resolve missing or conflicting data before generation.','/timetable'],[ShieldCheck,'Protect access','Use your own account and sign out when work is complete.','/timetable']] : [[ShieldCheck,'Review your scope','Confirm your role, institution, and subscribed modules.','/administration'],[CalendarRange,'Configure scheduling','Maintain semesters and timetable resources before generation.','/timetable'],[BookOpenCheck,'Follow operational guidance','Use status and recovery messages before retrying sensitive actions.',firstPath]]).map(([Icon,title,body,to])=><Link key={title} to={to} className="flat-card p-lg hover:border-primary"><Icon className="h-5 w-5 text-primary"/><h3 className="mt-md font-semibold">{title}</h3><p className="mt-xs text-body-sm text-on-surface-muted">{body}</p></Link>)}</div></section>
-    <section className="flat-card p-lg"><h2 className="text-headline-md">Your active access</h2><div className="mt-md flex flex-wrap gap-sm"><span className="rounded-full bg-primary-soft px-sm py-xs text-caption font-semibold capitalize text-primary">{role?.replaceAll('_',' ')}</span>{Object.entries(entitlements || {}).filter(([,enabled])=>enabled).map(([key])=><span key={key} className="rounded-full border border-border-subtle px-sm py-xs text-caption font-semibold capitalize">{key.replaceAll('_',' ')}</span>)}</div></section>
+  const { user, role, entitlements, accessContext } = useAuth();
+  const plan = PLANS[role] || { lead: ['/tasks', 'Open my tasks', 'Items that need your attention.'], more: [] };
+  const [leadPath, leadLabel, leadHelp] = plan.lead;
+  const membership = accessContext?.memberships?.find((item) => item.organizationId === accessContext?.activeOrganizationId) || accessContext?.memberships?.[0];
+  const modules = Object.entries(entitlements || {}).filter(([, enabled]) => enabled).map(([key]) => MODULE_NAMES[key] || key.replaceAll('_', ' '));
+  return <div className="mx-auto max-w-4xl space-y-lg">
+    <PageHeader title={`Welcome, ${user?.name || 'operator'}.`}
+      description={leadHelp}
+      annotation={<>Signed in as <strong className="capitalize">{role?.replaceAll('_', ' ')}</strong>{membership?.organizationName ? <> at <strong>{membership.organizationName}</strong></> : null}</>}
+      actions={<Link to={leadPath} className="ledger-button ledger-button--primary">{leadLabel}<ArrowRight aria-hidden="true" /></Link>} />
+    {plan.more.length > 0 && <section aria-labelledby="welcome-more">
+      <h2 id="welcome-more" className="auth-section-title">Also available to you</h2>
+      <ul className="welcome-list">{plan.more.map(([to, title, body]) => <li key={to + title}><Link to={to}><span className="font-semibold">{title}</span><span className="auth-meta">{body}</span></Link></li>)}</ul>
+    </section>}
+    <section aria-labelledby="welcome-access">
+      <h2 id="welcome-access" className="auth-section-title">Your active access</h2>
+      <p className="mt-sm text-body-sm">{modules.length ? <>Modules enabled for your institution: <span>{modules.join(' · ')}</span>.</> : 'No institution modules are enabled for this account yet.'}</p>
+    </section>
   </div>;
 }

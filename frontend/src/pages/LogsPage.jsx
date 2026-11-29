@@ -129,7 +129,7 @@ export default function LogsPage() {
         onSearchChange={(value) => { setSearch(value); setVisibleCount(DEFAULT_PREVIEW_COUNT); }}
         searchPlaceholder="Search by identity…"
         filters={{ key: 'status', label: 'Filter by status', options: STATUS_OPTIONS, value: status, onChange: (value) => { setStatus(value); setVisibleCount(DEFAULT_PREVIEW_COUNT); } }}
-        exportFilename="iridai-visible-logs.csv"
+        exportFilename="ssms-visible-logs.csv"
         showPagination={false}
       />}
       {!loadError && !loading && visibleCount < total && <div className="mt-md flex justify-center"><button type="button" onClick={() => setVisibleCount((count) => count + LOAD_MORE_COUNT)} className="btn-secondary min-h-[44px] rounded-md px-lg">See more logs ({Math.min(LOAD_MORE_COUNT, total - visibleCount)} of {total - visibleCount} remaining)</button></div>}

@@ -199,7 +199,7 @@ export function timetableRows(result) {
 async function exportTimetable(rows) {
   const ExcelJS = await import('exceljs/dist/exceljs.min.js');
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'irid.ai';
+  workbook.creator = 'SSMS';
   workbook.created = new Date();
   const sheet = workbook.addWorksheet('Weekly timetable', { views: [{ state: 'frozen', xSplit: 1 }] });
   sheet.properties.defaultRowHeight = 22;
@@ -325,7 +325,7 @@ async function exportTimetable(rows) {
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `irid-timetable-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  link.download = `ssms-timetable-${new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -738,6 +738,14 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
           Runs the constraint solver over existing departments, teachers, rooms, semesters and courses.
           Large institution-wide schedules can take up to five minutes; you can leave this page while it runs.
         </p>
+        {/* A28: readiness and step position come before the inputs on every width. */}
+        <ol className="mt-sm flex flex-wrap gap-x-md gap-y-xs text-caption text-on-surface-muted" aria-label="Generation steps">
+          {['Check inputs', 'Set teaching day', 'Generate', generatedRows.length ? 'Review and apply (current)' : 'Review and apply'].map((step, index) => <li key={step}>{index + 1}. {step}</li>)}
+        </ol>
+        <div role="status" className={`mt-sm flex flex-wrap items-center justify-between gap-sm rounded-md border-l-4 px-md py-sm text-body-sm ${generationReady ? 'border-status-success bg-surface-base' : 'border-status-warning bg-status-warning-bg'}`}>
+          <span><strong>{generationReady ? 'Ready to generate.' : `Fix ${requirements.filter((item) => !item.ok).length} input group${requirements.filter((item) => !item.ok).length === 1 ? '' : 's'} before generating.`}</strong> {requirements.filter((item) => item.ok).length} of {requirements.length} input groups ready.</span>
+          <button type="button" onClick={() => setShowReadiness(true)} className="min-h-[40px] rounded-md px-sm font-semibold text-primary underline">{showReadiness ? 'Checklist open below' : 'Show checklist'}</button>
+        </div>
         {dataSource === 'system' && <Link to="/administration#academic-scheduling" onClick={() => openAcademicFix('teacher')} className="btn-secondary mt-md inline-flex min-h-[44px] items-center gap-sm rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Configure teacher time preferences</Link>}
       </div>
       {departmentAdmin ? <div className="rounded-md bg-primary-soft p-md text-body-sm"><span className="block text-caption font-semibold uppercase tracking-wider text-primary">Department scope</span><span className="font-semibold">{departments.map((item) => `${item.code} — ${item.name}`).join(', ') || 'No assigned department'}</span></div> : <fieldset className="space-y-xs"><legend className="text-label-md">Departments to generate</legend><details className="relative"><summary className="input-flat flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-md px-md py-sm"><span>{selectedDepartmentIds.length === departments.length && departments.length ? `All departments (${departments.length})` : `${selectedDepartmentIds.length} department(s) selected`}</span><span aria-hidden="true">⌄</span></summary><div className="absolute z-20 mt-xs max-h-72 w-full overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-sm shadow-lg"><label className="flex min-h-[44px] items-center gap-sm px-sm font-semibold"><input type="checkbox" checked={departments.length > 0 && selectedDepartmentIds.length === departments.length} onChange={(event) => setSelectedDepartmentIds(event.target.checked ? departments.map((item) => item.id) : [])} />Select all departments</label>{departments.map((department) => <label key={department.id} className="flex min-h-[44px] items-center gap-sm px-sm"><input type="checkbox" checked={selected.has(department.id)} onChange={(event) => setSelectedDepartmentIds((current) => event.target.checked ? [...current, department.id] : current.filter((id) => id !== department.id))} />{department.code} — {department.name}</label>)}</div></details></fieldset>}

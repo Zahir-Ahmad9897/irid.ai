@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CalendarRange, ChevronDown, Menu, ScanFace, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { BrandLockup } from './BrandMark';
 
 const menus = [
   { label: 'Platform', items: [['Biometric operations', 'Recognition and enrollment with human review.', ScanFace, '/#platform'], ['Academic operations', 'Connected institutional workflows with scoped access.', ShieldCheck, '/#platform']] },
@@ -8,10 +9,7 @@ const menus = [
 ];
 
 function Brand() {
-  return <span className="flex items-center gap-sm">
-    <span className="grid h-10 w-10 place-items-center rounded-full bg-primary text-white" aria-hidden="true"><ScanFace className="h-5 w-5" strokeWidth={1.7} /></span>
-    <span><strong className="brand-wordmark block text-lg leading-5 tracking-tight text-on-surface">irid<span className="brand-wordmark-accent text-primary">.ai</span></strong><span className="block text-[10px] font-medium uppercase tracking-[.14em] text-on-surface-muted">Institution intelligence</span></span>
-  </span>;
+  return <BrandLockup />;
 }
 
 export function PublicHeader() {
@@ -34,7 +32,7 @@ export function PublicHeader() {
 
   return <header className="sticky top-0 z-50 border-b border-border-subtle bg-surface-base/95 backdrop-blur-xl">
     <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-md sm:px-lg">
-      <Link to="/" className="flex min-h-[44px] items-center" aria-label="irid.ai home"><Brand /></Link>
+      <Link to="/" className="flex min-h-[44px] items-center" aria-label="SSMS home"><Brand /></Link>
       <nav aria-label="Public navigation" className="hidden items-center gap-xs lg:flex">
         <NavLink to="/" className="min-h-[44px] rounded-lg px-md py-3 text-body-sm font-semibold text-on-surface-variant transition hover:bg-surface-hover hover:text-on-surface">Home</NavLink>
         <Link to="/#overview" className="min-h-[44px] rounded-lg px-md py-3 text-body-sm font-semibold text-on-surface-variant transition hover:bg-surface-hover hover:text-on-surface">Overview</Link>
@@ -61,6 +59,6 @@ export function PublicFooter() {
       <div><h2 className="text-label-md uppercase tracking-[.16em] text-on-surface">Platform</h2><div className="mt-md grid gap-sm text-body-sm text-on-surface-muted"><Link className="hover:text-primary" to="/#platform">Identity & academics</Link><Link className="hover:text-primary" to="/#timetable">Timetable intelligence</Link><Link className="hover:text-primary" to="/#security">Trust architecture</Link></div></div>
       <div><h2 className="text-label-md uppercase tracking-[.16em] text-on-surface">Access</h2><div className="mt-md grid gap-sm text-body-sm text-on-surface-muted"><Link className="hover:text-primary" to="/login">Sign in</Link><Link className="hover:text-primary" to="/signup">Request an account</Link><span>Owner-reviewed activation</span></div></div>
     </div>
-    <div className="border-t border-border-subtle"><div className="mx-auto flex max-w-7xl flex-col gap-xs px-md py-md text-caption text-on-surface-muted sm:px-lg md:flex-row md:items-center md:justify-between"><span>© {new Date().getFullYear()} irid.ai. All rights reserved.</span><span>Images are processed transiently · Decisions remain reviewable</span></div></div>
+    <div className="border-t border-border-subtle"><div className="mx-auto flex max-w-7xl flex-col gap-xs px-md py-md text-caption text-on-surface-muted sm:px-lg md:flex-row md:items-center md:justify-between"><span>© {new Date().getFullYear()} SSMS · Smart Security & Management System. All rights reserved.</span><span>Images are processed transiently · Decisions remain reviewable</span></div></div>
   </footer>;
 }

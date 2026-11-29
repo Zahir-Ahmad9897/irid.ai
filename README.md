@@ -1,10 +1,10 @@
-# irid.ai
+# SSMS · Smart Security & Management System
 
-![irid.ai Logo](./docs/assets/irid.ai-logo.png)
+![SSMS logo](./docs/assets/ssms-logo.png)
 
 > **A production-oriented, privacy-aware biometric recognition and attendance platform.**
 
-irid.ai is designed to provide secure, tenant-isolated face recognition capabilities with a primary focus on academic attendance, presentation attack detection (PAD), and role-based access control.
+SSMS (Smart Security & Management System) is designed to provide secure, tenant-isolated face recognition capabilities with a primary focus on academic attendance, presentation attack detection (PAD), and role-based access control.
 
 The initial deployment target is **UET Mardan**, operating as a pilot to validate accuracy, Liveness detection, and workflow integration in real classrooms, adhering to Higher Education Commission (HEC) and Pakistan Engineering Council (PEC) standards.
 
@@ -12,7 +12,7 @@ The initial deployment target is **UET Mardan**, operating as a pilot to validat
 
 ## Architecture Overview
 
-irid.ai is a multi-tenant SaaS application with independently bounded Docker Compose services: the frontend gateway, auth and academic control plane, and security inference tier. PostgreSQL and Qdrant provide the shared data services.
+SSMS is a multi-tenant SaaS application with independently bounded Docker Compose services: the frontend gateway, auth and academic control plane, and security inference tier. PostgreSQL and Qdrant provide the shared data services.
 
 ```text
 Browser → Frontend / NGINX gateway → Auth + academic control plane → PostgreSQL
@@ -98,7 +98,7 @@ The core face recognition workflow operates entirely locally (no cloud APIs) usi
 
 ## Regulatory Context (HEC / PEC)
 
-irid.ai is being designed to support compliance with regional regulatory bodies:
+SSMS is being designed to support compliance with regional regulatory bodies:
 
 *   **HEC (Higher Education Commission)**: The system tracks attendance to eventually support automated enforcement of the 75% exam eligibility rule.
 *   **PEC (Pakistan Engineering Council)**: The architecture explicitly separates `Lecture` and `Lab` components, enforcing distinct grading schemas and component weightings required for engineering accreditation.

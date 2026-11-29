@@ -6,7 +6,7 @@ export function createAccountEmail(environment = process.env, fetcher = fetch) {
     try {
       const response = await fetcher('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${environment.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'User-Agent': 'irid.ai-auth' },
+        headers: { Authorization: `Bearer ${environment.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'User-Agent': 'ssms-auth' },
         body: JSON.stringify({ from: environment.EMAIL_FROM, to: [to], subject, text }),
         signal: AbortSignal.timeout(5000),
       });
@@ -24,15 +24,15 @@ export function createAccountEmail(environment = process.env, fetcher = fetch) {
     configured,
     send,
     async sendResetPassword({ user, url }) {
-      dispatch(user.email, 'Reset your irid.ai password', `Reset your password using this link:\n${url}\n\nIf you did not request this, ignore this email.`);
+      dispatch(user.email, 'Reset your SSMS password', `Reset your password using this link:\n${url}\n\nIf you did not request this, ignore this email.`);
     },
     async sendVerificationEmail({ user, url }) {
-      dispatch(user.email, 'Verify your irid.ai email', `Verify your email using this link:\n${url}`);
+      dispatch(user.email, 'Verify your SSMS email', `Verify your email using this link:\n${url}`);
     },
     async sendInvitationEmail({ email, id }) {
       const url = new URL('/accept-invitation', environment.BETTER_AUTH_URL);
       url.searchParams.set('id', id);
-      dispatch(email, 'Your irid.ai institution invitation', `Sign in with this email address, then open this invitation:\n${url}`);
+      dispatch(email, 'Your SSMS institution invitation', `Sign in with this email address, then open this invitation:\n${url}`);
     },
   };
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
+import { StateStamp } from "../components/ledger.jsx";
 import { academicApi as api } from "../academic-api.js";
 import StatusBanner from "../components/StatusBanner.jsx";
 import ObeGovernance from "../components/obe/ObeGovernance.jsx";
@@ -255,11 +256,14 @@ function Obe({ id, administrative, run }) {
   const revision = data.file?.revision || 0;
   return (
     <div className="space-y-lg">
-      <p role="status">
-        {locked ? "Approved course file" : "Draft course file"} · Revision{" "}
-        {revision}
-        {dirty ? " · Unsaved changes" : ""}
-      </p>
+      {/* A23: state, revision, approval and targets sit together on the record. */}
+      <div role="status" className="flex flex-wrap items-center gap-x-md gap-y-xs border-b-2 border-border-subtle pb-sm text-body-sm">
+        <StateStamp state={locked ? "approved" : "draft"} />
+        <span>Revision <span className="font-mono">{revision}</span>{dirty ? " · unsaved changes" : ""}</span>
+        {locked && data.file?.approved_at && <span>Approved {new Date(data.file.approved_at).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>}
+        {data.obePolicy && <span>Targets: student <span className="font-mono">{data.obePolicy.studentTarget}%</span> · cohort <span className="font-mono">{data.obePolicy.cohortTarget}%</span></span>}
+        {!data.file && <span className="text-on-surface-muted">Not saved yet</span>}
+      </div>
       <p className="text-body-sm text-on-surface-muted">
         CLOs describe this course’s learning outcomes. PLOs describe program
         outcomes. PLO results here are this course’s contribution, not a
@@ -1166,12 +1170,14 @@ export default function AcademicWorkspace({ module = "obe" }) {
         </h1>
         <p className="text-body-sm text-on-surface-muted">
           {module === "obe"
-            ? "Manage course outcomes, evidence and academic approval within irid.ai."
+            ? "Manage course outcomes, evidence and academic approval within SSMS."
             : "Manage records in your authorized institution and course scope."}
         </p></div>{module === "obe" && <div className="flex items-center gap-sm rounded-lg bg-primary-soft px-md py-sm text-body-sm text-primary"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /><span>Governed academic records</span></div>}</div>
         {module === "obe" && <div className="grid border-t border-border-subtle bg-surface-base sm:grid-cols-3" aria-label="OBE workflow"><div className="flex items-center gap-sm border-b border-border-subtle px-md py-sm sm:border-b-0 sm:border-r"><span className="font-semibold text-primary">01</span><span className="text-body-sm">Define outcomes</span><ChevronRight className="ml-auto h-4 w-4 text-on-surface-muted" aria-hidden="true" /></div><div className="flex items-center gap-sm border-b border-border-subtle px-md py-sm sm:border-b-0 sm:border-r"><span className="font-semibold text-primary">02</span><span className="text-body-sm">Collect evidence</span><ChevronRight className="ml-auto h-4 w-4 text-on-surface-muted" aria-hidden="true" /></div><div className="flex items-center gap-sm px-md py-sm"><span className="font-semibold text-primary">03</span><span className="text-body-sm">Review & improve</span></div></div>}
       </header>
-      {module === "obe" && <ObeGovernance execute={run} />}
+      {module === "obe" && (role === "teacher"
+        ? <details className="flat-card p-md"><summary className="min-h-[44px] cursor-pointer py-sm font-semibold">Program governance (programs, specifications, references) — open to view</summary><div className="mt-md"><ObeGovernance execute={run} /></div></details>
+        : <ObeGovernance execute={run} />)}
       {error && <StatusBanner type="error" message={error} />}{" "}
       {message && <p role="status">{message}</p>}{" "}
       {busy && <p role="status">Working…</p>}
@@ -1198,11 +1204,22 @@ export default function AcademicWorkspace({ module = "obe" }) {
           ))}
         </select>
       </label>
+      {/* A22/A24: say why the list is empty and give each role its next step. */}
       {!courses.length && !busy && (
-        <p>
-          No course offerings are available. An administrator can create
-          academic records in Administration.
-        </p>
+        <div className="rounded-xl border border-border-subtle border-l-4 border-l-primary bg-surface-elevated p-md text-body-sm">
+          <p className="font-semibold">No course offerings in your scope yet.</p>
+          <p className="mt-xs text-on-surface-muted">
+            {role === "teacher"
+              ? "Your department administrator assigns course offerings to your teacher profile. They appear here once assigned."
+              : "Create the course offering and assign a teacher in Administration. It then appears here for marks, attendance and OBE."}
+          </p>
+          <Link to={role === "teacher" ? "/teaching" : "/administration"} className="btn-secondary mt-sm inline-flex min-h-[44px] items-center rounded-md px-md">
+            {role === "teacher" ? "Open my classes" : "Open Administration"}
+          </Link>
+        </div>
+      )}
+      {courses.length > 0 && !id && !busy && (
+        <p className="text-body-sm text-on-surface-muted">Choose a course offering above to see its {module === "obe" ? "course file and attainment" : module === "attendance" ? "attendance against the policy target" : "marks and their maximums"}.</p>
       )}
       {id && (
         <fieldset disabled={busy} className="space-y-lg min-w-0">

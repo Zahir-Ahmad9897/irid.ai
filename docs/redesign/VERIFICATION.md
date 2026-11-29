@@ -85,3 +85,16 @@ The frontend suite passed all 159 tests. The production build completed in 14.80
 
 - `npm test`: 159 pass, 0 fail. `npm run build`: exit 0 in 21.47 s; main `index` JS 305.01 kB (93.71 kB gzip), down from 779.49 kB.
 - `capture-baseline.cjs --phase3 missing-route teaching obe login` and `--phase3 --filled teaching`: 50 observations, 17 screenshots, 0 overflow, 0 console or network events. The unknown address stays on `/missing-route` and renders "This address does not exist".
+
+## Phase 3 · Audit fixes batch 1, 2026-11-29
+
+- `npm test`: 159 pass, 0 fail. `npm run build`: exit 0.
+- Capture build: `MSYS_NO_PATHCONV=1 VITE_API_URL=/api npm run build`. Without `MSYS_NO_PATHCONV`, Git Bash rewrites `/api` to `C:/Program Files/Git/api` and every backend fetch is blocked by CSP; earlier runs that day failed this way and were discarded.
+- `capture-baseline.cjs --phase3` over 14 routes plus `--filled logs teaching`: 160 observations, 47 screenshots, 0 overflow, 0 console or network events. The populated logs fixture renders at 360 px with all six fields visible.
+- One focus stop without a ring per page is the document body when Tab wraps past the last link; identical in Phase 1.
+
+## Phase 3 · Audit fixes batches 2-4, 2026-11-29
+
+- `npm test`: 160 pass, 0 fail (one new bulk-enrollment consistency test; one administration ordering assertion updated for A19).
+- Full sweep: `MSYS_NO_PATHCONV=1 VITE_API_URL=/api npm run build`, then `capture-baseline.cjs --phase3` and `--phase3 --filled logs teaching`: 37 routes or role views, 390 observations, 114 screenshots, 0 overflow, 0 missing/multiple `h1`, 0 console or network events.
+- Two harness problems found and fixed during the sweep: (1) `frontend/dist` was rebuilt mid-run by another process without the capture API setting, causing 50 false CSP failures; rebuilt and rerun. (2) With lazy routes, React Router keeps the previous page until the chunk loads; the harness now waits until the Welcome page is gone. A check of all evidence found 0 stale captures.

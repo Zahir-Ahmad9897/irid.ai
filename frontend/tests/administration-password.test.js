@@ -18,5 +18,8 @@ test('organization administrators can expand department administration', () => {
   assert.match(source, />Enroll department</);
   assert.match(source, /departmentsExpanded && <div[^>]+><ProvisionForm kind="department" onCreated=/);
   assert.match(source, /<OrganizationDepartmentDirectory refreshKey=\{departmentDirectoryVersion\} \/>/);
-  assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\).*attendanceEnabled \? <>\s*<AcademicCorrectionQueue \/>\s*<AcademicAdministration \/>/);
+  // A19: the correction queue renders first, under the page header, for the same roles and module.
+  assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\) && attendanceEnabled && <AcademicCorrectionQueue \/>/);
+  assert.match(source, /\(isOrgAdmin \|\| isDepartmentAdmin\).*attendanceEnabled \? <AcademicAdministration \/>/);
+  assert.ok(source.indexOf('<AcademicCorrectionQueue />') < source.indexOf('<AcademicAdministration />'), 'queue precedes setup tools');
 });

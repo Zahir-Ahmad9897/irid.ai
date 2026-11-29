@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Inbox, Megaphone } from 'lucide-react';
 import AnnouncementsForm from '../components/AnnouncementsForm.jsx';
 import StatusBanner from '../components/StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
@@ -15,5 +14,15 @@ export default function AnnouncementsPage() {
   useEffect(() => { load(); }, [load]);
   const markRead = async (id) => { try { await managementApi.markNotificationRead(id); await load(); } catch (cause) { setError(cause.message); } };
   if (!data && !error) return <p role="status" className="text-body-sm text-on-surface-muted">Loading announcements…</p>;
-  return <div className="mx-auto max-w-6xl space-y-lg"><header className="overflow-hidden rounded-xl border border-border-subtle bg-surface-elevated"><div className="flex flex-col gap-lg p-lg sm:flex-row sm:items-center sm:justify-between"><div className="flex items-start gap-md"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary-soft"><Megaphone className="h-6 w-6 text-primary" aria-hidden="true" /></div><div><p className="text-label-sm uppercase tracking-[0.14em] text-primary">Institution communications</p><h1 className="text-display-lg">Announcements</h1><p className="mt-xs max-w-2xl text-body-sm text-on-surface-muted">Send clear, role-scoped updates and keep a reliable history of what was delivered.</p></div></div>{data && <div className="grid grid-cols-2 gap-sm"><div className="rounded-lg bg-surface-base px-lg py-sm text-center"><strong className="block text-headline-md">{data.inbox.length}</strong><span className="text-caption text-on-surface-muted">Inbox</span></div><div className="rounded-lg bg-primary-soft px-lg py-sm text-center"><strong className="block text-headline-md text-primary">{data.inbox.filter((item) => !item.readAt).length}</strong><span className="text-caption text-on-surface-muted">Unread</span></div></div>}</div></header>{error && <StatusBanner type="error" message={error} />}{error && !data && <button type="button" onClick={load} className="btn-secondary min-h-[44px] rounded-md px-md">Retry</button>}{data && <>{data.audienceRole && <AnnouncementsForm audienceRole={data.audienceRole} departments={data.departments} onSent={load} />}<div className="flex items-center gap-sm"><Inbox className="h-5 w-5 text-secondary" aria-hidden="true" /><h2 className="text-headline-md">Message history</h2></div><AnnouncementList title="Inbox" items={data.inbox} inbox onRead={markRead} />{data.audienceRole && <AnnouncementList title="Sent" items={data.sent} />}</>}</div>;
+  const unread = data ? data.inbox.filter((item) => !item.readAt).length : 0;
+  // A25: reading comes first; counts sit in the inbox heading; senders compose below.
+  return <div className="mx-auto max-w-5xl space-y-lg">
+    <header className="ledger-page-header"><div><p className="text-label-sm uppercase tracking-wider text-on-surface-muted">Institution communications</p><h1>Announcements</h1><p>Role-scoped updates for your institution, with a history of what was sent.</p></div></header>
+    {error && <StatusBanner type="error" message={error} />}{error && !data && <button type="button" onClick={load} className="btn-secondary min-h-[44px] rounded-md px-md">Retry</button>}
+    {data && <>
+      <AnnouncementList title={`Inbox · ${unread} unread of ${data.inbox.length}`} items={data.inbox} inbox onRead={markRead} />
+      {data.audienceRole && <section aria-labelledby="compose-heading" className="space-y-sm"><h2 id="compose-heading" className="text-headline-md">Send an announcement</h2><AnnouncementsForm audienceRole={data.audienceRole} departments={data.departments} onSent={load} /></section>}
+      {data.audienceRole && <AnnouncementList title="Sent" items={data.sent} />}
+    </>}
+  </div>;
 }

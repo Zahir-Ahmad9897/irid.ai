@@ -24,7 +24,7 @@ test('generated timetable exposes a section-aware Excel export', () => {
   assert.match(generator, /Export Excel/);
   assert.match(generator, /await exportTimetable\(generatedRows\)/);
   assert.match(generator, /\['Department', 'Semester', 'Section', 'Day', 'Start', 'End', 'Course', 'Teacher', 'Room', 'Room type'\]/);
-  assert.match(generator, /link\.download = `irid-timetable-/);
+  assert.match(generator, /link\.download = `ssms-timetable-/);
 });
 
 test('result and Excel use a weekday by time-slot timetable grid', () => {

@@ -34,7 +34,7 @@ function Specimens() {
   const toast = useToast();
   return (
     <main className="specimen">
-      <PageHeader title="Examination ledger" description="irid.ai foundation specimens" annotation="Synthetic examination register"
+      <PageHeader title="Examination ledger" description="SSMS foundation specimens" annotation="Synthetic examination register"
         actions={<Button variant="secondary" id="toast-trigger" onClick={() => toast.success('Draft saved.', 0)}>Show sample toast</Button>} />
 
       <div className="specimen-grid">

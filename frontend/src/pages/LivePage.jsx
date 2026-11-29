@@ -159,31 +159,28 @@ export default function LivePage() {
   }, [status]);
 
   return (
-    <div className="max-w-5xl animate-slide-up">
+    <div className="max-w-5xl">
       <div className="flex flex-col gap-md border-b border-border-subtle pb-lg mb-lg sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-label-sm uppercase tracking-wider text-on-surface-muted">Security / Camera check-in</p>
           <h1 className="text-headline-lg text-on-surface">Camera check-in</h1>
           <p className="mt-xs text-body-sm text-on-surface-variant">
-            Select a configured camera, then start the local video feed to check live matches.
+            Step 1: choose a camera. Step 2: start the feed. Step 3: review each match and its similarity score.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setDeviceModalOpen(true)}
-          disabled={!selectedCameraId}
-          className="shrink-0 inline-flex items-center gap-sm min-h-[44px] px-md py-2 rounded-lg border border-border-subtle text-body-sm font-medium text-on-surface hover:bg-surface-hover transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Settings className="w-4 h-4" />
-          Camera settings
-        </button>
       </div>
 
-      <label className="block mb-md text-label-md text-on-surface">Recognition camera
+      <div className="mb-md flex flex-col gap-sm sm:flex-row sm:items-end">
+      <label className="block flex-1 text-label-md text-on-surface">Recognition camera
         <select disabled={cameraLoading} className="mt-xs w-full sm:max-w-md min-h-[44px] px-md rounded-md input-flat text-body-md disabled:opacity-60" value={selectedCameraId} onChange={(event)=>setSelectedCameraId(event.target.value)}>
           <option value="">{cameraLoading ? 'Loading cameras…' : 'Select an enabled camera…'}</option>{configuredCameras.map((camera)=><option key={camera.id} value={camera.id}>{camera.name} — {camera.location} ({camera.purpose})</option>)}
         </select>
       </label>
+      <button type="button" onClick={() => setDeviceModalOpen(true)} disabled={!selectedCameraId}
+        className="inline-flex min-h-[44px] shrink-0 items-center gap-sm rounded-lg border border-border-subtle px-md text-body-sm font-medium text-on-surface hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60">
+        <Settings className="h-4 w-4" aria-hidden="true" />Camera settings
+      </button>
+      </div>
       {cameraLoadError && <p role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm text-status-error">Camera list unavailable: {cameraLoadError}</p>}
       {!cameraLoading && !configuredCameras.length && !cameraLoadError && (
         <div role="status" className="mb-md flex flex-col gap-sm rounded-md border border-status-warning/40 bg-status-warning/5 p-md sm:flex-row sm:items-center sm:justify-between">
@@ -273,7 +270,7 @@ export default function LivePage() {
                         : face.matched ? face.name || 'Match' : 'No identity match'}
                     </p>
                     {typeof face.similarity === 'number' && (
-                      <p className="text-caption text-on-surface-muted">{(face.similarity * 100).toFixed(1)}% similarity</p>
+                      <p className="text-caption text-on-surface-muted">Similarity score {(face.similarity * 100).toFixed(1)}% · judged against the server-set acceptance threshold</p>
                     )}
                     <LivenessStatus liveness={face.liveness} />
                     <TemporalLivenessIndicator liveness={face.liveness} />

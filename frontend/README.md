@@ -1,4 +1,4 @@
-# irid.ai frontend
+# SSMS frontend
 
 React 18, Vite, Tailwind CSS, and the Better Auth React client power the operator interface.
 

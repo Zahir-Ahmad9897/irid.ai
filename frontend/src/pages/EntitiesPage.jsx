@@ -127,6 +127,11 @@ function OrganizationIdentityManagement({ governanceOnly = false }) {
             className="input-flat min-h-[44px] w-full rounded-md py-sm pl-10 pr-md text-body-md"
           />
         </div>
+        {/* A29: the current search scope stays visible next to the results. */}
+        {!loading && <p role="status" className="mt-xs flex flex-wrap items-center gap-sm text-caption text-on-surface-muted">
+          <span>Showing {selectedIdentities.length} of {(directoryType === 'faculty' ? faculty : students).length} {directoryType === 'faculty' ? 'faculty' : 'students'}{query.trim() ? <> matching “{query.trim()}”</> : ''}.</span>
+          {query.trim() && <button type="button" onClick={() => setQuery('')} className="min-h-[32px] rounded-md px-xs text-primary underline">Clear search</button>}
+        </p>}
       </div>
 
       {loadError && <div role="alert" className="mb-md rounded-lg border border-status-error-border bg-status-error-bg p-md text-body-sm">

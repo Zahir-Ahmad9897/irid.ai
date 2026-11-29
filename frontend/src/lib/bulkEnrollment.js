@@ -27,6 +27,28 @@ export function validBulkCandidate(item) {
   );
 }
 
+// A18: name the fields a candidate still needs, in the same terms as the
+// editor, so each row shows its own next correction.
+export function missingBulkFields(item) {
+  const missing = [];
+  const identifier = String(item.registrationNumber || '').trim();
+  if (!item.name?.trim()) missing.push('name');
+  if (identifier && !/^[A-Z0-9][A-Z0-9_/-]{1,79}$/.test(identifier)) missing.push('valid ID');
+  if (!['student', 'faculty'].includes(item.personType)) missing.push('person type');
+  if (!item.departmentId) missing.push('department');
+  if (item.personType === 'student') {
+    if (!item.semesterId) missing.push('semester');
+    if (!item.batchNumber?.trim()) missing.push('batch');
+    if (!Array.isArray(item.courseOfferingIds) || !item.courseOfferingIds.length) missing.push('course offerings');
+  }
+  if (item.personType === 'faculty' && (item.email?.trim() || item.password || item.confirmPassword)) {
+    if (!item.email?.trim()) missing.push('login email');
+    if ((item.password || '').length < 12) missing.push('12+ character password');
+    else if (item.password !== item.confirmPassword) missing.push('matching password');
+  }
+  return missing;
+}
+
 export function candidateKey(file) {
   return `${file?.name || ''}:${file?.size || 0}:${file?.lastModified || 0}`;
 }

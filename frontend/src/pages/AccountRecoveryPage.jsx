@@ -3,6 +3,16 @@ import { Link, useLocation } from 'react-router-dom';
 import { authClient } from '../auth-client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBanner from '../components/StatusBanner.jsx';
+import { Button, Field } from '../components/ledger.jsx';
+
+// A06-A09: each mode states its own purpose first; reset rules and mismatch
+// feedback sit on the fields; the invitation shows its two steps and state.
+const COPY = {
+  request: ['Account recovery', 'Enter your account email. If it belongs to an approved account, we email you a link to choose a new password.'],
+  reset: ['Account recovery', 'Choose a new password for your account. Your institution approval and role stay the same.'],
+  verify: ['Email verification', 'We send a link that confirms this email address belongs to you. It does not change your password.'],
+  invitation: ['Institution invitation', 'Join the institution that invited you. Your access starts after you accept.'],
+};
 
 export default function AccountRecoveryPage({ mode = 'request' }) {
   const location = useLocation();
@@ -15,12 +25,15 @@ export default function AccountRecoveryPage({ mode = 'request' }) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [complete, setComplete] = useState(false);
+  const [touched, setTouched] = useState({ password: false, confirmation: false });
+  const passwordError = mode === 'reset' && touched.password && password.length < 12 ? `Use at least 12 characters (${password.length} so far).` : null;
+  const confirmationError = mode === 'reset' && touched.confirmation && confirmation !== password ? 'This does not match the new password.' : null;
   const title = { request: 'Recover your account', reset: 'Choose a new password', verify: 'Verify your email', invitation: 'Institution invitation' }[mode];
   const invalidReset = mode === 'reset' && (!token || new URLSearchParams(location.search).has('error'));
   const submit = async (event) => {
     event.preventDefault(); setFeedback(null);
     if (mode === 'reset' && (password.length < 12 || password !== confirmation)) {
-      setFeedback({ type: 'error', message: 'Use at least 12 characters and enter the same password twice.' }); return;
+      setTouched({ password: true, confirmation: true }); return;
     }
     setBusy(true);
     try {
@@ -41,18 +54,40 @@ export default function AccountRecoveryPage({ mode = 'request' }) {
           : 'The request could not be completed. Please wait and try again.' });
     } finally { setBusy(false); }
   };
-  return <div className="auth-shell px-md py-xxl"><section className="auth-card mx-auto w-full max-w-lg rounded-2xl border border-border-subtle p-lg sm:p-xl" aria-labelledby="account-action-title">
-    <h1 id="account-action-title" className="text-headline-lg">{title}</h1>
-    <p className="mt-sm text-body-sm text-on-surface-muted">Account recovery does not change your institution approval or role.</p>
-    {feedback && <div className="mt-md"><StatusBanner {...feedback} /></div>}
-    {invalidReset && !complete && <p role="alert" className="mt-md">This recovery link is missing or invalid. <Link className="text-primary underline" to="/forgot-password">Request a new link</Link>.</p>}
-    {mode === 'invitation' && !isAuthenticated && <p className="mt-md"><Link to="/login" state={{ returnTo: `/accept-invitation?id=${encodeURIComponent(invitationId)}` }} className="text-primary underline">Sign in with the invited account</Link> to continue.</p>}
-    {mode === 'invitation' && !invitationId && <p role="alert" className="mt-md">This invitation link is incomplete. Ask your institution administrator for a new invitation.</p>}
-    {!complete && !invalidReset && (mode !== 'invitation' || (isAuthenticated && invitationId)) && <form onSubmit={submit} className="mt-lg space-y-md" aria-busy={busy}>
-      {['request', 'verify'].includes(mode) && <div><label htmlFor="recovery-email" className="block text-label-md">Account email address</label><input id="recovery-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required className="input-flat mt-xs min-h-[44px] w-full px-md" /></div>}
-      {mode === 'reset' && <><div><label htmlFor="new-password" className="block text-label-md">New password (at least 12 characters)</label><input id="new-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} required className="input-flat mt-xs min-h-[44px] w-full px-md" /></div><div><label htmlFor="confirm-password" className="block text-label-md">Confirm new password</label><input id="confirm-password" type="password" autoComplete="new-password" minLength={12} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required className="input-flat mt-xs min-h-[44px] w-full px-md" /></div></>}
-      <button disabled={busy} className="btn-primary min-h-[44px] w-full rounded-lg px-lg" type="submit">{busy ? 'Please wait…' : mode === 'reset' ? 'Update password' : mode === 'invitation' ? 'Accept invitation' : 'Send email'}</button>
-    </form>}
-    <div className="mt-lg flex flex-wrap gap-md text-body-sm"><Link to="/login" className="text-primary underline">Return to sign in</Link>{mode !== 'verify' && <Link to="/verify-email" className="text-primary underline">Verify email</Link>}</div>
+  const [kicker, purpose] = COPY[mode];
+  const canSubmit = !complete && !invalidReset && (mode !== 'invitation' || (isAuthenticated && invitationId));
+  return <div className="auth-shell px-md py-xxl"><section className="auth-card auth-sheet mx-auto w-full max-w-lg" aria-labelledby="account-action-title">
+    <header className="auth-sheet-header">
+      <p className="auth-kicker">{kicker}</p>
+      <h1 id="account-action-title">{title}</h1>
+      <p>{purpose}</p>
+    </header>
+    <div className="auth-form">
+      {feedback && <StatusBanner {...feedback} />}
+      {invalidReset && !complete && <p role="alert">This recovery link is missing or has expired. <Link className="auth-link" to="/forgot-password">Request a new link</Link>.</p>}
+      {mode === 'invitation' && !invitationId && <p role="alert">This invitation link is incomplete. Ask your institution administrator for a new invitation.</p>}
+      {mode === 'invitation' && invitationId && <ol className="auth-steps">
+        <li data-state={isAuthenticated ? 'done' : 'current'}>
+          <span className="auth-step-label">Step 1 · {isAuthenticated ? 'Signed in' : 'Sign in with the invited account'}</span>
+          {!isAuthenticated && <Link to="/login" state={{ returnTo: `/accept-invitation?id=${encodeURIComponent(invitationId)}` }} className="ledger-button ledger-button--primary">Sign in to continue</Link>}
+        </li>
+        <li data-state={complete ? 'done' : isAuthenticated ? 'current' : 'waiting'}>
+          <span className="auth-step-label">Step 2 · {complete ? 'Invitation accepted' : 'Accept the invitation'}</span>
+          {!isAuthenticated && <span className="auth-meta">Available after you sign in.</span>}
+        </li>
+      </ol>}
+      {canSubmit && <form onSubmit={submit} noValidate className="auth-form-fields" aria-busy={busy}>
+        {['request', 'verify'].includes(mode) && <Field id="recovery-email" label="Account email address" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} hint="Use the address your institution approved." />}
+        {mode === 'reset' && <>
+          <Field id="new-password" label="New password" type="password" autoComplete="new-password" required minLength={12} value={password}
+            onChange={(event) => setPassword(event.target.value)} onBlur={() => setTouched((value) => ({ ...value, password: true }))}
+            hint="At least 12 characters. A short phrase is easier to remember." error={passwordError} />
+          <Field id="confirm-password" label="Confirm new password" type="password" autoComplete="new-password" required minLength={12} value={confirmation}
+            onChange={(event) => setConfirmation(event.target.value)} onBlur={() => setTouched((value) => ({ ...value, confirmation: true }))} error={confirmationError} />
+        </>}
+        <Button type="submit" className="w-full" busy={busy}>{busy ? 'Please wait…' : mode === 'reset' ? 'Update password' : mode === 'invitation' ? 'Accept invitation' : mode === 'verify' ? 'Send verification email' : 'Send reset link'}</Button>
+      </form>}
+    </div>
+    <footer className="auth-section auth-sheet-footer"><p className="auth-links"><Link to="/login" className="auth-link">Return to sign in</Link>{mode !== 'verify' && <Link to="/verify-email" className="auth-link">Verify email</Link>}</p></footer>
   </section></div>;
 }

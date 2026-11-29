@@ -29,7 +29,8 @@ export default function ReportsPage() {
     </div>
     {state.loading ? <p role="status" className="flat-card p-lg text-body-sm">Loading recognition records…</p>
       : state.error ? <div role="alert" className="flat-card p-lg text-body-sm text-status-error"><p>{state.error}</p><button type="button" onClick={() => setReloadKey((key) => key + 1)} className="mt-sm min-h-[40px] underline">Try again</button></div>
-        : <section aria-label="Recognition summary" className="flat-card divide-y divide-border-subtle">
+        : <section aria-labelledby="report-period" className="flat-card divide-y divide-border-subtle">
+          <h2 id="report-period" className="p-md text-label-md">Recognition counts · {date ? new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'long' }) : 'all available dates'}</h2>
           <div className="flex items-center justify-between gap-md p-md"><span className="text-body-sm">Total detections</span><strong className="font-mono">{state.report?.total}</strong></div>
           <div className="flex items-center justify-between gap-md p-md"><span className="text-body-sm">Known matches</span><strong className="font-mono">{state.report?.known}</strong></div>
           <div className="flex items-center justify-between gap-md p-md"><span className="text-body-sm">Unknown detections</span><strong className="font-mono">{state.report?.unknown}</strong></div>

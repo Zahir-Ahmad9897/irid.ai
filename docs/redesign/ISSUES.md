@@ -47,3 +47,18 @@ I07 resolved 2026-11-29 at the owner's request: `LoginPage.jsx` now imports `aut
 | I07 | Fixed earlier today. |
 
 Backend asks: the OBE exclusions ask is now answered. The course-file attainment response (`obe-attainment-v2`) returns `assessedStudents` and `excludedStudents` per CLO, and the OBE table shows them. The approval-metadata and per-result recognition-threshold asks still need backend contracts and stay open.
+
+### Batch 1 notes (2026-11-29)
+
+| ID | Note |
+| --- | --- |
+| I08 | `frontend/src/pages/GradebookPage.jsx` is not routed anywhere (`/gradebook` renders `AcademicWorkspace module="assessments"`). Dead code; candidate for removal after owner review. |
+| I09 | A15 is only partly fixable in the frontend: `RecognitionResponse` (`backend/api/schemas.py:57`) does not return the applied threshold, and the server ignores the client value. The live page states the comparison in text; showing the actual number needs the backend to return it. |
+
+### Status after batches 2-4 (2026-11-29)
+
+All 32 audit items have a Phase 3 change. Partial or dependent:
+- A15 / A16 threshold value: needs `RecognitionResponse` to return the applied threshold (I09).
+- A23 approver identity: the course-file record shows approval date, revision and targets; showing *who* approved needs the API to return the approver's name (existing backend ask).
+- A28: readiness is summarised first; the generator component (848 lines) was not restructured further.
+- A05: there is no in-app way to regenerate recovery codes or turn two-factor off; the page now says so instead of implying a next step that does not exist.

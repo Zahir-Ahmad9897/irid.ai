@@ -30,3 +30,48 @@ The desktop sidebar now exposes the role-filtered workspace links and institutio
 | `frontend/src/App.jsx`, `frontend/src/pages/NotFoundPage.jsx` | Route-level lazy loading and a real not-found page (I06, I02). | Heuristic 1 visibility (unknown address is stated); performance budget. | [Not found](screens/missing-route/phase3/after-idle-1280-light.png) |
 | `frontend/src/pages/TeacherSchedulePage.jsx` | Empty schedule explains the cause and offers two next steps (I03). | Heuristics 1 and 9; recognition over recall. | [Empty schedule](screens/teaching/phase3/after-sparse-360-light.png) |
 | `frontend/src/components/obe/ObeGovernance.jsx` | `scope="col"` on all table headers (I04). | WCAG 1.3.1 info and relationships. | n/a |
+
+## 2026-11-29 · Phase 3, audit fixes batch 1
+
+| Files | Change | Audit and heuristic |
+| --- | --- | --- |
+| `TwoFactorPage.jsx` | Ledger sheet; the code type in use is named in the kicker, label, hint and button; "Use a recovery code instead" moved to its own section away from the primary action. | A04 · 1, 5 |
+| `AccountRecoveryPage.jsx` | Each mode states its purpose first. Reset: rules as a field hint, length and mismatch errors on the fields. Invitation: two steps with text state (signed in / accept). | A06, A07, A08, A09 · 1, 5, 6, 9 |
+| `Sidebar.jsx`, `AttendancePage.jsx` | "Attendance" renamed "Attendance cameras", with a link to Attendance reports for student records. | A26 · 2, 4 |
+| `AcademicWorkspace.jsx` | Empty course list explains why and gives a role-specific next step (teachers: My classes; admins: Administration); a hint says what appears after choosing a course. Covers gradebook, attendance reports and OBE. | A22, A24 · 1, 6 |
+| `DataGrid.jsx`, `ledger.css` | Below 640 px each grid row stacks as a labelled record, so every column is visible without sideways scrolling (all DataGrid users, including logs). | A14 · 1, 7 |
+| `LivePage.jsx` | Camera picker and Camera settings grouped; header gives the three-step order; each score reads "Similarity score … judged against the server-set acceptance threshold". Entrance animation removed. | A15 · 1, 6 (partial, see ISSUES) |
+| `capture-baseline.cjs` | Records full browser-log text in phase-3 runs; longer wait for logs. | Evidence tooling |
+
+## 2026-11-29 · Phase 3, audit fixes batches 2-4
+
+| Files | Change | Audit · heuristics |
+| --- | --- | --- |
+| `SignupPage.jsx`, `ledger.css` | Ledger sheet; account type is a native radio group (Step 1) with the approval terms directly under it; details are Step 2; mismatch error on the confirm field. | A03 · 2, 5 |
+| `WelcomePage.jsx` | Role's next action is the single primary button beside the title; scope (role, institution) as an annotation; secondary destinations as a ruled list; module names spelled properly. | A10 · 2, 8 |
+| `MyTasksPage.jsx` | Count cards removed; counts in the "Action queue" heading so the first actionable item is near the top. | A11 · 1, 7 |
+| `DashboardPage.jsx` | Recent activity first with "N unidentified to review"; quick-action tiles become a compact list after it. | A12 · 7, 8 |
+| `TwoFactorPage.jsx` (setup) | When two-factor is on: clear state, what to keep, who to contact, one return action. | A05 |
+| `ReportsPage.jsx` | Period label sits on the counts it describes. | A27 |
+| `RecognizePage.jsx` | Steps 1-3 (image, run, review); text status on each result ("Review required" / "No match"); score tied to the server-set threshold. | A16 · 1, 5 |
+| `EnrollPage.jsx` | Person details and login account grouped; authorization moved next to the final Enroll action; disabled button lists what is still needed. | A17 · 5, 8 |
+| `BulkEnrollPage.jsx`, `lib/bulkEnrollment.js`, `tests/bulkEnrollment.test.js` | Each row names its missing fields (`missingBulkFields`, tested to agree with `validBulkCandidate`); authorization and a ready/needs-edits/duplicates summary sit with the run action. | A18 · 1, 5 |
+| `IncidentsPage.jsx` | "Incident register" heading with count and filter; New incident button reports its expanded state. | A13 · 4, 7 |
+| `AnnouncementsPage.jsx`, `AnnouncementsForm.jsx` | Inbox first with unread count in its heading; compose below for senders; explicit recipients line before sending. | A25 · 2, 5 |
+| `EntitiesPage.jsx` | "Showing N of M … matching …" with Clear search. | A29 · 6, 7 |
+| `AdministrationPage.jsx`, `tests/administration-password.test.js` | Correction queue first; scope annotation. Test updated to the new order (queue still role- and module-gated). | A19 · 4, 7 |
+| `AcademicAdministration.jsx` | Duplicate semester header replaced by the three-step sequence (dates, requests, activation). | A20 · 1, 8 |
+| `TimetableGenerator.jsx`, `TimetableProductPage.jsx` | Readiness summary and step position under the generator title; scheduling rules folded into a summary showing current values; compact mode cards on phones. | A28 · 1, 6, 7 |
+| `AcademicWorkspace.jsx` | OBE course file header: state stamp, revision, approval date, policy targets; teachers see program governance folded. | A23 · 1, 6, 8 |
+| `LandingPage.jsx` | Palette moved to ledger tokens (works in dark mode); "Review ready" badge replaced with "Example view". | A01 · 2, 8 |
+
+### Rebrand · SSMS
+
+| File | Change |
+|---|---|
+| `components/BrandMark.jsx` (new) | `BrandMark` and `BrandLockup`: owner-supplied SSMS badge logo with the SSMS wordmark. |
+| `Sidebar.jsx`, `PublicSiteChrome.jsx`, `LandingPage.jsx` | PNG and icon-tile logos replaced by the SSMS mark and wordmark. |
+| `index.html`, `App.jsx`, `AppFooter.jsx`, `LoginPage.jsx`, `AcademicWorkspace.jsx` | Titles and copy renamed to SSMS; theme-color follows light and dark. |
+| `public/ssms-logo.png`, `docs/assets/ssms-logo.png`, `index.html` | SSMS logo, also used as favicon; old `favicon.svg` removed; old PNG logos moved to `archive/2026-11-29-rebrand/`. |
+| `TimetableGenerator.jsx`, `LogsPage.jsx`, `tests/timetable-sections.test.js` | Export file names `ssms-timetable-*.xlsx`, `ssms-visible-logs.csv`. |
+| `auth-service` `auth.js`, `email.js`, `server.js`; `backend/api/main.py`; `.env.example` | App name, 2FA issuer, email subjects, API title. |

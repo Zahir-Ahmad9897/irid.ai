@@ -80,7 +80,7 @@ export default function LoginPage() {
       <div className="auth-card auth-sheet mx-auto w-full max-w-lg">
         <header className="auth-sheet-header">
           <p className="auth-kicker">Operator sign-in</p>
-          <h1>Sign in to irid.ai</h1>
+          <h1>Sign in to SSMS</h1>
           <p>Use the account your institution approved for you.</p>
         </header>
         <form onSubmit={handleSubmit} noValidate className="auth-form">

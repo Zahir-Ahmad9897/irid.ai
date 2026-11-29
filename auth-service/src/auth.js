@@ -38,7 +38,7 @@ const accountEmail = createAccountEmail();
 const ssoProviders = institutionProviders();
 
 export const auth = betterAuth({
-  appName: 'irid.ai',
+  appName: 'SSMS',
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   trustedOrigins,
@@ -85,7 +85,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [
-    twoFactor({ issuer: 'irid.ai', skipVerificationOnEnable: false, allowPasswordless: true }),
+    twoFactor({ issuer: 'SSMS', skipVerificationOnEnable: false, allowPasswordless: true }),
     sso({
       providersLimit: 0, defaultSSO: ssoProviders,
       domainVerification: { enabled: true },

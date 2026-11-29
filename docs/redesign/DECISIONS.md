@@ -38,3 +38,9 @@ Use the existing role and entitlement filters for the desktop rail. Keep account
 ## Phase 3 · Authentication sheet pattern
 
 Options: (a) keep the Phase 1 rounded card with an icon tile, (b) a two-column split with a marketing panel, (c) a single ruled register sheet. Chose (c): it matches the Examination ledger direction, has no decorative content, and holds at 320 px without a second layout. The sheet has a 4 px ink top rule, a mono kicker naming the operation, a 2 px rule under the title and 1 px rules between sections (form, alternative method, footer). The other public auth pages (signup, two-factor, recovery, verification, invitation) will reuse the same `auth-sheet` classes so each one reads as a page of the same register.
+
+## Rebrand · SSMS logo (2026-11-29)
+
+The product is renamed from irid.ai to **SSMS · Smart Security & Management System**. The logo is the owner-supplied circular badge (`frontend/public/ssms-logo.png`, also `docs/assets/ssms-logo.png`). `BrandMark.jsx` renders it in the sidebar, the public header and the landing preview, and the same file serves as the favicon.
+
+The rename covers what people see: page titles, wordmarks, footers, email subjects, the authenticator-app issuer, the API docs title, and export file names. Internal identifiers keep the `iridai` prefix on purpose: database and role names, the JWT audience `iridai-api`, the Postgres tenant setting, the vector-ID namespace, the Qdrant collection, and browser storage keys. Renaming those would sign people out, drop saved drafts, and change idempotency keys for existing enrollments.

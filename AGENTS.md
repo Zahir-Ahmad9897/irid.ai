@@ -1,8 +1,8 @@
-# irid.ai — Repository Agent Instructions
+# SSMS (Smart Security & Management System) — Repository Agent Instructions
 
 ## Mission
 
-Work on `irid.ai` as a production-oriented, privacy-aware biometric recognition platform. Optimize for correctness, security, accessibility, maintainability, measurable UX quality, and evidence-based verification. Do not treat it as a generic dashboard or a toy face-recognition demo.
+Work on `SSMS` (Smart Security & Management System, formerly irid.ai) as a production-oriented, privacy-aware biometric recognition platform. Optimize for correctness, security, accessibility, maintainability, measurable UX quality, and evidence-based verification. Do not treat it as a generic dashboard or a toy face-recognition demo.
 
 The repository architecture is expected to be:
 

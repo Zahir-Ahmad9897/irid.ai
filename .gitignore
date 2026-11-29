@@ -284,3 +284,8 @@ uploads/
 
 # Redesign screenshots are local review evidence; too large to version.
 docs/redesign/screens/
+
+# Loose images dropped at the repo root (logos live in frontend/public and docs/assets)
+/*.png
+/*.jpg
+/*.jpeg

@@ -108,7 +108,7 @@ export default function DataGrid({
       </div>
 
       {/* Table */}
-      <Table caption="Data results" hideCaption className="max-h-[70vh]">
+      <Table caption="Data results" hideCaption className="max-h-[70vh] ledger-stack">
         <thead>
           <tr>
             {columns.map((c) => (
@@ -134,7 +134,7 @@ export default function DataGrid({
             paged.map((row, i) => (
               <tr key={row.id ?? i}>
                 {columns.map((c) => (
-                  <td key={c.key}>
+                  <td key={c.key} data-label={c.label}>
                     {c.render ? c.render(row) : row[c.key]}
                   </td>
                 ))}

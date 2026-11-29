@@ -42,7 +42,7 @@ export default function DashboardPage() {
   }, [reloadKey]);
 
   return (
-    <div className="max-w-6xl animate-slide-up space-y-lg">
+    <div className="max-w-6xl  space-y-lg">
       <div className="flex items-end justify-between border-b border-border-subtle pb-md">
         <div>
           <div className="flex items-center gap-sm mb-xs">
@@ -57,24 +57,10 @@ export default function DashboardPage() {
         {/* Main Column */}
         <div className="lg:col-span-2 space-y-lg">
 
-          <section aria-labelledby="quick-actions">
-            <h2 id="quick-actions" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">Quick Actions</h2>
-            <div className="grid sm:grid-cols-2 gap-sm">
-              {TASKS.filter(({ to }) => !['/live', '/recognize'].includes(to) || entitlements?.security).map(({ to, Icon, label, desc }) => (
-                <Link key={to} to={to} className="group flat-card p-md flex flex-col gap-sm hover:border-primary transition-all">
-                  <div className="flex items-center gap-sm text-primary">
-                    <Icon aria-hidden="true" className="w-5 h-5 shrink-0" strokeWidth={2} />
-                    <h3 className="text-body-md font-semibold text-on-surface group-hover:text-primary transition-colors">{label}</h3>
-                  </div>
-                  <p className="text-body-sm text-on-surface-variant flex-grow">{desc}</p>
-                </Link>
-              ))}
-            </div>
-          </section>
 
           <section aria-labelledby="recent-activity">
             <div className="flex items-center justify-between mb-sm">
-              <h2 id="recent-activity" className="text-label-md text-on-surface-muted uppercase tracking-wider">Recent Activity</h2>
+              <h2 id="recent-activity" className="text-label-md text-on-surface-muted uppercase tracking-wider">Recent activity{logs?.length > 0 && <span className="ml-sm normal-case tracking-normal font-normal">· {logs.filter((log) => log.status !== "known").length} unidentified to review</span>}</h2>
               <Link to="/logs" className="text-body-sm text-primary hover:underline flex items-center gap-xs">View all <ArrowRight className="w-3 h-3"/></Link>
             </div>
             <div className="flat-card overflow-hidden">
@@ -115,20 +101,35 @@ export default function DashboardPage() {
               )}
             </div>
           </section>
+
+          <section aria-labelledby="quick-actions">
+            <h2 id="quick-actions" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">Go to</h2>
+            <div className="welcome-list">
+              {TASKS.filter(({ to }) => !['/live', '/recognize'].includes(to) || entitlements?.security).map(({ to, Icon, label, desc }) => (
+                <Link key={to} to={to} className="group flex flex-col gap-xs px-xs py-sm hover:bg-surface-hover">
+                  <div className="flex items-center gap-sm text-primary">
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" strokeWidth={2} />
+                    <h3 className="text-body-md font-semibold text-on-surface group-hover:text-primary transition-colors">{label}</h3>
+                  </div>
+                  <p className="text-caption text-on-surface-variant">{desc}</p>
+                </Link>
+              ))}
+            </div>
+          </section>
         </div>
 
         {/* Sidebar Column */}
         <div className="space-y-lg">
           <section aria-labelledby="metrics">
-             <h2 id="metrics" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">Live Metrics</h2>
+             <h2 id="metrics" className="text-label-md text-on-surface-muted uppercase tracking-wider mb-sm">Directory</h2>
              <div className="flat-card p-md flex items-center justify-between">
                 <div>
-                  <p className="text-caption text-on-surface-variant mb-xs">Enrolled Identities</p>
+                  <p className="text-caption text-on-surface-variant mb-xs">Enrolled identities</p>
                   {loading ? <div className="h-8 w-16 bg-surface-hover animate-pulse rounded"></div> : <p className="text-display-lg font-mono text-on-surface">{identities ?? '—'}</p>}
                 </div>
                 <Users className="w-8 h-8 text-primary opacity-50" />
              </div>
-             <Link to="/entities" className="mt-sm block text-center w-full btn-primary py-sm rounded-lg text-body-sm">Manage Directory</Link>
+             <Link to="/entities" className="mt-sm block text-center w-full btn-primary py-sm rounded-lg text-body-sm">Manage directory</Link>
           </section>
         </div>
       </div>

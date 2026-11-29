@@ -110,7 +110,7 @@ async function main() {
       if (method === 'Network.requestWillBeSent') requests.set(params.requestId, localPath(params.request.url));
       if (method === 'Network.responseReceived' && params.response.status >= 400) events.push('HTTP ' + params.response.status + ' ' + localPath(params.response.url));
       if (method === 'Network.loadingFailed' && !params.canceled) events.push('Request failed: ' + (requests.get(params.requestId) || '(unknown)') + ' ' + params.errorText);
-      if (method === 'Log.entryAdded' && ['warning', 'error'].includes(params.entry.level)) events.push('Browser log ' + params.entry.level + ' (' + params.entry.source + ')');
+      if (method === 'Log.entryAdded' && ['warning', 'error'].includes(params.entry.level)) events.push('Browser log ' + params.entry.level + ' (' + params.entry.source + ')' + (phaseThree ? ': ' + String(params.entry.text).slice(0, 220) : ''));
     });
     const call = (method, params = {}) => new Promise((resolve, reject) => {
       const id = ++seq; pending.set(id, { resolve, reject });
@@ -167,15 +167,15 @@ async function main() {
             let item;
             for (let n = 0; n < 35; n++) {
               item = await evaluate(`(()=>{const m=document.querySelector('main');return {route:location.pathname,ready:document.readyState==='complete',title:m?.querySelector('h1')?.textContent.trim(),hasContent:!!m?.innerText.trim()}})()`);
-              if (item?.ready && item.title && (item.route === route || route === '/missing-route' && item.route === '/')) break;
+              if (item?.ready && item.title && (route === '/welcome' || !item.title.startsWith('Welcome,')) && (item.route === route || route === '/missing-route' && item.route === '/')) break;
               await pause(90);
             }
-            await pause(route === '/logs' ? 400 : 160);
+            await pause(route === '/logs' ? 1500 : 160);
             if (phaseOne) await call('Runtime.evaluate', { expression: 'document.fonts.ready.then(() => true)', awaitPromise: true });
             let out = await evaluate(`(()=>{const m=document.querySelector('main');const s=getComputedStyle(document.documentElement);return {route:location.pathname,title:m?.querySelector('h1')?.textContent.trim()||'',headings:m?.querySelectorAll('h1').length||0,theme:document.documentElement.dataset.theme,overflow:document.documentElement.scrollWidth-${phaseOne ? 'document.documentElement.clientWidth' : 'innerWidth'},tableCount:m?.querySelectorAll('table').length||0,visibleText:m?.innerText.split('\\n').filter(Boolean).slice(0,11)||[],colors:['--on-surface','--on-surface-variant','--on-surface-muted','--bg-color','--surface-elevated','--accent-primary','--on-primary-text','--status-success','--status-error','--status-warning','--status-info'].map(k=>[k,s.getPropertyValue(k).trim()])}})()`);
             if (filled && ['/logs', '/teaching'].includes(route)) {
               const marker = route === '/logs' ? 'Audit camera' : 'Sample course';
-              assert.ok(await evaluate('document.querySelector("main")?.innerText.includes(' + JSON.stringify(marker) + ')'), route + ' did not render its fixture');
+              assert.ok(await evaluate('document.querySelector("main")?.innerText.includes(' + JSON.stringify(marker) + ')'), route + ' did not render its fixture: ' + JSON.stringify(await evaluate('document.querySelector("main")?.innerText.slice(0,600)')) + ' api=' + JSON.stringify(attempts));
             }
             let file;
             const matchingBefore = width === 360 && theme === 'light' || width === 768 && theme === 'light' && tablet.has(route)

@@ -105,7 +105,7 @@ export default function MyTasksPage() {
   };
 
   return (
-    <div className="max-w-6xl animate-slide-up space-y-lg">
+    <div className="max-w-6xl space-y-lg">
       <header className="flex flex-wrap items-start justify-between gap-md border-b border-border-subtle pb-md">
         <div>
           <div className="flex items-center gap-sm">
@@ -120,11 +120,6 @@ export default function MyTasksPage() {
         </button>
       </header>
 
-      <section aria-label="Task summary" className="grid gap-sm sm:grid-cols-3">
-        <div className="flat-card p-md"><p className="text-caption uppercase tracking-wide text-on-surface-muted">Open tasks</p><p className="mt-xs text-display-lg">{counts.total}</p></div>
-        <div className="flat-card p-md"><p className="text-caption uppercase tracking-wide text-status-error">Urgent</p><p className="mt-xs text-display-lg">{counts.urgent}</p></div>
-        <div className="flat-card p-md"><p className="text-caption uppercase tracking-wide text-on-surface-muted">Needs attention</p><p className="mt-xs text-display-lg">{counts.attention}</p></div>
-      </section>
 
       {error && (
         <div role="status" className="flex items-center justify-between gap-md rounded-md border border-status-warning-border bg-status-warning-bg p-md">
@@ -134,7 +129,7 @@ export default function MyTasksPage() {
       )}
 
       <section aria-labelledby="task-list-heading">
-        <h2 id="task-list-heading" className="mb-sm text-label-md uppercase tracking-wider text-on-surface-muted">Action queue</h2>
+        <h2 id="task-list-heading" className="mb-sm text-label-md uppercase tracking-wider text-on-surface-muted">Action queue{!loading && <span className="ml-sm normal-case tracking-normal font-normal">· {counts.total} open{counts.urgent ? `, ${counts.urgent} urgent` : ""}{counts.attention ? `, ${counts.attention} need attention` : ""}</span>}</h2>
         {loading ? (
           <div className="flat-card p-lg" role="status">Loading your authorized task sources…</div>
         ) : tasks.length ? (

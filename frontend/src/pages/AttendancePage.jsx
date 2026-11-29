@@ -16,8 +16,9 @@ export default function AttendancePage() {
   return <div className="max-w-5xl space-y-lg">
     <header className="overflow-hidden rounded-xl border border-border-subtle bg-surface-elevated p-lg">
       <p className="text-label-sm uppercase tracking-wider text-on-surface-muted">Academic / Attendance</p>
-      <h1 className="text-headline-lg">Attendance</h1>
-      <p className="mt-xs text-body-sm text-on-surface-variant">Attendance is recorded for an active class session after a live match and liveness check. Teachers review and finalize records.</p>
+      <h1 className="text-headline-lg">Attendance cameras</h1>
+      <p className="mt-xs text-body-sm text-on-surface-variant">Check which classroom cameras are ready to record attendance. Attendance is recorded during an active class after a live match and liveness check; teachers review and finalize it.</p>
+      <p className="mt-sm text-body-sm">Looking for student attendance records? Open <Link to="/attendance-reports" className="text-primary underline">Attendance reports</Link>.</p>
     </header>
     <section aria-labelledby="attendance-cameras" className="overflow-hidden rounded-xl border border-border-subtle bg-surface-elevated shadow-level-1">
       <div className="flex flex-col gap-sm border-b border-border-subtle p-md sm:flex-row sm:items-center sm:justify-between">

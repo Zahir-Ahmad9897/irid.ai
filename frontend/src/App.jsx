@@ -50,7 +50,7 @@ const PAGE_TITLES = {
 
 function RouteMetadata() {
   const { pathname } = useLocation();
-  useEffect(() => { document.title = `${PAGE_TITLES[pathname] || 'irid.ai'} | irid.ai`; }, [pathname]);
+  useEffect(() => { document.title = `${PAGE_TITLES[pathname] || 'Smart Security & Management System'} | SSMS`; }, [pathname]);
   return null;
 }
 

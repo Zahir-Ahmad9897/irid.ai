@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLocale } from '../context/LocaleContext.jsx';
+import { BrandLockup, BrandMark } from './BrandMark';
 
 export const NAV_GROUPS = [
   {
@@ -42,7 +43,7 @@ export const NAV_GROUPS = [
   {
     label: 'Academics and quality',
     items: [
-      { to: '/attendance', label: 'Attendance', Icon: CalendarDays, roles: ['org_admin', 'department_admin'], module: 'attendance_beta' },
+      { to: '/attendance', label: 'Attendance cameras', Icon: CalendarDays, roles: ['org_admin', 'department_admin'], module: 'attendance_beta' },
       { to: '/attendance-reports', label: 'Attendance reports', Icon: CalendarDays, roles: ['org_admin', 'department_admin', 'teacher'], module: 'attendance_beta' },
       { to: '/gradebook', label: 'Assessments', roleLabels: { department_admin: 'Department results', org_admin: 'Organization results' }, Icon: BookOpenCheck, roles: ['teacher', 'department_admin', 'org_admin'], module: 'assessments' },
       { to: '/obe', label: 'Outcome based education', Icon: BookOpenCheck, roles: ['org_admin', 'department_admin', 'teacher'], module: 'obe' },
@@ -95,9 +96,8 @@ function Navigation({ onNavigate, showMenus = true, controlIdPrefix = 'desktop' 
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
-      <NavLink to="/welcome" onClick={onNavigate} aria-label="irid.ai welcome" className="flex h-16 items-center gap-md border-b border-border-subtle px-md">
-        <img src="/irid.ai-logo.png" alt="" className="h-10 w-10 rounded-full object-cover" />
-        <p className="brand-wordmark text-[18px] font-bold leading-tight text-primary">irid.ai</p>
+      <NavLink to="/welcome" onClick={onNavigate} aria-label="SSMS welcome" className="flex h-16 shrink-0 items-center border-b border-border-subtle px-md">
+        <BrandLockup markClassName="h-9 w-9" nameClassName="text-[18px]" subtitleClassName="block text-[11px] font-medium leading-tight text-on-surface-muted" />
       </NavLink>
 
       {showMenus && !['super_admin', 'external_user'].includes(role) && (
@@ -232,9 +232,9 @@ export default function Sidebar() {
       <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between border-b border-border-subtle bg-background px-md lg:hidden">
         <div className="flex min-w-0 items-center gap-sm">
           <button type="button" onClick={() => navigate(-1)} className="grid min-h-[44px] min-w-[44px] place-items-center rounded-lg hover:bg-surface-hover" aria-label="Go back to the previous page" title="Back"><ArrowLeft className="h-5 w-5" aria-hidden="true" /></button>
-          <img src="/irid.ai-logo.png" alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+          <BrandMark className="h-8 w-8 shrink-0" />
           <div className="min-w-0">
-            <span className="brand-wordmark block font-bold text-primary">irid.ai</span>
+            <span className="brand-wordmark block font-bold tracking-[.06em] text-on-surface">SSMS</span>
             <span className="block truncate text-caption text-on-surface-muted">{currentItem ? <span aria-current="page">{currentGroup.label} / {currentItem.roleLabels?.[role] || currentItem.label}</span> : organization?.organizationName || 'Institution operations'}</span>
           </div>
         </div>
