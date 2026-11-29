@@ -1,5 +1,6 @@
 import React, { useCallback, useId, useState, useRef } from 'react';
 import { UploadCloud, X } from 'lucide-react';
+import WebcamCapture from './WebcamCapture.jsx';
 
 /**
  * Drag-and-drop / click-to-browse image upload zone.
@@ -85,6 +86,7 @@ export default function UploadZone({
   }
 
   return (
+    <div className="space-y-sm">
     <label
       htmlFor={inputId}
       onDragOver={(e) => {
@@ -116,5 +118,7 @@ export default function UploadZone({
         JPG, PNG, or WebP · 10 MB maximum · processed locally before upload
       </p>
     </label>
+    <WebcamCapture onCapture={acceptFile} label="Use webcam (test)" />
+    </div>
   );
 }
