@@ -278,3 +278,9 @@ uploads/
 *.toc
 *.lof
 *.lot
+
+
+
+
+# Redesign screenshots are local review evidence; too large to version.
+docs/redesign/screens/
