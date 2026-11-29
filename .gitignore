@@ -264,3 +264,17 @@ uploads/
 
 # Runtime vector-store data
 /backend/qdrant_data/
+
+# ==============================================================================
+# LaTeX build output (papers under docs/research)
+# ==============================================================================
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
