@@ -5,6 +5,8 @@ import { db } from "./db.js";
 import {
   validatePolicy,
   attendanceSummary,
+  attendanceEvidenceTotals,
+  EXCLUDED_SESSION_STATES,
   legacyMaximums,
   csv,
 } from "./academic-policy.js";
@@ -29,8 +31,10 @@ const route = (fn) => async (req, res, next) => {
   }
 };
 const json = (value) => JSON.stringify(value);
-const DEFAULT_ATTENDANCE_RULES = Object.freeze({
-  minimumAttendance: 5,
+// Used only until an approved policy version is assigned; reports label it as
+// policySource "system_default". 75% is the common university eligibility rule.
+export const DEFAULT_ATTENDANCE_RULES = Object.freeze({
+  minimumAttendance: 75,
   basis: "session",
   lateCredit: 1,
   excused: "exclude",
@@ -345,10 +349,10 @@ export function createAcademicRouter() {
       const attendanceRules = co.rules || DEFAULT_ATTENDANCE_RULES;
       const records = (
         await db.query(
-          `SELECT ar.student_id,ar.status,cs.state,EXTRACT(EPOCH FROM (cs.actual_end-cs.actual_start))/3600 hours
+          `SELECT ar.student_id,ar.status,ar.evidence_status,cs.state,EXTRACT(EPOCH FROM (cs.actual_end-cs.actual_start))/3600 hours
       FROM attendance_records ar JOIN class_sessions cs ON cs.id=ar.session_id JOIN timetable_entries te ON te.id=cs.timetable_entry_id
-      WHERE te.offering_id=$1 AND cs.organization_id=$2`,
-          [co.id, co.organization_id],
+      WHERE te.offering_id=$1 AND cs.organization_id=$2 AND NOT (cs.state = ANY($3::text[]))`,
+          [co.id, co.organization_id, EXCLUDED_SESSION_STATES],
         )
       ).rows;
       const students = (await roster(co)).map((s) => ({
@@ -358,6 +362,9 @@ export function createAcademicRouter() {
           attendanceRules,
         ),
       }));
+      const evidence = attendanceEvidenceTotals(students);
+      const policySource = co.rules ? "approved" : "system_default";
+      const pct = (value) => (value === null ? "" : value.toFixed(2));
       if (req.query.format === "csv")
         return res
           .type("text/csv")
@@ -370,7 +377,11 @@ export function createAcademicRouter() {
                 "Percentage",
                 "Pending sessions",
                 "Eligible",
+                "Attended (present/late) - camera match",
+                "Attended (present/late) - manual entry",
                 "Policy ID",
+                "Policy source",
+                "Minimum attendance %",
               ],
               ...students.map((s) => [
                 s.registration_number,
@@ -378,11 +389,20 @@ export function createAcademicRouter() {
                 s.percentage,
                 s.pending,
                 s.eligible,
+                s.presentByCamera,
+                s.presentByManual,
                 co.policy_id,
+                policySource,
+                attendanceRules.minimumAttendance,
               ]),
+              [],
+              ["Offering summary", "Value"],
+              ["Attended - camera match (all students)", evidence.presentByCamera],
+              ["Attended - manual entry (all students)", evidence.presentByManual],
+              ["Manual entry share of attended %", pct(evidence.manualSharePercentage)],
             ]),
           );
-      res.json({ policyId: co.policy_id, policySource: co.rules ? "approved" : "system_default", rules: attendanceRules, students });
+      res.json({ policyId: co.policy_id, policySource, rules: attendanceRules, evidence, students });
     }),
   );
   router.get(

@@ -32,7 +32,7 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  const expect=async(p,method,body,status)=>{const result=await call(p,method,body);assert.equal(result.status,status,JSON.stringify(result));return result.data;};
  try{
  const defaultAttendance=await expect(path+'/attendance','GET',null,200);
- assert.equal(defaultAttendance.rules.minimumAttendance,5);
+ assert.equal(defaultAttendance.rules.minimumAttendance,75);
  assert.equal(defaultAttendance.policySource,'system_default');
  const rules={minimumAttendance:75,basis:'session',lateCredit:1,excused:'exclude',editHours:12,lecture:{quiz:20,final:80},lab:{task:100}};
  const policy=await expect('/academics/policies','POST',{name:'Policy',source:'Synthetic fixture',rules},201);

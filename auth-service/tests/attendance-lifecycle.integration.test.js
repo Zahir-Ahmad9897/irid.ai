@@ -9,6 +9,7 @@ import {
   MAX_CLASSES_PER_OFFERING, closeClassSession, expireFinishedSessions, findTimetableRoomConflict, lockResource, nextClassNumber,
 } from '../src/attendance-lifecycle.js';
 import { expireFinishedClassSessions } from '../src/session-expiry.js';
+import { LATE_ARRIVAL_GRACE_MINUTES } from '../src/attendance-session-policy.js';
 
 async function fixture(options) {
   const database = await attendanceDatabase();
@@ -56,8 +57,9 @@ test('issue 2: manual stop and automatic expiry produce the same draft', async (
 
   const shape = (rows) => rows.map(({ student_id, status }) => `${student_id}:${status}`);
   assert.deepEqual(shape(await records(query, automatic)), shape(await records(query, manual)));
-  const audit = await query(`SELECT action, actor_user_id FROM tenant_audit_events WHERE target_id=$1`, [automatic]);
-  assert.deepEqual(audit.rows, [{ action: 'AUTO_END_CLASS', actor_user_id: 'teacher-user' }]);
+  const audit = await query(`SELECT action, actor_user_id, after_values->>'system' AS system FROM tenant_audit_events WHERE target_id=$1`, [automatic]);
+  // #19: automatic expiry is a system action, not the teacher's.
+  assert.deepEqual(audit.rows, [{ action: 'AUTO_END_CLASS', actor_user_id: null, system: 'true' }]);
   assert.equal((await sessionRow(query, automatic)).state, 'review');
 });
 
@@ -131,7 +133,8 @@ test('issue 8: a student enrolled after the class started is on the review roste
   await query(`INSERT INTO course_enrollments(offering_id,student_id) VALUES($1,$2)`, [ids.offering, late]);
   await closeClassSession(client, { sessionId: session, organizationId: ids.org, actorUserId: 'teacher-user', automatic: false });
   const added = (await records(query, session)).find((row) => row.student_id === late);
-  assert.deepEqual(added, { student_id: late, status: 'unresolved', evidence_status: 'not_seen' });
+  // #11: no active face enrollment, so the camera could never have seen them.
+  assert.deepEqual(added, { student_id: late, status: 'unresolved', evidence_status: 'face_unavailable' });
 });
 
 test('issue 5: rejected and deleted classes do not consume the 16-class limit', async () => {
@@ -184,4 +187,34 @@ test('issue 9: namespaced advisory locks are accepted by PostgreSQL', async () =
     await lockResource(client, kind, id);
   }
   await client.query('COMMIT');
+});
+
+test('#17 a camera match first seen after the grace period is drafted late; on time stays present', async () => {
+  const { query, client, ids } = await fixture();
+  const session = await insertActiveSession(query, ids, { startOffset: '-40 minutes' });
+  const seenAt = (studentId, minutesAfterStart) => query(
+    `UPDATE attendance_records ar SET evidence_status='live_match',best_similarity=0.8,first_seen_at=cs.actual_start+make_interval(mins => $3::int)
+       FROM class_sessions cs WHERE cs.id=ar.session_id AND ar.session_id=$1 AND ar.student_id=$2`, [session, studentId, minutesAfterStart]);
+  await seenAt(ids.students[0], 3);
+  await seenAt(ids.students[1], LATE_ARRIVAL_GRACE_MINUTES + 5);
+  await closeClassSession(client, { sessionId: session, organizationId: ids.org, actorUserId: 'teacher-user', automatic: false });
+  const byStudent = new Map((await records(query, session)).map((row) => [row.student_id, row.status]));
+  assert.equal(byStudent.get(ids.students[0]), 'present');
+  assert.equal(byStudent.get(ids.students[1]), 'late');
+  assert.equal(byStudent.get(ids.students[2]), 'unresolved');
+});
+
+test('#11 face_unavailable stays unresolved at close like not_seen', async () => {
+  const { query, client, ids } = await fixture();
+  const session = await insertActiveSession(query, ids);
+  await query(`UPDATE attendance_records SET evidence_status='face_unavailable' WHERE session_id=$1 AND student_id=$2`, [session, ids.students[0]]);
+  await closeClassSession(client, { sessionId: session, organizationId: ids.org, automatic: true });
+  const row = (await records(query, session)).find((item) => item.student_id === ids.students[0]);
+  assert.deepEqual(row, { student_id: ids.students[0], status: 'unresolved', evidence_status: 'face_unavailable' });
+});
+
+test('#19 the audit table refuses an actor-less event unless it is marked as a system action', async () => {
+  const { query, ids } = await fixture({ students: 1 });
+  await assert.rejects(query(`INSERT INTO tenant_audit_events(organization_id,actor_user_id,action,target_type,target_id,after_values)
+    VALUES($1,NULL,'END_CLASS','class_session','x','{}'::jsonb)`, [ids.org]), (error) => error.code === '23514');
 });

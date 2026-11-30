@@ -68,6 +68,6 @@ Additional terminal transition: `scheduled -> cancelled`.
 
 ## Attendance reporting policy
 
-- `FR-ATT-POLICY-001`: Until an approved version is assigned, reports use the explicit system default of 5% minimum attendance and identify it as a default.
+- `FR-ATT-POLICY-001`: Until an approved version is assigned, reports use the explicit system default of 75% minimum attendance (FR-ATTEND-POLICY-007) and identify it as a default ("Policy source" in the report and CSV).
 - `FR-ATT-POLICY-002`: Organization administrators publish organization policies. Department administrators publish only policies scoped to their assigned department. Policies are immutable versions and cannot be assigned across departments.
 - `FR-ATT-REPORT-001`: Each student row shows attendance percentage, finalized classes, present, absent and pending totals. Below-threshold results are red; threshold-meeting results are green; pending evidence remains undecided.

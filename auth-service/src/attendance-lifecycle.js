@@ -1,5 +1,6 @@
 // Single source of truth for class-session lifecycle SQL (FR-ATTEND-LIFECYCLE-003).
 // Every caller passes a client that is already inside a transaction.
+import { LATE_ARRIVAL_GRACE_MINUTES } from './attendance-session-policy.js';
 
 export const MAX_CLASSES_PER_OFFERING = 16;
 // Sessions in these states never happened as teaching; they do not consume the cap.
@@ -8,6 +9,14 @@ export const NON_COUNTING_STATES = ['rejected', 'deleted', 'cancelled'];
 // Separate advisory-lock namespaces so ids of different kinds never share a lock.
 export const LOCK_NAMESPACE = { teacher: 41001, offering: 41002, room: 41003, camera: 41004 };
 
+// Initial evidence for a roster row: a student with no active face enrollment
+// can never be matched by the camera, so the teacher sees why up front.
+// Expects the student id as `ce.student_id`.
+export const ROSTER_EVIDENCE_SQL = `CASE WHEN EXISTS (
+    SELECT 1 FROM biometric_identity_records b
+     WHERE b.person_id=ce.student_id AND b.enrollment_state='active' AND b.archived_at IS NULL
+  ) THEN 'not_seen' ELSE 'face_unavailable' END`;
+
 export async function lockResource(client, kind, id) {
   await client.query('SELECT pg_advisory_xact_lock($1::int, hashtext($2))', [LOCK_NAMESPACE[kind], String(id)]);
 }
@@ -15,9 +24,13 @@ export async function lockResource(client, kind, id) {
 /**
  * Moves one active session to review. Manual stops and automatic expiry share
  * this path so the draft is identical regardless of which one runs first.
- * Accepted live matches become draft `present`; everyone else stays
- * `unresolved` for the teacher to decide (the schema forbids an unreviewed
- * absent). Students enrolled after the class started are added as unresolved.
+ * Accepted live matches become draft `present` (or `late` when first seen
+ * more than LATE_ARRIVAL_GRACE_MINUTES after the actual start); everyone else
+ * (`not_seen`, `uncertain`, `face_unavailable`) stays `unresolved` for the
+ * teacher to decide (the schema forbids an unreviewed absent). Students
+ * enrolled after the class started are added as unresolved.
+ * Automatic expiry is recorded with no human actor (INV-AUDIT-001: the
+ * system, not the teacher, ended the class).
  * Returns the closed session row, or null when it was not active.
  */
 export async function closeClassSession(client, { sessionId, organizationId, actorUserId = null, automatic, teacherUserId = null }) {
@@ -29,11 +42,17 @@ export async function closeClassSession(client, { sessionId, organizationId, act
             ended_by_user_id=CASE WHEN $3::boolean THEN cs.ended_by_user_id ELSE $4 END
       WHERE cs.id=$1 AND cs.organization_id=$2 AND cs.state='active'
         AND ($5::text IS NULL OR EXISTS(SELECT 1 FROM teachers t WHERE t.id=cs.teacher_id AND t.user_id=$5))
-      RETURNING cs.id, cs.department_id, cs.offering_id, cs.started_by_user_id, cs.actual_end`,
+      RETURNING cs.id, cs.department_id, cs.offering_id, cs.started_by_user_id, cs.actual_start, cs.actual_end`,
     [sessionId, organizationId, automatic, actorUserId, teacherUserId],
   );
   if (closed.rowCount !== 1) return null;
   const session = closed.rows[0];
+  await client.query(
+    `UPDATE attendance_records SET status='late', updated_at=NOW()
+      WHERE session_id=$1 AND evidence_status='live_match' AND status='unresolved'
+        AND first_seen_at > $2::timestamptz + make_interval(mins => $3::int)`,
+    [sessionId, session.actual_start, LATE_ARRIVAL_GRACE_MINUTES],
+  );
   await client.query(
     `UPDATE attendance_records SET status='present', updated_at=NOW()
       WHERE session_id=$1 AND evidence_status='live_match' AND status='unresolved'`,
@@ -41,7 +60,7 @@ export async function closeClassSession(client, { sessionId, organizationId, act
   );
   await client.query(
     `INSERT INTO attendance_records(session_id,student_id,status,evidence_status)
-     SELECT $1, ce.student_id, 'unresolved', 'not_seen'
+     SELECT $1, ce.student_id, 'unresolved', ${ROSTER_EVIDENCE_SQL}
        FROM course_enrollments ce
       WHERE ce.offering_id=$2 AND ce.dropped_at IS NULL
      ON CONFLICT (session_id, student_id) DO NOTHING`,
@@ -50,9 +69,9 @@ export async function closeClassSession(client, { sessionId, organizationId, act
   await client.query(
     `INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason)
      VALUES($1,$2,$3,$4,'class_session',$5,$6::jsonb,$7)`,
-    [organizationId, session.department_id, actorUserId || session.started_by_user_id,
+    [organizationId, session.department_id, automatic ? null : (actorUserId || session.started_by_user_id),
       automatic ? 'AUTO_END_CLASS' : 'END_CLASS', sessionId,
-      JSON.stringify({ state: 'review', endedAutomatically: automatic }),
+      JSON.stringify(automatic ? { state: 'review', endedAutomatically: true, system: true } : { state: 'review', endedAutomatically: false }),
       automatic ? 'Scheduled session end time reached' : null],
   );
   return session;

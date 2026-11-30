@@ -20,7 +20,7 @@ The user authorized remote commits and requested checkpoints approximately every
 - Teacher scheduling validation with nearest-occurrence date calculation and plain-language date, time, reason, duplicate-session and room-conflict messages.
 - Explicit room confirmation and separate room-camera vs teacher-device test capture before class start.
 - Immediate browser-camera display with teacher hide/show control, stop-to-editable attendance review, and a non-renewable 48-hour post-submission teacher editing window followed by scoped administrator correction.
-- Attendance reporting with a 5% system default, versioned organization/department policy override, red/green threshold state, percentage and finalized/present/absent/pending totals.
+- Attendance reporting with a 75% system default (shown as the policy source), versioned organization/department policy override, red/green threshold state, percentage and finalized/present/absent/pending totals.
 - Purpose-isolated camera adapters for browser, RTSP, HTTP/MJPEG and vendor SDK sources, with explicit readiness state and immutable SCRFD security vs SCRFD+MiniFASNet attendance profiles.
 - Immutable approved OBE roster/attainment evidence with calculation versioning.
 - Policy-gradebook isolation and completeness checks before submission.

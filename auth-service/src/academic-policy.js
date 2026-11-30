@@ -82,6 +82,15 @@ export function validateObePolicy(input) {
 }
 export const legacyMaximums = (type) =>
   type === "lab" ? LAB_MAXIMUMS : LECTURE_MAXIMUMS;
+// Session states that never count toward attendance: cancelled classes and the
+// audit-visible terminal dispositions from migration 121 (rejected/deleted).
+// They are excluded from both the denominator and the pending count, so a
+// rejected or deleted session can never hold eligibility at "pending" forever.
+export const EXCLUDED_SESSION_STATES = Object.freeze([
+  "cancelled",
+  "rejected",
+  "deleted",
+]);
 export function attendanceSummary(records, rules) {
   validatePolicy(rules);
   let earned = 0,
@@ -89,9 +98,11 @@ export function attendanceSummary(records, rules) {
     pending = 0,
     totalClasses = 0,
     totalPresent = 0,
-    totalAbsent = 0;
+    totalAbsent = 0,
+    presentByCamera = 0,
+    presentByManual = 0;
   for (const row of records) {
-    if (row.state === "cancelled") continue;
+    if (EXCLUDED_SESSION_STATES.includes(row.state)) continue;
     if (row.state !== "finalized" || row.status === "unresolved") {
       pending++;
       continue;
@@ -99,6 +110,12 @@ export function attendanceSummary(records, rules) {
     totalClasses++;
     if (row.status === "present") totalPresent++;
     if (row.status === "absent") totalAbsent++;
+    // Evidence provenance for attended (present/late) finalized records:
+    // camera = a live face match was recorded; anything else was hand-entered.
+    if (row.status === "present" || row.status === "late") {
+      if (row.evidence_status === "live_match") presentByCamera++;
+      else presentByManual++;
+    }
     if (row.status === "excused" && rules.excused === "exclude") continue;
     const weight = rules.basis === "hours" ? Number(row.hours) : 1;
     if (!Number.isFinite(weight) || weight <= 0)
@@ -121,11 +138,29 @@ export function attendanceSummary(records, rules) {
     totalClasses,
     totalPresent,
     totalAbsent,
+    presentByCamera,
+    presentByManual,
     percentage,
     eligible:
       percentage === null || pending > 0
         ? null
         : percentage >= rules.minimumAttendance,
+  };
+}
+// Offering-level provenance: what share of attended records were hand-entered
+// rather than backed by a live camera match. null when nothing was attended.
+export function attendanceEvidenceTotals(summaries) {
+  let presentByCamera = 0,
+    presentByManual = 0;
+  for (const s of summaries) {
+    presentByCamera += s.presentByCamera || 0;
+    presentByManual += s.presentByManual || 0;
+  }
+  const attended = presentByCamera + presentByManual;
+  return {
+    presentByCamera,
+    presentByManual,
+    manualSharePercentage: attended ? (presentByManual / attended) * 100 : null,
   };
 }
 export function csv(rows) {

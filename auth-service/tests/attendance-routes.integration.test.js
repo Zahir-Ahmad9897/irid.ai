@@ -114,6 +114,8 @@ test('issue 11: production-mode start validates real calendar dates (DATE column
   const h = await harness({ testMode: false });
   try {
     await h.query(`UPDATE academic_semesters SET active_weekdays=ARRAY[1,2,3,4,5,6,7]::smallint[] WHERE id=$1`, [h.ids.semester]);
+    // #12: outside test mode the class must start on its timetabled weekday.
+    await h.query(`UPDATE timetable_entries SET day_of_week=$2 WHERE id=$1`, [h.ids.entry, karachiWeekday()]);
     await h.query(`INSERT INTO organization_settings(organization_id,timezone,day_start,day_end,break_start,break_duration_minutes)
       VALUES($1,'Asia/Karachi','00:00','23:59',$2,30)`, [h.ids.org, breakStart]);
     const started = await h.call('/teacher/sessions/start', 'POST', h.startBody({ actualEnd: end }));

@@ -85,3 +85,4 @@ weekday, timetable-period, break-hour, and 16-class limits so repeated teacher
 start/stop/review tests can be performed. It does not bypass authentication,
 teacher ownership, room/camera availability, active-session concurrency,
 roster scope, liveness, or audit logging. Production always ignores this mode.
+Hardening (open-set matching, capture-time edge attribution, explicit test-mode opt-in and more) is tracked in [attendance-auto-hardening.md](attendance-auto-hardening.md).
