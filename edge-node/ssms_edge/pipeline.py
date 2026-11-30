@@ -24,8 +24,11 @@ log = logging.getLogger(__name__)
 
 
 class Pipeline:
-    def __init__(self, cfg: EdgeConfig, detector, sender, camera=None, health=None, boot_epoch: int | None = None):
+    def __init__(self, cfg: EdgeConfig, detector, sender, camera=None, health=None, boot_epoch: int | None = None,
+                 preview: bool = False):
         self.cfg = cfg
+        self.preview = preview  # local-only window; frames never leave the node
+        self.last_dets = []
         self.detector = detector
         self.sender = sender
         self.camera = camera
@@ -68,6 +71,7 @@ class Pipeline:
         night = self.night.update(frame, now)
         moving = self.motion.should_detect(frame, now)
         dets = self._detect(frame) if (moving or self.tracker.active) else []
+        self.last_dets = dets
         matched, ended = self.tracker.update(dets, now)
         for track in ended:
             self._emit(track.track_id, self.selector.end(track.track_id))
@@ -83,6 +87,24 @@ class Pipeline:
         for track in self.tracker.flush():
             self._emit(track.track_id, self.selector.end(track.track_id))
 
+    def _show_preview(self, frame) -> bool:
+        """Draw a small on-screen preview. Returns True when the user presses q."""
+        import cv2
+
+        view = frame.copy()
+        for det in self.last_dets:
+            x1, y1, x2, y2 = (int(v) for v in det.box)
+            cv2.rectangle(view, (x1, y1), (x2, y2), (0, 200, 0), 2)
+            cv2.putText(view, f"face {det.score:.2f}", (x1, max(y1 - 6, 12)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 200, 0), 1)
+        cv2.putText(view, f"sent {self.sent} | q to quit", (8, 20),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
+        height, width = view.shape[:2]
+        small = cv2.resize(view, (360, int(height * 360 / max(width, 1))))
+        if not hasattr(self, "_window"):
+            self._window = _PreviewWindow()
+        return self._window.show(cv2.cvtColor(small, cv2.COLOR_BGR2RGB))
+
     def run(self, stop: threading.Event) -> None:
         period = 1.0 / self.cfg.detect_fps
         next_t = time.monotonic()
@@ -97,6 +119,13 @@ class Pipeline:
                 continue
             try:
                 self.process_frame(frame.image, frame.t_mono, frame.t_wall)
+                if self.preview:
+                    try:
+                        if self._show_preview(frame.image):
+                            stop.set()
+                    except Exception:  # noqa: BLE001 - preview is optional; never stop recognition
+                        log.exception("preview unavailable; continuing without it")
+                        self.preview = False
                 if self.health:
                     self.health.fps.tick(time.monotonic())
                     self.health.set_error("pipeline", None)
@@ -104,3 +133,33 @@ class Pipeline:
                 log.exception("frame processing failed")
                 if self.health:
                     self.health.set_error("pipeline", f"pipeline: {type(exc).__name__}")
+
+
+class _PreviewWindow:
+    """Tkinter window (works with headless OpenCV). Local display only."""
+
+    def __init__(self):
+        import tkinter as tk
+
+        self.closed = False
+        self.root = tk.Tk()
+        self.root.title("SSMS edge preview")
+        self.root.attributes("-topmost", True)
+        self.label = tk.Label(self.root)
+        self.label.pack()
+        self.root.protocol("WM_DELETE_WINDOW", self._close)
+        self.root.bind("q", lambda _e: self._close())
+
+    def _close(self):
+        self.closed = True
+
+    def show(self, rgb) -> bool:
+        from PIL import Image, ImageTk
+
+        if self.closed:
+            self.root.destroy()
+            return True
+        self.photo = ImageTk.PhotoImage(Image.fromarray(rgb))
+        self.label.configure(image=self.photo)
+        self.root.update()
+        return False

@@ -18,6 +18,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="ssms_edge", description="SSMS camera edge node")
     parser.add_argument("--config", required=True, help="path to config JSON (no secrets)")
     parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--preview", action="store_true",
+                        help="show a small local camera window (testing only; nothing is sent or stored)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=args.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
@@ -43,7 +45,7 @@ def main(argv=None) -> int:
     heartbeat = Heartbeat(transport, cfg.heartbeat_url, cfg.auth_header(), cfg.camera_id, __version__,
                           health, lambda: len(spool), cfg.heartbeat_interval_s)
     camera = CameraReader(cfg.camera_source, on_status=health.reporter("camera")).start()
-    pipeline = Pipeline(cfg, detector, sender, camera, health)
+    pipeline = Pipeline(cfg, detector, sender, camera, health, preview=args.preview)
 
     stop, service_stop = threading.Event(), threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
