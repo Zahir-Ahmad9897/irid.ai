@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import os
 import threading
@@ -46,7 +47,9 @@ class InferenceCapacity:
             raise CapacityBusy("Recognition capacity is busy. Retry shortly.")
 
         try:
-            future = self._executor.submit(functools.partial(function, *args, **kwargs))
+            # Carry the request's tenant (RLS) scope into the worker thread.
+            context = contextvars.copy_context()
+            future = self._executor.submit(context.run, functools.partial(function, *args, **kwargs))
         except Exception:
             self._slots.release()
             raise
