@@ -14,6 +14,20 @@ export const runtimeDb = new Pool({
 export const controlDb = process.env.CONTROL_DATABASE_URL
   ? new Pool({ connectionString: process.env.CONTROL_DATABASE_URL, max: 3, connectionTimeoutMillis: 3000 })
   : runtimeDb;
+
+// pg emits 'error' on the pool when an idle connection drops (database
+// restart, crash recovery, network reset). With no listener Node treats it as
+// fatal and the whole auth service exits. The pool has already discarded the
+// broken client and opens a new one on next use, so log and carry on.
+export function keepPoolAlive(pool, name) {
+  if (pool.listenerCount('error') === 0) {
+    pool.on('error', (cause) => console.error('database_idle_connection_lost', { pool: name, code: cause?.code }));
+  }
+  return pool;
+}
+keepPoolAlive(runtimeDb, 'runtime');
+if (controlDb !== runtimeDb) keepPoolAlive(controlDb, 'control');
+
 export const db = scopedDatabase(runtimeDb, controlDb);
 
 export async function assertRuntimeDatabaseRole({ checkMigrations = true } = {}) {
