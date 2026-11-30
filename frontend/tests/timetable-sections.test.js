@@ -47,7 +47,7 @@ test('generated timetable can be edited and uses stable light subject colors', (
 
 test('successful generation refreshes the timetable product catalog without unmounting its result panel', () => {
   assert.match(timetableProduct, /onGenerated=\{\(\) => managementApi\.academicCatalog\(\)\.then\(setCatalog\)\}/);
-  assert.match(generator, /success: `Timetable generated \(\$\{job\.sessions\.length\} session\(s\)\)\.`/);
+  assert.match(generator, /success: `Timetable generated \(\$\{job\.sessions\.length\} session\(s\)\)\.\$\{qualityNote\(job\.quality\)\}`/);
 });
 
 test('administrators configure priority-aware teacher time preferences for both data sources', () => {
@@ -76,7 +76,7 @@ test('generation reconnects to the same persisted server job after reopening the
 });
 
 test('generation shows bounded automatic retry progress', () => {
-  assert.match(generator, /Generation attempt \{status\.attempt \|\| 1\} of up to \{status\.maxAttempts \|\| 6\}/);
+  assert.match(generator, /Generation attempt \$\{status\.attempt \|\| 1\} of up to \$\{status\.maxAttempts \|\| 6\}/);
   assert.match(generator, /<progress[^>]+value=\{status\.progress \|\| 0\}[^>]+max="100"/);
   assert.match(generator, /Generation stops automatically when the \{searchMinutes\}-minute limit is reached/);
   assert.match(generator, /progress: Math\.max\(0, Math\.min\(100, Number\(job\.progress\) \|\| 0\)\)/);

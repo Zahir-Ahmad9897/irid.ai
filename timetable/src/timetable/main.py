@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from timetable import jobs
-from timetable.api import JOB_STALE_SECONDS, MAX_CONCURRENT_JOBS, _run_job, router as timetable_router
+from timetable.api import EMBEDDED_WORKERS, JOB_LEASE_SECONDS, _run_job, router as timetable_router
 
 
 @asynccontextmanager
@@ -21,14 +21,17 @@ async def lifespan(_app):
     if jobs.database_url():
         with jobs.connection() as db:
             db.execute("SELECT id FROM timetable_generation_jobs LIMIT 0")
-        for _ in range(MAX_CONCURRENT_JOBS):
-            threading.Thread(target=jobs.worker, args=(stop, _run_job, JOB_STALE_SECONDS), daemon=True).start()
+        # Dedicated ``python -m timetable.worker`` processes can add or replace
+        # these (TIMETABLE_EMBEDDED_WORKERS=0); all share the PostgreSQL queue.
+        for _ in range(EMBEDDED_WORKERS):
+            threading.Thread(target=jobs.worker, args=(stop, _run_job, JOB_LEASE_SECONDS), daemon=True).start()
     elif os.getenv("ENVIRONMENT", "").lower() == "production":
         raise RuntimeError("Production scheduling requires a PostgreSQL job database.")
     try:
         yield
     finally:
         stop.set()
+        jobs.release_held_leases()
 
 app = FastAPI(
     title="Timetable Service",

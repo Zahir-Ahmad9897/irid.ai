@@ -23,7 +23,34 @@ def connection():
         raise HTTPException(503, "Timetable storage is unavailable. Check the database and migrations.") from exc
 
 
-def submit(owner, key, payload, capacity, retention, max_retained):
+OWNER_BUSY = ("A timetable generation is already running or waiting for your account. Wait for it to finish, "
+              "or return to the page that started it.")
+TENANT_BUSY = ("Your organization already has {limit} timetable generation(s) running or waiting. "
+               "Wait for one to finish, then generate again.")
+QUEUE_FULL = "The timetable service queue is full. Try again in a few minutes."
+
+
+def tenant_key(owner):
+    """The organization a job owner belongs to. An external user is their own tenant.
+
+    Owner keys are stamped by the gateway as ``member:<organization>:<user>`` or
+    ``external_user:-:<user>``.
+    """
+    kind, _, rest = owner.partition(":")
+    organization = rest.partition(":")[0]
+    if kind != "member" or organization in ("", "-"):
+        return owner
+    return f"member:{organization}"
+
+
+def submit(owner, key, payload, capacity, retention, max_retained, tenant_limit=None):
+    """Admit a job to the first-in, first-out queue (FR-TIMETABLE-QUEUE-001).
+
+    ``capacity`` bounds queued plus running jobs for the whole service, so a
+    busy solver makes new jobs wait instead of refusing them. Each owner may
+    have one active job and each organization ``tenant_limit``, so one tenant
+    cannot fill the queue ahead of others.
+    """
     if not owner:
         raise HTTPException(403, "Timetable jobs require an authenticated owner.")
     if key is not None and not 1 <= len(key) <= 128:
@@ -41,10 +68,16 @@ def submit(owner, key, payload, capacity, retention, max_retained):
                 if not prior[1]:
                     raise HTTPException(409, "This generation key was already used for different input.")
                 return str(prior[0])
-        total, own = db.execute("""SELECT count(*), count(*) FILTER (WHERE owner_key=%s)
-            FROM timetable_generation_jobs WHERE result->>'status' IN ('queued','running')""", (owner,)).fetchone()
-        if own or total >= capacity:
-            raise HTTPException(429, "Generation already running for your account or the solver is busy.", headers={"Retry-After": "10"})
+        # Bounded by ``capacity``; counted here because owner keys are opaque text.
+        active = [row[0] for row in db.execute("""SELECT owner_key FROM timetable_generation_jobs
+            WHERE result->>'status' IN ('queued','running')""").fetchall()]
+        if owner in active:
+            raise HTTPException(429, OWNER_BUSY, headers={"Retry-After": "10"})
+        tenant = tenant_key(owner)
+        if tenant_limit is not None and sum(tenant_key(other) == tenant for other in active) >= tenant_limit:
+            raise HTTPException(429, TENANT_BUSY.format(limit=tenant_limit), headers={"Retry-After": "30"})
+        if len(active) >= capacity:
+            raise HTTPException(429, QUEUE_FULL, headers={"Retry-After": "60"})
         identifier = uuid.uuid4()
         db.execute("INSERT INTO timetable_generation_jobs(id,owner_key,request_key,payload) VALUES(%s,%s,%s,%s)",
                    (identifier, owner, key, Jsonb(payload)))
@@ -57,9 +90,18 @@ def read(identifier, owner):
     except ValueError:
         return None
     with connection() as db:
-        row = db.execute("SELECT result FROM timetable_generation_jobs WHERE id=%s AND owner_key=%s",
+        row = db.execute("SELECT result, created_at FROM timetable_generation_jobs WHERE id=%s AND owner_key=%s",
                          (job_id, owner)).fetchone()
-        return dict(row[0], job_id=identifier) if row else None
+        if not row:
+            return None
+        result = dict(row[0], job_id=identifier)
+        if result.get("status") == "queued":
+            # Workers claim the oldest queued job first. Only a count is
+            # disclosed, never another tenant's job.
+            ahead = db.execute("""SELECT count(*) FROM timetable_generation_jobs
+                WHERE result->>'status'='queued' AND created_at < %s""", (row[1],)).fetchone()[0]
+            result["queue_position"] = ahead + 1
+        return result
 
 
 STOPPED_MESSAGE = "Timetable generation was stopped before it finished. No timetable was produced."
@@ -132,7 +174,7 @@ def update(identifier, token, seconds, fields):
 _DRAFT_FROM_JOB = """INSERT INTO timetable_drafts
         (owner_key, data_source, job_id, snapshot, sessions, warnings, edited_rows, applied, updated_at)
     SELECT owner_key, CASE WHEN payload->>'data_source'='system' THEN 'system' ELSE 'manual' END, id,
-           payload - 'rule_profile', result->'sessions', COALESCE(result->'warnings', '[]'::jsonb), NULL, false, now()
+           payload - 'rule_profile' - 'reference_sessions', result->'sessions', COALESCE(result->'warnings', '[]'::jsonb), NULL, false, now()
       FROM timetable_generation_jobs WHERE id=%s
     ON CONFLICT (owner_key, data_source) DO UPDATE SET job_id=EXCLUDED.job_id, snapshot=EXCLUDED.snapshot,
         sessions=EXCLUDED.sessions, warnings=EXCLUDED.warnings, edited_rows=NULL, applied=false, updated_at=now()"""
@@ -196,13 +238,64 @@ def delete_draft(owner, source, job_id=None):
         return True
 
 
+def renew(identifier, token, seconds):
+    """Extend a lease this worker holds. False once the job is no longer ours."""
+    with connection() as db:
+        cursor = db.execute("""UPDATE timetable_generation_jobs SET lease_until=now()+%s*interval '1 second'
+            WHERE id=%s AND lease=%s AND result->>'status'='running'""", (seconds, identifier, token))
+        return bool(cursor.rowcount)
+
+
+# Leases held by this process, so a shutdown can hand its jobs back at once.
+_HELD = {}
+_HELD_LOCK = threading.Lock()
+
+
+def release_held_leases():
+    """Return this process's running jobs to the queue on shutdown.
+
+    Another worker can claim them immediately instead of after the lease
+    expires. Clearing the lease token fences out any late write from here.
+    """
+    with _HELD_LOCK:
+        held = list(_HELD.items())
+    for identifier, token in held:
+        try:
+            with connection() as db:
+                db.execute("""UPDATE timetable_generation_jobs SET lease=NULL, lease_until=now()
+                    WHERE id=%s AND lease=%s AND result->>'status'='running'""", (identifier, token))
+        except Exception:
+            logging.getLogger(__name__).warning("Timetable worker could not hand a job back on shutdown.")
+
+
+def _keep_lease(identifier, token, seconds, done):
+    # A solve can run for many minutes between progress updates, so the lease
+    # is renewed on a timer. If this process dies, renewals stop and another
+    # worker reclaims the job within one lease period.
+    while not done.wait(max(0.05, seconds / 3)):
+        try:
+            if not renew(identifier, token, seconds):
+                return
+        except Exception:
+            logging.getLogger(__name__).warning("Timetable worker could not renew a job lease.")
+
+
 def worker(stop: threading.Event, run, seconds):
     while not stop.is_set():
         try:
             item = claim(seconds)
             if item:
                 identifier, payload, token = item
-                run(identifier, payload, lambda **fields: update(identifier, token, seconds, fields))
+                done = threading.Event()
+                with _HELD_LOCK:
+                    _HELD[identifier] = token
+                threading.Thread(target=_keep_lease, args=(identifier, token, seconds, done), daemon=True).start()
+                try:
+                    run(identifier, payload, lambda **fields: update(identifier, token, seconds, fields))
+                finally:
+                    done.set()
+                    with _HELD_LOCK:
+                        _HELD.pop(identifier, None)
                 continue
         except Exception:
             logging.getLogger(__name__).warning("Timetable worker could not finish a queue operation.")

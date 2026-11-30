@@ -3,13 +3,15 @@
 This is not an authorization boundary. The caller must resolve approved grants
 and the complete planning scope from PostgreSQL, never from browser assertions.
 """
+from collections import Counter
 from copy import deepcopy
 import math
 import os
 import random
 from time import monotonic
 
-from timetable.solver import solve
+from timetable.solver import improve, solve
+from timetable.validator import validate_solution
 
 
 DECOMPOSE_AFTER_SESSIONS = 200
@@ -25,6 +27,89 @@ MIN_SUBPROBLEM_SECONDS = 5.0
 # limit): department-level used 409 s and failed on its second department;
 # semester-level then produced the complete validated timetable in 187 s.
 ORGANIZATION_LEVEL_ATTEMPT = 3
+# FR-TIMETABLE-QUALITY-001. After a large organization's complete timetable is
+# found, improve it one semester at a time for at most this multiple of the
+# time finding it took (0 turns the pass off), always stopping before the
+# attempt's time limit.
+IMPROVEMENT_TIME_RATIO = max(0.0, float(os.getenv('TIMETABLE_IMPROVEMENT_TIME_RATIO', '1.0')))
+MIN_IMPROVEMENT_SECONDS = 3.0
+PREFERENCE_RANK = {'low': 0, 'medium': 1, 'high': 2, 'maximum': 3}
+
+
+def _quality(data, sessions):
+    """Soft-goal cost of placed sessions, in the solver's priority order.
+
+    Lower is better: rooms borrowed from other departments, then missing
+    classes on short teaching days (below ``preferred_sessions_per_active_day``
+    for a section that has any class that day), then missed teacher time
+    preferences weighted by priority like the solver's objective.
+    """
+    preferred = int(data['config'].get('preferred_sessions_per_active_day', 3))
+    per_day = Counter((section, session['day']) for session in sessions for section in session['sections'])
+    short = sum(max(0, preferred - count) for count in per_day.values()) if preferred > 1 else 0
+    teachers = {teacher['id']: teacher for teacher in data['teachers']}
+    # One miss at a higher priority outweighs every miss below it.
+    base = len(sessions) + 1
+    missed = sum(base ** PREFERENCE_RANK.get(teachers.get(session['teacher'], {}).get('preference_priority', 'low'), 0)
+                 for session in sessions if session.get('preference_satisfied') is False)
+    return (sum(bool(session.get('borrowed')) for session in sessions), short, missed)
+
+
+def _quality_counts(data, sessions):
+    preferred = int(data['config'].get('preferred_sessions_per_active_day', 3))
+    per_day = Counter((section, session['day']) for session in sessions for section in session['sections'])
+    return {
+        'preferences_met': sum(session.get('preference_satisfied') is True for session in sessions),
+        'preferences_total': sum(session.get('preference_satisfied') is not None for session in sessions),
+        'short_days': sum(count < preferred for count in per_day.values()) if preferred > 1 else 0,
+        'borrowed': sum(bool(session.get('borrowed')) for session in sessions),
+    }
+
+
+def _improve_batches(data, batch_ids, scheduled, budget, started):
+    """Spend leftover search time improving one semester at a time.
+
+    Every other semester stays fixed, the current placement is the starting
+    hint and borrowing may not grow, so a re-solve can only keep or improve the
+    semester. A change is kept only when its soft-goal cost strictly falls.
+    Returns the (possibly) improved placements and a summary, or None when
+    there was no time to try.
+    """
+    found_after = monotonic() - started
+    margin = max(MIN_IMPROVEMENT_SECONDS, 0.05 * budget)
+    allowance = min(budget - found_after - margin, found_after * IMPROVEMENT_TIME_RATIO)
+    if allowance < MIN_IMPROVEMENT_SECONDS:
+        return scheduled, None
+    pass_started = monotonic()
+    deadline = pass_started + allowance
+    improved = dict(scheduled)
+    candidates = sorted((batch_id for batch_id in batch_ids if _quality(data, scheduled[batch_id]) > (0, 0, 0)),
+                        key=lambda batch_id: _quality(data, scheduled[batch_id]), reverse=True)
+    changed = 0
+    for index, batch_id in enumerate(candidates):
+        share = (deadline - monotonic()) / (len(candidates) - index)  # unused time rolls over
+        if share < 1.0:
+            break
+        scoped = deepcopy(data)
+        scoped['batches'] = [batch for batch in data['batches'] if batch['id'] == batch_id]
+        scoped['sections'] = [section for section in data['sections'] if section['batch_id'] == batch_id]
+        scoped['courses'] = [course for course in data['courses'] if course['batch'] == batch_id]
+        scoped['blocked_sessions'] = [
+            *data.get('blocked_sessions', []),
+            *(session for other in batch_ids if other != batch_id for session in improved[other]),
+        ]
+        scoped['config']['time_limit_sec'] = share
+        # The same rule set the draft was found under (see _generate_large_department).
+        if scoped['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale') != 'hard':
+            scoped['config'].pop('max_section_idle_minutes', None)
+        result = improve(scoped, improved[batch_id])
+        if (result['status'] in ('OPTIMAL', 'FEASIBLE')
+                and len(result['sessions']) == len(improved[batch_id])
+                and _quality(data, result['sessions']) < _quality(data, improved[batch_id])):
+            improved[batch_id] = result['sessions']
+            changed += 1
+    return improved, {'semesters_considered': len(candidates), 'semesters_improved': changed,
+                      'seconds': round(monotonic() - pass_started, 1)}
 
 
 def _subproblem_limit(remaining, later, share):
@@ -441,17 +526,35 @@ def _generate_large_department(data, budget, started):
         combined_sessions.extend(result['sessions'])
         relaxed_constraints.update(result.get('relaxed_constraints', []))
 
-    combined_sessions = _prefer_home_rooms(data, combined_sessions)
+    relaxed = sorted(relaxed_constraints | ({'section_idle_gap'}
+        if data['config'].get('max_section_idle_minutes') is not None
+        and data['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale') == 'relax_at_scale'
+        else set()))
+    draft = _prefer_home_rooms(data, combined_sessions)
+    final, quality = draft, None
+    # A minimal-change re-solve turns the pass off: soft goals must not move
+    # classes that could have stayed where they are (FR-TIMETABLE-STABILITY-001).
+    improved, summary = (_improve_batches(data, scheduled_order, scheduled_sessions, budget, started)
+                         if data['config'].get('quality_pass', True) else (scheduled_sessions, None))
+    if summary:
+        quality = {**summary, 'before': _quality_counts(data, draft)}
+        candidate = _prefer_home_rooms(data, [session for item in scheduled_order for session in improved[item]])
+        # A quality pass must never cost the valid timetable: re-check the whole
+        # result and keep the draft if anything fails.
+        if summary['semesters_improved'] and not validate_solution(
+                data, {'status': 'FEASIBLE', 'sessions': candidate, 'relaxed_constraints': relaxed}):
+            final = candidate
+        else:
+            quality['semesters_improved'] = 0
+        quality['after'] = _quality_counts(data, final)
 
     return {
-        'status': 'FEASIBLE', 'sessions': combined_sessions, 'phase': 'decomposed-batches',
-        'home_sessions': sum(not session.get('borrowed', False) for session in combined_sessions),
+        'status': 'FEASIBLE', 'sessions': final, 'phase': 'decomposed-batches',
+        'home_sessions': sum(not session.get('borrowed', False) for session in final),
         'wall_time': monotonic() - started,
-        'optimization_status': 'SKIPPED_LARGE_SNAPSHOT',
-        'relaxed_constraints': sorted(relaxed_constraints | ({'section_idle_gap'}
-            if data['config'].get('max_section_idle_minutes') is not None
-            and data['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale') == 'relax_at_scale'
-            else set())),
+        'optimization_status': 'SEMESTER_IMPROVEMENT' if quality else 'SKIPPED_LARGE_SNAPSHOT',
+        'quality': quality,
+        'relaxed_constraints': relaxed,
     }
 
 

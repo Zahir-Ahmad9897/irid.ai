@@ -12,6 +12,17 @@ const POLL_MS = 2000;
 // outage or an explicit 404 (job expired / service restarted) stops polling.
 const MAX_POLL_FAILURES = 5;
 const SEARCH_MINUTE_OPTIONS = Array.from({ length: 12 }, (_, index) => (index + 1) * 5);
+// FR-TIMETABLE-QUALITY-001: what the semester improvement pass changed, from
+// the counts the service measured before and after it. Empty when nothing improved.
+function qualityNote(quality) {
+  if (!quality?.semesters_improved) return '';
+  const before = quality.before || {};
+  const after = quality.after || {};
+  const parts = [];
+  if (after.preferences_total) parts.push(`teacher time preferences met ${after.preferences_met} of ${after.preferences_total} (was ${before.preferences_met})`);
+  if (before.short_days !== after.short_days) parts.push(`days with fewer classes than preferred ${after.short_days} (was ${before.short_days})`);
+  return ` Quality pass improved ${quality.semesters_improved} semester(s)${parts.length ? `: ${parts.join('; ')}` : ''}.`;
+}
 // The server keeps the latest generated timetable per data source until it is
 // deleted; this browser copy tracks a running job and covers server outages.
 const GENERATION_STORAGE_KEY_PREFIX = 'irid.timetable-generation.v5';
@@ -611,7 +622,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
             setEditedRows(timetableRows(completed));
             setEditing(false);
             setApplied(false);
-            setStatus({ pending: false, error: '', success: `Timetable generated (${job.sessions.length} session(s)).`, warnings: job.warnings || [] });
+            setStatus({ pending: false, error: '', success: `Timetable generated (${job.sessions.length} session(s)).${qualityNote(job.quality)}`, warnings: job.warnings || [] });
             goToStep('review');
             // The service saves this result as the server draft when the job
             // completes; if that failed, upload it from here.
@@ -637,6 +648,8 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
             // Whole-search progress against the chosen time limit (the job's hard stop).
             progress: Math.max(0, Math.min(100, Number(job.progress) || 0)),
             remainingSeconds: Math.max(0, Number(job.estimated_remaining_seconds) || 0),
+            // FR-TIMETABLE-QUEUE-001: set only while the job waits for a free solver.
+            queuePosition: job.status === 'queued' ? Math.max(0, Number(job.queue_position) || 0) : 0,
           }));
         }
       } catch (error) {
@@ -960,12 +973,14 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         </section>}
         {status.pending && <div className="rounded-md border border-primary/30 bg-primary-soft p-md" role="status" aria-live="polite">
           <div className="flex flex-wrap items-center justify-between gap-sm text-body-sm">
-            <span className="font-semibold text-on-surface">Generation attempt {status.attempt || 1} of up to {status.maxAttempts || 6}</span>
-            <span className="flex items-center gap-sm text-on-surface-muted">{status.stopping ? 'Stopping…' : `${status.progress || 0}% of the ${searchMinutes}-minute limit · ${Math.ceil((status.remainingSeconds || 0) / 60)} min left`}
+            <span className="font-semibold text-on-surface">{status.queuePosition > 0 ? `Waiting in line: position ${status.queuePosition}` : `Generation attempt ${status.attempt || 1} of up to ${status.maxAttempts || 6}`}</span>
+            <span className="flex items-center gap-sm text-on-surface-muted">{status.stopping ? 'Stopping…' : status.queuePosition > 0 ? 'Not started yet' : `${status.progress || 0}% of the ${searchMinutes}-minute limit · ${Math.ceil((status.remainingSeconds || 0) / 60)} min left`}
               <button type="button" onClick={stopGeneration} disabled={status.stopping} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error disabled:opacity-50"><Square className="h-4 w-4" aria-hidden="true" />{status.stopping ? 'Stopping…' : 'Stop generation'}</button>
             </span>
           </div>
-          <progress className="mt-sm h-2 w-full accent-primary" value={status.progress || 0} max="100" aria-label={`Timetable search progress, ${status.progress || 0}% of the ${searchMinutes}-minute limit`} />
+          {status.queuePosition > 0
+            ? <p className="mt-sm text-body-sm text-on-surface">{status.queuePosition > 1 ? `${status.queuePosition - 1} generation(s) are ahead of yours.` : 'Yours is next.'} It starts as soon as a solver is free, and your {searchMinutes}-minute search time starts only then.</p>
+            : <progress className="mt-sm h-2 w-full accent-primary" value={status.progress || 0} max="100" aria-label={`Timetable search progress, ${status.progress || 0}% of the ${searchMinutes}-minute limit`} />}
           <p className="mt-xs text-caption text-on-surface-muted">Generation stops automatically when the {searchMinutes}-minute limit is reached. Failed attempts retry automatically with a different scheduling order and the time still left. You may close this tab and return.</p>
         </div>}
   </>;

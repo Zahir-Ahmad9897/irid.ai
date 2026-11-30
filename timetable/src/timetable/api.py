@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from timetable import jobs, preflight as preflight_module
 from timetable.cancellation import GenerationStopped, probe as cancel_probe
 from timetable.home_priority import generate_home_first, prepare_snapshot
+from timetable.stability import generate_minimal_change, stability_report
 from timetable.rules import RuleProfileError, apply_rule_profile, normalize_profile, public_catalog
 from timetable.validator import validate_solution
 
@@ -55,6 +56,18 @@ OWNER_HEADER = "x-timetable-owner"
 # other tenants or the co-located recognition endpoints.
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("TIMETABLE_MAX_CONCURRENT_JOBS", "2")))
 MAX_SOLVER_WORKERS = max(1, int(os.getenv("TIMETABLE_MAX_SOLVER_WORKERS", str(min(8, os.cpu_count() or 1)))))
+# FR-TIMETABLE-QUEUE-001. Jobs beyond the running ones wait in a first-in,
+# first-out queue, up to this many queued plus running jobs for the service.
+MAX_QUEUED_JOBS = max(1, int(os.getenv("TIMETABLE_MAX_QUEUED_JOBS", "25")))
+# Active (queued plus running) jobs one organization may hold, so a tenant with
+# many administrators cannot fill the queue ahead of other tenants.
+MAX_JOBS_PER_ORGANIZATION = max(1, int(os.getenv("TIMETABLE_MAX_JOBS_PER_ORGANIZATION", "2")))
+# Solver threads started inside the API process. Set 0 when dedicated
+# ``python -m timetable.worker`` processes do all solving.
+EMBEDDED_WORKERS = max(0, int(os.getenv("TIMETABLE_EMBEDDED_WORKERS", str(MAX_CONCURRENT_JOBS))))
+# A worker renews its job lease every third of this period while it runs. If
+# the worker dies, another worker reclaims the job after at most this long.
+JOB_LEASE_SECONDS = max(15, int(os.getenv("TIMETABLE_JOB_LEASE_SECONDS", "90")))
 # Planned split of the search time between the first three attempts (200:50:50).
 # Time an attempt does not use rolls over: each attempt receives its share of
 # the time still remaining, and from the third attempt on an attempt may use
@@ -103,6 +116,10 @@ class GenerateRequest(BaseModel):
     data_source: Literal["manual", "system"] = "manual"
     # Organization rule profile, attached by the gateway from PostgreSQL.
     rule_profile: Optional[dict] = None
+    # FR-TIMETABLE-STABILITY-001: "minimal" keeps the live timetable where it
+    # can. The gateway attaches the live entries from PostgreSQL.
+    change_policy: Literal["full", "minimal"] = "full"
+    reference_sessions: Optional[list[dict]] = Field(default=None, max_length=20000)
     config: dict
     departments: list[dict] = Field(max_length=200)
     teachers: list[dict] = Field(max_length=5000)
@@ -140,6 +157,12 @@ class JobResult(BaseModel):
     timed_out: Optional[bool] = None
     # False only when the result could not be stored as the owner's draft.
     draft_saved: Optional[bool] = None
+    # While queued: 1 means this job runs next when a solver is free.
+    queue_position: Optional[int] = None
+    # FR-TIMETABLE-QUALITY-001: counts before and after the semester improvement pass.
+    quality: Optional[dict] = None
+    # FR-TIMETABLE-STABILITY-001: classes kept, moved and added against the live timetable.
+    stability: Optional[dict] = None
 
 
 DraftSource = Literal["manual", "system"]
@@ -319,7 +342,7 @@ def _save_memory_draft(job_id: str, payload: dict, sessions: list, warnings: lis
         if not owner:
             return
         source = "system" if payload.get("data_source") == "system" else "manual"
-        snapshot = {key: value for key, value in payload.items() if key != "rule_profile"}
+        snapshot = {key: value for key, value in payload.items() if key not in ("rule_profile", "reference_sessions")}
         _DRAFTS[(owner, source)] = {
             "job_id": job_id, "data_source": source, "snapshot": snapshot, "sessions": sessions,
             "warnings": warnings, "edited_rows": None, "applied": False, "updated_at": time.time(),
@@ -350,6 +373,10 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
         deadline["at"] = time.monotonic() + search_seconds
         save(job_id, status="running", search_started_at=time.time(), search_budget_seconds=search_seconds)
         planning_snapshot = prepare_snapshot(payload)
+        # The live timetable is an input to minimal-change generation only;
+        # it is not part of the snapshot that is validated or stored.
+        reference_rows = planning_snapshot.pop("reference_sessions", None) or []
+        minimal_change = planning_snapshot.get("change_policy") == "minimal"
         with tempfile.TemporaryDirectory() as tmp:
             input_path = Path(tmp) / "input.json"
             input_path.write_text(json.dumps(planning_snapshot))
@@ -398,7 +425,10 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
                 attempt_payload["config"]["num_workers"] = max(1, min(requested_workers, MAX_SOLVER_WORKERS))
                 save(job_id, attempt=attempt, max_attempts=MAX_GENERATION_ATTEMPTS,
                      attempt_started_at=time.time(), attempt_time_limit_seconds=int(attempt_limit))
-                result = generate_home_first(attempt_payload)
+                # Later attempts are ordinary full generations.
+                result = (generate_minimal_change(attempt_payload, reference_rows)
+                          if attempt == 1 and minimal_change and reference_rows
+                          else generate_home_first(attempt_payload))
                 if result["status"] in ("OPTIMAL", "FEASIBLE"):
                     validation_violations = validate_solution(planning_snapshot, result)
                     if not validation_violations:
@@ -451,8 +481,7 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
         configured_preferences = sum(
             session.get("preference_satisfied") is not None for session in result.get("sessions", [])
         )
-        if (result.get("optimization_status")
-                and result.get("optimization_status") != "SKIPPED_LARGE_SNAPSHOT"):
+        if result.get("optimization_status") not in (None, "SKIPPED_LARGE_SNAPSHOT", "SEMESTER_IMPROVEMENT"):
             warnings.append(
                 "[OPTIMIZATION] All required sessions and hard constraints passed, but optional preference "
                 "optimization reached its time limit. Generate again only if you want a different draft."
@@ -471,10 +500,15 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
                 "fall outside the preferred window in this draft."
             )
         sessions = result.get("sessions", [])
+        stability = None
+        if minimal_change:
+            stability = (stability_report(planning_snapshot, reference_rows, sessions,
+                                          result.get("stability_tier", "full"))
+                         if reference_rows else {"tier": "none", "live_classes": 0})
         save(
             job_id, status="completed", solver_status=result["status"],
             objective=result.get("objective"), wall_time=result.get("wall_time"),
-            sessions=sessions, warnings=warnings,
+            sessions=sessions, warnings=warnings, quality=result.get("quality"), stability=stability,
             progress=100, estimated_remaining_seconds=0,
         )
         if persist is None and sessions:
@@ -518,7 +552,8 @@ def generate_timetable(payload: GenerateRequest, background_tasks: BackgroundTas
     job_payload = _apply_rules(payload.model_dump())
     if jobs.database_url():
         identifier = jobs.submit(owner, request.headers.get("idempotency-key"), job_payload,
-                                 MAX_CONCURRENT_JOBS, JOB_RETENTION_SECONDS, MAX_RETAINED_JOBS)
+                                 MAX_QUEUED_JOBS, JOB_RETENTION_SECONDS, MAX_RETAINED_JOBS,
+                                 tenant_limit=MAX_JOBS_PER_ORGANIZATION)
         return GenerateAccepted(job_id=identifier, status="queued")
     job_id = str(uuid.uuid4())
     with _JOBS_LOCK:

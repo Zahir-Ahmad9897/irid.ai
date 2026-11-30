@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import json
+import re
 from uuid import UUID
 
 import httpx
@@ -394,6 +395,41 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
         raise HTTPException(status_code=403, detail="Timetable resources contain a department outside the selected scope.")
 
 
+# FR-TIMETABLE-STABILITY-001: the live timetable a minimal-change generation
+# keeps. Read from PostgreSQL for the payload's semesters (already checked to be
+# inside the caller's scope), never accepted from the browser.
+MAX_LIVE_TIMETABLE_ROWS = 20000
+_UUID_TEXT = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+
+
+def _load_live_timetable(user: dict, payload: dict) -> list[dict]:
+    if user.get("account_type") == "external_user" or payload.get("data_source") != "system":
+        return []  # manual workspaces are never applied to the institution timetable
+    semester_ids = sorted({str(batch.get("id")) for batch in payload.get("batches", [])
+                           if _UUID_TEXT.match(str(batch.get("id", "")))})
+    if not semester_ids:
+        return []
+    from src.db import get_tenant_db
+    with get_tenant_db(user["organization_id"]) as conn:
+        rows = conn.execute(
+            """SELECT co.course_id::text AS course_id, co.semester_id::text AS semester_id,
+                      te.section_id::text AS section_id, sec.code AS section_code,
+                      te.room_id::text AS room_id, co.teacher_id::text AS teacher_id, te.day_of_week,
+                      to_char(te.start_time, 'HH24:MI') AS start_time, to_char(te.end_time, 'HH24:MI') AS end_time
+                 FROM timetable_entries te
+                 JOIN course_offerings co ON co.id = te.offering_id
+                 LEFT JOIN academic_sections sec ON sec.id = te.section_id
+                WHERE te.organization_id = %s AND te.archived_at IS NULL AND co.semester_id = ANY(%s::uuid[])
+                ORDER BY te.day_of_week, te.start_time
+                LIMIT %s""",
+            (user["organization_id"], semester_ids, MAX_LIVE_TIMETABLE_ROWS + 1),
+        ).fetchall()
+    if len(rows) > MAX_LIVE_TIMETABLE_ROWS:
+        raise HTTPException(status_code=400, detail="The applied timetable is too large to keep during regeneration. "
+                                                    "Generate without keeping it, or narrow the departments.")
+    return [dict(row) for row in rows]
+
+
 RULE_PROFILE_PATH = "rules/profile"
 
 
@@ -495,6 +531,11 @@ async def timetable_gateway(request: Request, path: str, user: dict = Depends(re
         _validate_timetable_scope(payload, user)
         # The rule profile always comes from PostgreSQL, never from the browser.
         payload["rule_profile"] = _load_rule_profile(user)
+        # So does the live timetable a minimal-change generation keeps.
+        policy = payload.get("change_policy", "full")
+        if policy not in ("full", "minimal"):
+            raise HTTPException(status_code=400, detail="Change policy must be full or minimal.")
+        payload["reference_sessions"] = _load_live_timetable(user, payload) if policy == "minimal" else None
         # Forward the validated payload: the gateway may widen room access for
         # organization administrators (see _validate_timetable_scope).
         body = json.dumps(payload).encode()

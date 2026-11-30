@@ -63,21 +63,44 @@ def solve(data):
     optimized = deepcopy(data)
     optimized['config']['time_limit_sec'] = remaining
     optimized['hint_sessions'] = draft['sessions']
-    # Feasibility mode already minimizes borrowing before owner-active-day use.
-    # Optional quality optimization may improve preferences but must never pay
-    # for those improvements with additional cross-department resource use.
-    optimized['max_borrowed_sessions'] = sum(bool(session.get('borrowed')) for session in draft['sessions'])
-    rooms = {room['id']: room for room in data.get('rooms', [])}
-    optimized['max_owner_active_borrows'] = sum(
-        bool(session.get('borrowed'))
-        and session.get('room') in rooms
-        and int(session['day']) in rooms[session['room']].get('owner_active_days', [])
-        for session in draft['sessions']
-    )
+    optimized.update(_borrowing_caps(data, draft['sessions']))
     result = _solve_once(optimized)
     if result['status'] in ('OPTIMAL', 'FEASIBLE'):
         return result
     return {**draft, 'status': 'FEASIBLE', 'optimization_status': result['status']}
+
+
+def _borrowing_caps(data, sessions):
+    # Feasibility mode already minimizes borrowing before owner-active-day use.
+    # Optional quality optimization may improve preferences but must never pay
+    # for those improvements with additional cross-department resource use.
+    rooms = {room['id']: room for room in data.get('rooms', [])}
+    return {
+        'max_borrowed_sessions': sum(bool(session.get('borrowed')) for session in sessions),
+        'max_owner_active_borrows': sum(
+            bool(session.get('borrowed'))
+            and session.get('room') in rooms
+            and int(session['day']) in rooms[session['room']].get('owner_active_days', [])
+            for session in sessions
+        ),
+    }
+
+
+def improve(data, draft_sessions):
+    """Optimize soft goals starting from a complete, valid draft (FR-TIMETABLE-QUALITY-001).
+
+    The draft is the search hint, so CP-SAT starts from a known solution and
+    only spends ``config['time_limit_sec']`` looking for a better one. Borrowing
+    may not grow. Callers keep the draft unless the result is strictly better.
+    """
+    optimized = deepcopy(data)
+    optimized['config']['feasibility_only'] = False
+    optimized['config'].pop('first_feasible', None)
+    # Short slices cannot afford full presolve probing (see FIRST_FEASIBLE_PROBING_LEVEL).
+    optimized['config']['light_presolve'] = True
+    optimized['hint_sessions'] = draft_sessions
+    optimized.update(_borrowing_caps(data, draft_sessions))
+    return _solve_once(optimized)
 
 
 def _solve_once(data):
@@ -644,7 +667,7 @@ def _solve_once(data):
     solver.parameters.randomize_search = True
     solver.parameters.log_search_progress = False
     solver.parameters.stop_after_first_solution = first_feasible
-    if first_feasible:
+    if first_feasible or config.get('light_presolve'):
         # Presolve probing dominated first-feasible solves: on a 4-thread
         # laptop a 12-session semester spent 14.8 s of 16.5 s probing before
         # search began (search itself took 1.6 s), so tight slices ended

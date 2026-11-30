@@ -114,6 +114,31 @@ services:
       start_period: 120s
       retries: 3
 
+  # Optional dedicated timetable solver workers (FR-TIMETABLE-QUEUE-001). They
+  # take jobs from the same PostgreSQL queue as the backend's embedded workers.
+  # Add solver capacity with:
+  #   docker compose --profile workers up -d --scale timetable-worker=2
+  # and set TIMETABLE_EMBEDDED_WORKERS=0 in backend/.env to keep solving off
+  # the API container. Workers read the same backend/.env timetable limits.
+  timetable-worker:
+    profiles: ["workers"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.unified
+    restart: unless-stopped
+    command: ["python", "-m", "timetable.worker"]
+    env_file:
+      - ./backend/.env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DATABASE_URL=${APP_DATABASE_URL:-postgresql://iridai:${POSTGRES_PASSWORD:-iridai-dev-only}@postgres:5432/iridai}
+      - TIMETABLE_WORKER_THREADS=${TIMETABLE_WORKER_THREADS:-1}
+    depends_on:
+      # The backend applies the migrations that create the job queue.
+      backend:
+        condition: service_healthy
+
   frontend:
     build:
       context: ./frontend
