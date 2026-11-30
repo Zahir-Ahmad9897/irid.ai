@@ -16,6 +16,7 @@ from insightface.app import FaceAnalysis
 
 from src.align import align_face
 from src.config import (
+    ATTENDANCE_MIN_MARGIN,
     ARCFACE_MODEL_VERSION,
     DEFAULT_ONNX_MODEL_PATH,
     DEFAULT_SIMILARITY_THRESHOLD,
@@ -23,6 +24,7 @@ from src.config import (
     LIVENESS_SPOOF_THRESHOLD,
     SCRFD_DET_SIZE,
     SCRFD_MODEL_NAME,
+    meets_margin,
     validate_similarity_threshold,
 )
 from src.liveness import (
@@ -35,6 +37,10 @@ from src.liveness import (
 from src.vector_store import QdrantVectorStore, VectorIdentity, VectorStore, VectorStoreError, normalized_vector
 
 logger = logging.getLogger(__name__)
+
+
+# Vector-store maximum per search (src/vector_store.py).
+RANK_SEARCH_WINDOW = 100
 
 
 class FaceRecognizer:
@@ -116,9 +122,16 @@ class FaceRecognizer:
 
     def rank_identities(self, organization_id: str, embedding: np.ndarray, *, limit: int = 2,
                         person_ids: Optional[list[str]] = None) -> List[Dict[str, Any]]:
-        """Best score per distinct active identity, highest first (multi-template gallery)."""
+        """Best score per distinct active identity, highest first (multi-template gallery).
+
+        One identity with many templates can fill the whole search window and hide
+        the runner-up. Results are sorted, so any identity not returned scores at
+        most the lowest returned score: when a full window holds fewer than `limit`
+        identities, that score is appended as an anonymous upper bound
+        (person_id None) so the margin check stays conservative (SQA D4).
+        """
         candidates = self.vector_store.search(
-            organization_id, embedding, model_version=self.model_version, limit=40,
+            organization_id, embedding, model_version=self.model_version, limit=RANK_SEARCH_WINDOW,
             **({"person_ids": person_ids} if person_ids is not None else {}),
         )
         ranked: list[dict] = []
@@ -133,6 +146,9 @@ class FaceRecognizer:
                            "score": float(item.score)})
             if len(ranked) >= limit:
                 break
+        if ranked and len(ranked) < limit and len(candidates) >= RANK_SEARCH_WINDOW:
+            ranked.append({"person_id": None, "display_name": None,
+                           "score": min(float(item.score) for item in candidates)})
         return ranked
 
     def evaluate_liveness_crop(self, context_bgr: np.ndarray, bbox: List[int]) -> LivenessResult:
@@ -241,6 +257,31 @@ class FaceRecognizer:
             return candidate.display_name, candidate.person_id, score, True
         return "Unknown", None, score, False
 
+    def _identify_in_roster(self, organization_id: str, embedding: np.ndarray, threshold: float,
+                            roster_person_ids: list[str]) -> tuple[str, str | None, Optional[float], bool]:
+        """FR-ATTEND-MATCH-001: open-set search, closed-set acceptance.
+
+        The face is ranked against the whole organization gallery, not only the
+        roster, so a visitor or a student of another section is compared with
+        their own template instead of being forced onto the nearest roster
+        member. A mark needs: top identity on the roster, top >= threshold, and
+        top - runner-up (any identity) >= ATTENDANCE_MIN_MARGIN. A non-roster
+        top identity is reported as Unknown and never named.
+        """
+        threshold = validate_similarity_threshold(threshold)
+        ranked = self.rank_identities(organization_id, embedding, limit=2)
+        if not ranked:
+            return "Unknown", None, 0.0, False
+        top = ranked[0]
+        score = round(float(top["score"]), 4)
+        if top["person_id"] not in set(roster_person_ids):
+            return "Unknown", None, score, False
+        runner_up = float(ranked[1]["score"]) if len(ranked) > 1 else None
+        clear = runner_up is None or meets_margin(top["score"], runner_up, ATTENDANCE_MIN_MARGIN)
+        if float(top["score"]) >= threshold and clear:
+            return top["display_name"], top["person_id"], score, True
+        return "Unknown", None, score, False
+
     def recognize(
         self,
         image: np.ndarray,
@@ -251,6 +292,7 @@ class FaceRecognizer:
         require_liveness: Optional[bool] = None,
         department_ids: Optional[list[str]] = None,
         person_ids: Optional[list[str]] = None,
+        roster_person_ids: Optional[list[str]] = None,
     ) -> List[Dict[str, Any]]:
         if not str(organization_id or "").strip():
             raise ValueError("Organization context is required for recognition.")
@@ -286,9 +328,15 @@ class FaceRecognizer:
                 )
                 predictions.append(self._blocked_prediction(face, failed))
                 continue
-            name, person_id, similarity, matched = self._identify_embedding(
-                organization_id, self.extract_embedding(aligned), threshold, department_ids, person_ids,
-            )
+            embedding = self.extract_embedding(aligned)
+            if roster_person_ids is not None:
+                name, person_id, similarity, matched = self._identify_in_roster(
+                    organization_id, embedding, threshold, roster_person_ids,
+                )
+            else:
+                name, person_id, similarity, matched = self._identify_embedding(
+                    organization_id, embedding, threshold, department_ids, person_ids,
+                )
             predictions.append({
                 "bbox": face["bbox"], "name": name, "person_id": person_id,
                 "similarity": similarity, "matched": matched,

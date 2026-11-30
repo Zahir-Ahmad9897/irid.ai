@@ -10,27 +10,41 @@ def get_roster_person_ids(session_id) -> list[str]:
     return [str(row["student_id"]) for row in rows]
 
 
-def mark_live_match(session_id, organization_id, person_id, similarity):
-    """Returns None if the session is not active, else True/False = a record was updated."""
+def mark_live_match(session_id, organization_id, person_id, similarity, seen_at=None):
+    """Returns None if the session is not active (or `seen_at` is outside it),
+    else True/False = a record was updated.
+
+    `seen_at` is the capture time of edge evidence (FR-ATTEND-EDGE-002); the
+    browser path omits it and the database clock is used.
+    """
+    params = {"session": session_id, "org": organization_id, "person": person_id,
+              "similarity": similarity, "seen": seen_at}
     with get_db() as conn:
         # Serialize with end/review/finalize operations on this row.
         active = conn.execute(
-            "SELECT id FROM class_sessions WHERE id=%s AND organization_id=%s "
-            "AND state='active' AND actual_end>NOW() FOR UPDATE",
-            (session_id, organization_id),
+            """SELECT id FROM class_sessions WHERE id=%(session)s AND organization_id=%(org)s
+                  AND state='active' AND actual_end>NOW()
+                  AND actual_start<=COALESCE(%(seen)s::timestamptz,NOW())
+                  AND actual_end>COALESCE(%(seen)s::timestamptz,NOW())
+                  FOR UPDATE""",
+            params,
         ).fetchone()
         if not active:
             return None
         updated = conn.execute(
             """UPDATE attendance_records ar
-                  SET evidence_status='live_match',first_seen_at=COALESCE(first_seen_at,NOW()),last_seen_at=NOW(),
-                      best_similarity=GREATEST(COALESCE(best_similarity,-1),%s),updated_at=NOW()
+                  SET evidence_status='live_match',
+                      first_seen_at=LEAST(COALESCE(first_seen_at,COALESCE(%(seen)s::timestamptz,NOW())),
+                                          COALESCE(%(seen)s::timestamptz,NOW())),
+                      last_seen_at=GREATEST(COALESCE(last_seen_at,COALESCE(%(seen)s::timestamptz,NOW())),
+                                            COALESCE(%(seen)s::timestamptz,NOW())),
+                      best_similarity=GREATEST(COALESCE(best_similarity,-1),%(similarity)s),updated_at=NOW()
                  FROM biometric_identity_records b
-                WHERE ar.session_id=%s AND b.organization_id=%s AND b.person_id=%s
+                WHERE ar.session_id=%(session)s AND b.organization_id=%(org)s AND b.person_id=%(person)s
                   AND b.person_id=ar.student_id AND b.archived_at IS NULL
                   AND b.enrollment_state='active' AND ar.status='unresolved'
                 RETURNING ar.student_id""",
-            (similarity, session_id, organization_id, person_id),
+            params,
         ).fetchone()
     return bool(updated)
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
@@ -41,6 +42,11 @@ async def lifespan(app: FastAPI):
     await platform_gateway.start_gateway()
     app.state.inference_capacity = InferenceCapacity()
     app.state.edge_runtime = EdgeRuntime()
+    # NFR-ATTEND-WORKER-018: liveness votes, identity agreement and edge tracks
+    # live in this process. More than one worker splits them silently.
+    if int(os.getenv("WEB_CONCURRENCY", "1") or 1) > 1:
+        logger.error("WEB_CONCURRENCY>1: attendance liveness and track state are per process; "
+                     "run one backend worker per camera set or attendance evidence will be split.")
     # LISTEN needs no table access, so the operational (RLS-bound) role is enough.
     edge_listener = EventListener(DATABASE_URL, app.state.edge_runtime.broker)
     edge_listener.start()

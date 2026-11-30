@@ -18,6 +18,7 @@ from src.edge.fusion import fuse_track
 TRACK_IDLE_TTL_SECONDS = 120.0
 MAX_TRACKS = 5000
 MAX_SAMPLES_PER_TRACK = 12
+MAX_COUNTED_MESSAGES = 64
 # The edge re-sends its best crop as `final` when nothing better arrived;
 # identical crops give (near-)identical embeddings.
 DUPLICATE_SIMILARITY = 0.9995
@@ -32,6 +33,15 @@ class TrackState:
     outcome: str | None = None
     person_id: str | None = None
     attendance_marked: bool = False
+    # Attendance session the per-class fields below were counted for; a track
+    # that outlives one class into the next starts them afresh (SQA D3).
+    session_id: str | None = None
+    # FR-ATTEND-TRACK-016: consecutive crops agreeing on one known person.
+    agreeing_person: str | None = None
+    agreeing_crops: int = 0
+    # Message ids whose liveness vote and agreement were already counted, so a
+    # retried message (claim released after a failure) is not counted twice.
+    counted_messages: dict[str, None] = field(default_factory=dict)
     alerted: bool = False
     finalized: bool = False
     temp_id: str | None = None
@@ -75,14 +85,40 @@ class TrackRegistry:
             return state
 
     @staticmethod
-    def add_sample(state: TrackState, embedding: np.ndarray, quality: float) -> None:
-        """Caller must hold `state.lock`. A re-sent identical crop is not counted twice."""
+    def add_sample(state: TrackState, embedding: np.ndarray, quality: float) -> bool:
+        """Caller must hold `state.lock`. A re-sent identical crop is not counted
+        twice; returns False for such a duplicate, True when the sample is new."""
         if any(float(np.dot(existing, embedding)) > DUPLICATE_SIMILARITY for existing, _ in state.samples):
-            return
+            return False
         state.samples.append((embedding, quality))
         if len(state.samples) > MAX_SAMPLES_PER_TRACK:
             state.samples.sort(key=lambda item: item[1], reverse=True)
             del state.samples[MAX_SAMPLES_PER_TRACK:]
+        return True
+
+    @staticmethod
+    def first_count(state: TrackState, message_id: str) -> bool:
+        """Caller must hold `state.lock`. True the first time a message id is
+        counted on this track; False for a retry of the same message."""
+        if message_id in state.counted_messages:
+            return False
+        state.counted_messages[message_id] = None
+        if len(state.counted_messages) > MAX_COUNTED_MESSAGES:
+            del state.counted_messages[next(iter(state.counted_messages))]
+        return True
+
+    @staticmethod
+    def bind_session(state: TrackState, session_id: str) -> None:
+        """Caller must hold `state.lock`. When the room's active session changes,
+        the mark, agreement and liveness votes belong to the old class and are
+        reset; the identity samples are kept (they describe the face, not the class)."""
+        if state.session_id == session_id:
+            return
+        if state.session_id is not None:
+            state.attendance_marked = False
+            state.agreeing_person, state.agreeing_crops = None, 0
+            state.liveness.clear()
+        state.session_id = session_id
 
     def __len__(self) -> int:
         return len(self._tracks)

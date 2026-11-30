@@ -41,6 +41,9 @@ class DetectionPrediction(BaseModel):
         None, description="Cosine similarity; absent when liveness blocks recognition"
     )
     matched: bool = Field(..., description="True if similarity score >= threshold")
+    person_id: Optional[str] = Field(
+        None, description="Matched identity id (never set without a match); lets clients tell apart people who share a name"
+    )
     liveness: Optional[LivenessInfo] = Field(
         None, description="PAD result for live-video mode; not evaluated for uploaded images"
     )
@@ -51,6 +54,8 @@ class DetectionPrediction(BaseModel):
             self.matched or self.similarity is not None
         ):
             raise ValueError("Identity output is forbidden unless liveness is live.")
+        if self.person_id is not None and not self.matched:
+            raise ValueError("person_id is returned only for a match.")
         return self
 
 

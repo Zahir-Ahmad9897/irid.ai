@@ -1,4 +1,8 @@
 """Recognition orchestration (image, live-video, attendance)."""
+import threading
+import time
+from collections import deque
+
 import numpy as np
 
 from api.core.errors import DomainError
@@ -6,8 +10,39 @@ from api.repositories import attendance, cameras
 from api.schemas import DetectionPrediction, RecognitionResponse
 from api.services.attendance import CLASS_ENDED_MESSAGE
 from src.camera_pipeline import allows_browser_capture, requires_liveness
-from src.config import DEFAULT_SIMILARITY_THRESHOLD
+from src.config import (ATTENDANCE_AGREEMENT_WINDOW_SECONDS, ATTENDANCE_MIN_AGREEING_FRAMES,
+                        DEFAULT_SIMILARITY_THRESHOLD)
 from src.db import insert_log
+
+
+class IdentityAgreement:
+    """FR-ATTEND-TRACK-016: one accepted frame is not enough to mark a student.
+
+    Counts accepted live frames per (stream, student) inside a sliding window;
+    a mark is allowed once `required` frames agree. In-process state: the
+    backend runs as one worker (see docs/requirements/attendance-auto-hardening.md).
+    """
+
+    MAX_KEYS = 5000
+
+    def __init__(self, required: int, window_seconds: float, clock=time.monotonic):
+        self.required, self.window, self.clock = required, window_seconds, clock
+        self._seen: dict[tuple[str, str], deque] = {}
+        self._lock = threading.Lock()
+
+    def confirm(self, stream_key: str, person_id: str) -> bool:
+        now = self.clock()
+        with self._lock:
+            if len(self._seen) > self.MAX_KEYS:
+                self._seen = {k: v for k, v in self._seen.items() if v and now - v[-1] <= self.window}
+            frames = self._seen.setdefault((stream_key, person_id), deque(maxlen=max(self.required, 1)))
+            while frames and now - frames[0] > self.window:
+                frames.popleft()
+            frames.append(now)
+            return len(frames) >= self.required
+
+
+identity_agreement = IdentityAgreement(ATTENDANCE_MIN_AGREEING_FRAMES, ATTENDANCE_AGREEMENT_WINDOW_SECONDS)
 
 
 def recognize_faces(
@@ -70,7 +105,7 @@ def recognize_faces(
         organization_id=org_id,
         threshold=threshold,
         department_ids=user_departments if user.get("organization_role") == "department_admin" else None,
-        person_ids=roster_person_ids,
+        roster_person_ids=roster_person_ids,
         mode=mode,
         stream_key=stream_key,
         # Camera purpose is authoritative: security cameras skip PAD; classroom
@@ -79,12 +114,14 @@ def recognize_faces(
     ):
         predictions.append(DetectionPrediction(
             bbox=pred["bbox"], name=pred["name"], similarity=pred["similarity"],
-            matched=pred["matched"], liveness=pred["liveness"],
+            matched=pred["matched"], person_id=pred.get("person_id") if pred["matched"] else None,
+            liveness=pred["liveness"],
         ))
         liveness = pred.get("liveness")
 
         if (camera_purpose == "attendance" and attendance_session_id and pred["matched"]
-                and liveness and liveness["status"] == "live"):
+                and liveness and liveness["status"] == "live"
+                and identity_agreement.confirm(stream_key, pred["person_id"])):
             outcome = attendance.mark_live_match(attendance_session_id, org_id, pred["person_id"], pred["similarity"])
             if outcome is None:
                 # The class ended between the access check and this frame. Tell the
@@ -93,7 +130,9 @@ def recognize_faces(
             if outcome:
                 attendance_updated += 1
 
-        if mode == "image" or pred.get("liveness_event", True):
+        # NFR-ATTEND-PRIV-015: classroom sightings are attendance evidence, not
+        # security events; they stay out of the security system log.
+        if camera_purpose != "attendance" and (mode == "image" or pred.get("liveness_event", True)):
             insert_log(
                 camera=camera_name,
                 name=pred["name"],

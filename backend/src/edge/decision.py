@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 from enum import Enum
 
-from src.config import validate_similarity_threshold
+from src.config import meets_margin, validate_similarity_threshold
 
 
 class Outcome(str, Enum):
@@ -66,7 +66,7 @@ def decide(policy: DecisionPolicy, top1: Candidate | None, top2: Candidate | Non
     s2 = float(top2.score) if top2 is not None else -1.0
     gap = round(s1 - s2, 4) if top2 is not None else None
     score = round(s1, 4)
-    if s1 >= policy.t_high and (top2 is None or s1 - s2 >= policy.margin):
+    if s1 >= policy.t_high and (top2 is None or meets_margin(s1, s2, policy.margin)):
         return Decision(Outcome.KNOWN, top1.person_id, top1.display_name, score, gap)
     if s1 < policy.t_low:
         return Decision(Outcome.UNKNOWN, None, None, score, gap)

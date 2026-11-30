@@ -53,6 +53,7 @@ class _Recognizer:
 
 
 def test_session_ending_mid_frame_is_reported_not_silently_ignored(monkeypatch):
+    monkeypatch.setattr(recognition, "identity_agreement", recognition.IdentityAgreement(1, 20))
     monkeypatch.setattr(recognition.attendance, "get_roster_person_ids", lambda _s: ["p1"])
     monkeypatch.setattr(recognition.attendance, "mark_live_match", lambda *_: None)  # session closed
     logged = []
@@ -65,6 +66,7 @@ def test_session_ending_mid_frame_is_reported_not_silently_ignored(monkeypatch):
 
 
 def test_accepted_live_match_counts_as_update(monkeypatch):
+    monkeypatch.setattr(recognition, "identity_agreement", recognition.IdentityAgreement(1, 20))
     monkeypatch.setattr(recognition.attendance, "get_roster_person_ids", lambda _s: ["p1"])
     monkeypatch.setattr(recognition.attendance, "mark_live_match", lambda *_: True)
     monkeypatch.setattr(recognition, "insert_log", lambda **_kwargs: None)

@@ -84,3 +84,13 @@ class TestRecognitionContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_prediction_person_id_only_with_a_match():
+    """SQA D14: clients key accepted faces by person_id; it never leaks without a match."""
+    import pytest
+    from api.schemas import DetectionPrediction
+    ok = DetectionPrediction(bbox=[0, 0, 1, 1], name="A", similarity=0.7, matched=True, person_id="p1")
+    assert ok.person_id == "p1"
+    with pytest.raises(ValueError):
+        DetectionPrediction(bbox=[0, 0, 1, 1], name="Unknown", similarity=0.2, matched=False, person_id="p1")

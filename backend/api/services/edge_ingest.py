@@ -12,7 +12,7 @@ import base64
 import binascii
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timezone
 
 import cv2
@@ -21,10 +21,11 @@ import numpy as np
 from api.core.errors import DomainError
 from api.repositories import attendance as attendance_repo
 from api.repositories import edge as edge_repo
+from src.config import ATTENDANCE_MIN_AGREEING_FRAMES, ATTENDANCE_MIN_MARGIN
 from src.edge.alerts import DEFAULT_AFTER_HOURS_END, DEFAULT_AFTER_HOURS_START, should_alert
 from src.edge.broker import EventBroker
 from src.edge.contract import ALIGN_VERSION, CropMessage, check_freshness
-from src.edge.decision import Candidate, DecisionPolicy, Outcome, decide, select_policy
+from src.edge.decision import Candidate, Decision, DecisionPolicy, Outcome, decide, select_policy
 from src.edge.fusion import flip_fused_embedding
 from src.edge.liveness_vote import vote
 from src.edge.notify_listener import encode as encode_notification
@@ -120,14 +121,38 @@ def process_crop(runtime: EdgeRuntime, recognizer, device: dict, message: CropMe
         raise DomainError(422, str(exc)) from exc
     if not repo.claim_message(message.message_id, org, device["id"]):
         return {"status": "accepted", "duplicate": True}
+    # FR-ATTEND-EDGE-003: a claim is only final once the crop was processed. If
+    # processing fails with a server error, release it so the edge's retry is
+    # handled instead of being acknowledged as a duplicate and lost.
+    try:
+        return _process_claimed(runtime, recognizer, device, message, now, repo, attendance)
+    except DomainError as exc:
+        if exc.status_code >= 500:
+            _release(repo, message.message_id, org)
+        raise
+    except Exception:
+        _release(repo, message.message_id, org)
+        raise
 
+
+def _release(repo, message_id: str, org: str) -> None:
+    try:
+        repo.release_message(message_id, org)
+    except Exception:  # keep the original failure; the edge retry will be seen as a duplicate
+        logger.exception("edge_message_release_failed tenant=%s", org)
+
+
+def _process_claimed(runtime: EdgeRuntime, recognizer, device: dict, message: CropMessage,
+                     now: datetime, repo, attendance) -> dict:
+    org = device["organization_id"]
     purpose = device["purpose"]
     is_attendance = purpose == "attendance"
     session_id = roster = None
     if is_attendance:
-        session_id = repo.find_active_session(device["camera_id"], org)
+        session_id = repo.find_active_session(device["camera_id"], org, message.captured_at)
         if session_id is None:
-            # No class running in this room: attendance cameras do not act as security cameras.
+            # No class was running in this room when the crop was captured:
+            # attendance cameras do not act as security cameras.
             return {"status": "accepted", "ignored": "no_active_session"}
         roster = attendance.get_roster_person_ids(session_id)
 
@@ -144,28 +169,53 @@ def process_crop(runtime: EdgeRuntime, recognizer, device: dict, message: CropMe
     policy_row = repo.get_camera_policy(device["camera_id"], org)
     day, night = _policies(policy_row)
     policy = select_policy(day, night, message.night_mode)
+    if is_attendance and policy.margin < ATTENDANCE_MIN_MARGIN:
+        # FR-ATTEND-MATCH-001: a camera policy may be stricter than the server
+        # attendance margin, never looser (same floor as the teacher-device path; SQA D5).
+        policy = replace(policy, margin=ATTENDANCE_MIN_MARGIN)
 
     state = runtime.tracks.get_or_create(org, device["camera_id"], message.track_id)
     with state.lock:
+        # FR-ATTEND-TRACK-016 x EDGE-003: a retried message (claim released after
+        # a failure) re-runs processing, but its votes were already counted.
+        if session_id is not None:
+            runtime.tracks.bind_session(state, session_id)
+        fresh = runtime.tracks.first_count(state, message.message_id)
         low_quality = runtime.min_embedding_norm > 0 and quality < runtime.min_embedding_norm
         if not low_quality:
-            runtime.tracks.add_sample(state, embedding, quality)
-        if liveness_status is not None:
+            added = runtime.tracks.add_sample(state, embedding, quality)
+            if not added and message.kind == "final":
+                # The edge re-sends its best crop as `final` when nothing better came:
+                # the same pixels under a new message id are not a second frame for
+                # liveness or agreement (SQA D2).
+                fresh = False
+        if liveness_status is not None and fresh:
             state.liveness.append(liveness_status)
         if not state.samples:
             if message.kind != "final":
                 return {"status": "accepted", "skipped": "low_quality"}
             decision_outcome, decision = Outcome.REVIEW.value, None
+            candidate = None
         else:
-            ranked = recognizer.rank_identities(org, state.fused(), limit=2, person_ids=roster)
+            # FR-ATTEND-MATCH-001: rank against the whole organization gallery so
+            # the margin is measured against every identity, then accept only
+            # roster members. A non-roster person is never named in class.
+            ranked = recognizer.rank_identities(org, state.fused(), limit=2)
             decision = decide(policy, *_candidates(ranked))
+            if roster is not None and decision.person_id is not None and decision.person_id not in set(roster):
+                decision = Decision(Outcome.UNKNOWN, None, None, decision.similarity, decision.margin)
             decision_outcome = decision.outcome.value
+            # FR-ATTEND-EDGE-010: remember the most likely roster student for a
+            # Review, so the teacher sees "possibly <name>". Never a mark by itself.
+            top = ranked[0] if ranked else None
+            candidate = (top["person_id"] if roster is not None and top is not None
+                         and top["person_id"] in set(roster) and float(top["score"]) >= policy.t_low else None)
         return _finish(runtime, state, device, message, policy_row, decision, decision_outcome,
-                       quality, session_id, now, repo, attendance)
+                       quality, session_id, now, repo, attendance, candidate=candidate, fresh=fresh)
 
 
 def _finish(runtime, state: TrackState, device, message, policy_row, decision, outcome, quality,
-            session_id, now, repo, attendance) -> dict:
+            session_id, now, repo, attendance, candidate: str | None = None, fresh: bool = True) -> dict:
     org = device["organization_id"]
     is_attendance = device["purpose"] == "attendance"
     person_id = decision.person_id if decision else None
@@ -180,8 +230,19 @@ def _finish(runtime, state: TrackState, device, message, policy_row, decision, o
             outcome, person_id, display_name = Outcome.REVIEW.value, None, None
 
     attendance_marked_now = False
-    if is_attendance and outcome == Outcome.KNOWN.value and not state.attendance_marked:
-        marked = attendance.mark_live_match(session_id, org, person_id, decision.similarity)
+    if not fresh:
+        pass  # a retry neither adds to nor resets the agreement it already counted
+    elif is_attendance and outcome == Outcome.KNOWN.value:
+        if state.agreeing_person == person_id:
+            state.agreeing_crops += 1
+        else:
+            state.agreeing_person, state.agreeing_crops = person_id, 1
+    elif is_attendance:
+        state.agreeing_person, state.agreeing_crops = None, 0
+    if (is_attendance and outcome == Outcome.KNOWN.value and not state.attendance_marked
+            and state.agreeing_crops >= ATTENDANCE_MIN_AGREEING_FRAMES):
+        marked = attendance.mark_live_match(session_id, org, person_id, decision.similarity,
+                                            seen_at=message.captured_at)
         if marked is None:
             return {"status": "accepted", "ignored": "session_ended"}
         state.attendance_marked = attendance_marked_now = bool(marked)
@@ -196,6 +257,8 @@ def _finish(runtime, state: TrackState, device, message, policy_row, decision, o
     if state.revision and not changed and not attendance_marked_now:
         return {"status": "accepted", "event_id": state.event_id, "revision": state.revision, "changed": False}
 
+    # Only an attendance Review keeps a candidate (DB CHECK in migration 142).
+    candidate_person_id = candidate if is_attendance and outcome == Outcome.REVIEW.value else None
     restricted = bool(policy_row["restricted"]) if policy_row else False
     shadow = bool(policy_row["shadow_mode"]) if policy_row else True
     window_start = policy_row["alert_start"] if policy_row else DEFAULT_AFTER_HOURS_START
@@ -217,10 +280,13 @@ def _finish(runtime, state: TrackState, device, message, policy_row, decision, o
         "margin": decision.margin if decision else None,
         "embedding_quality": round(quality, 4), "liveness": live, "night_mode": message.night_mode,
         "alert": alert, "attendance_session_id": session_id, "attendance_marked": state.attendance_marked,
+        "candidate_person_id": candidate_person_id,
         "review_state": "pending" if outcome in {Outcome.REVIEW.value, Outcome.SPOOF_SUSPECTED.value} else "none",
         "captured_at": message.captured_at,
     }
-    public = {k: v for k, v in event.items() if k not in {"organization_id", "embedding_quality"}}
+    # The candidate is a hint for the class teacher, not a security-feed identification.
+    public = {k: v for k, v in event.items()
+              if k not in {"organization_id", "embedding_quality", "candidate_person_id"}}
     public.update(camera_name=device.get("camera_name"), camera_purpose=device["purpose"],
                   captured_at=message.captured_at.isoformat(), decided_at=now.isoformat())
     # Delivered to live operators by every backend's LISTEN thread (src/edge/notify_listener.py).

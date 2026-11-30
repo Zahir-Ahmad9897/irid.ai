@@ -40,6 +40,13 @@ def claim_message(message_id: str, organization_id: str, device_id: str) -> bool
     return row is not None
 
 
+def release_message(message_id: str, organization_id: str) -> None:
+    """Undo a claim whose processing failed, so the edge's retry is processed (no silent loss)."""
+    with get_db() as conn:
+        conn.execute("DELETE FROM edge_messages WHERE message_id=%s AND organization_id=%s",
+                     (message_id, organization_id))
+
+
 def get_camera_policy(camera_id: str, organization_id: str):
     with get_db() as conn:
         return conn.execute(
@@ -50,13 +57,19 @@ def get_camera_policy(camera_id: str, organization_id: str):
         ).fetchone()
 
 
-def find_active_session(camera_id: str, organization_id: str) -> str | None:
+def find_active_session(camera_id: str, organization_id: str, captured_at) -> str | None:
+    """The class that was running on this camera when the crop was captured.
+
+    FR-ATTEND-EDGE-002: a buffered crop delivered late belongs to the class of
+    its capture time, never to whichever class happens to be active at delivery.
+    """
     with get_db() as conn:
         row = conn.execute(
             """SELECT id::text AS id FROM class_sessions
                 WHERE camera_id=%s AND organization_id=%s AND state='active' AND actual_end>NOW()
+                  AND actual_start<=%s AND actual_end>%s
                 ORDER BY actual_start DESC LIMIT 1""",
-            (camera_id, organization_id),
+            (camera_id, organization_id, captured_at, captured_at),
         ).fetchone()
     return row["id"] if row else None
 
@@ -67,15 +80,18 @@ def upsert_event(event: dict, notify_payload: str | None = None) -> None:
         conn.execute(
             """INSERT INTO recognition_events (id, organization_id, camera_id, department_id, track_id, revision,
                    outcome, person_id, display_name, temp_id, similarity, margin, embedding_quality, liveness,
-                   night_mode, alert, attendance_session_id, attendance_marked, review_state, captured_at)
+                   night_mode, alert, attendance_session_id, attendance_marked, review_state, captured_at,
+                   candidate_person_id)
                VALUES (%(event_id)s, %(organization_id)s, %(camera_id)s, %(department_id)s, %(track_id)s,
                    %(revision)s, %(outcome)s, %(person_id)s, %(display_name)s, %(temp_id)s, %(similarity)s,
                    %(margin)s, %(embedding_quality)s, %(liveness)s, %(night_mode)s, %(alert)s,
-                   %(attendance_session_id)s, %(attendance_marked)s, %(review_state)s, %(captured_at)s)
+                   %(attendance_session_id)s, %(attendance_marked)s, %(review_state)s, %(captured_at)s,
+                   %(candidate_person_id)s)
                ON CONFLICT (id) DO UPDATE SET revision=EXCLUDED.revision, outcome=EXCLUDED.outcome,
                    person_id=EXCLUDED.person_id, display_name=EXCLUDED.display_name, temp_id=EXCLUDED.temp_id,
                    similarity=EXCLUDED.similarity, margin=EXCLUDED.margin,
                    embedding_quality=EXCLUDED.embedding_quality, liveness=EXCLUDED.liveness,
+                   candidate_person_id=EXCLUDED.candidate_person_id,
                    alert=recognition_events.alert OR EXCLUDED.alert,
                    attendance_session_id=COALESCE(EXCLUDED.attendance_session_id, recognition_events.attendance_session_id),
                    attendance_marked=recognition_events.attendance_marked OR EXCLUDED.attendance_marked,
