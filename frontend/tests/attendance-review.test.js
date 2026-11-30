@@ -35,9 +35,15 @@ test('summary counts every status and the students needing a decision', () => {
 });
 
 test('late and excused require a reason; unknown statuses and empty rosters are blocked', () => {
-  assert.equal(reviewBlocker([{ status: 'present' }, { status: 'absent' }]), null);
-  assert.match(reviewBlocker([{ status: 'late', reason: '  ' }]), /reason for 1 late or excused/);
-  assert.equal(reviewBlocker([{ status: 'excused', reason: 'Medical note' }]), null);
+  assert.equal(reviewBlocker([{ status: 'present', originalStatus: 'present', evidenceStatus: 'live_match' }, { status: 'absent', originalStatus: 'unresolved' }]), null);
+  assert.match(reviewBlocker([{ status: 'late', originalStatus: 'unresolved', reason: '  ' }]), /reason for 1 student\(s\) you marked late, excused, or present without a camera match/);
+  assert.equal(reviewBlocker([{ status: 'excused', originalStatus: 'unresolved', reason: 'Medical note' }]), null);
+  // FR-ATTEND-OVERRIDE-008: same rule as the server.
+  assert.equal(reviewBlocker([{ status: 'late', originalStatus: 'late', evidenceStatus: 'live_match' }]), null, 'system-drafted late needs no reason');
+  assert.match(reviewBlocker([{ status: 'present', originalStatus: 'unresolved', evidenceStatus: 'not_seen' }]), /present without a camera match/);
+  assert.match(reviewBlocker([{ status: 'present', originalStatus: 'unresolved', evidenceStatus: 'face_unavailable', reason: '' }]), /reason/);
+  assert.equal(reviewBlocker([{ status: 'present', originalStatus: 'late', evidenceStatus: 'live_match' }]), null, 'camera match needs no reason for present');
+  assert.match(reviewBlocker([{ status: 'excused', originalStatus: 'unresolved', reason: 'x'.repeat(501) }]), /500 characters or fewer/);
   assert.match(reviewBlocker([{ status: 'unresolved' }]), /Choose an attendance status/);
   assert.match(reviewBlocker([]), /empty/);
   assert.deepEqual(ATTENDANCE_STATUSES.map((option) => option.value), ['present', 'late', 'absent', 'excused']);

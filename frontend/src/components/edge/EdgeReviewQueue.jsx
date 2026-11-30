@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Button, EmptyState, Feedback, Field } from '../ledger.jsx';
 import { Dialog, SkeletonCard } from '../ui.jsx';
 import { edgeApi } from '../../edge-api.js';
-import { formatScore, isPendingReview, mergeEdgeEvents } from '../../lib/edgeEvents.js';
+import { formatScore, isPendingReview, mergeEdgeEvents, reviewAttendanceMessage } from '../../lib/edgeEvents.js';
 import IdentityPicker from './IdentityPicker.jsx';
 import { AlertBadge, EventTime, IdentityLabel, LivenessLabel, NightBadge, OutcomeBadge, ScorePair } from './EdgeShared.jsx';
 
@@ -23,6 +23,7 @@ export default function EdgeReviewQueue({ subscribe, onReviewed, onCountChange }
   const [reassignTarget, setReassignTarget] = useState(null);
   const [selectedIdentity, setSelectedIdentity] = useState(null);
   const [announcement, setAnnouncement] = useState('');
+  const [attendanceNotice, setAttendanceNotice] = useState(null); // { tone, text }
   const headingRef = useRef(null);
   const itemRefs = useRef(new Map());
 
@@ -80,7 +81,9 @@ export default function EdgeReviewQueue({ subscribe, onReviewed, onCountChange }
       setItems((current) => current.filter((item) => item.event_id !== event.event_id));
       setItemState((current) => { const copy = { ...current }; delete copy[event.event_id]; return copy; });
       onReviewed?.(updated);
-      setAnnouncement(action === 'reassign' && identity ? `Event reassigned to ${identity.name}.` : DONE_MESSAGES[action]);
+      const attendanceText = action === 'reassign' ? reviewAttendanceMessage(updated?.attendance, identity?.name) : '';
+      setAttendanceNotice(attendanceText ? { tone: updated.attendance.marked ? 'success' : 'warning', text: attendanceText } : null);
+      setAnnouncement([action === 'reassign' && identity ? `Event reassigned to ${identity.name}.` : DONE_MESSAGES[action], attendanceText].filter(Boolean).join(' '));
       setReassignTarget(null);
       setSelectedIdentity(null);
       requestAnimationFrame(() => (next ? itemRefs.current.get(next.event_id) : headingRef.current)?.focus());
@@ -111,6 +114,7 @@ export default function EdgeReviewQueue({ subscribe, onReviewed, onCountChange }
 
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       {status.error && <Feedback tone="error">{status.error}</Feedback>}
+      {attendanceNotice && <Feedback tone={attendanceNotice.tone}>{attendanceNotice.text}</Feedback>}
 
       {status.loading && !items.length && <div className="grid gap-md"><SkeletonCard /><SkeletonCard /></div>}
       {!status.loading && !status.error && !items.length && (

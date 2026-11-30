@@ -894,7 +894,23 @@ function Attendance({ id, run }) {
         {data.rules.basis}. Only finalized records count; pending records
         prevent a final eligibility decision.
       </p>
-      {data.policySource === "system_default" && <StatusBanner type="warning" message="The system default is 5% mandatory attendance. An organization or department administrator can publish and assign an approved policy version." />}
+      <p>
+        Policy source:{" "}
+        <strong>
+          {data.policySource === "system_default"
+            ? "System default (no approved policy assigned)"
+            : "Approved institution policy"}
+        </strong>
+      </p>
+      {data.policySource === "system_default" && <StatusBanner type="warning" message={`This offering uses the system default of ${data.rules.minimumAttendance}% minimum attendance, not an approved institution policy. An organization or department administrator can publish and assign an approved policy version.`} />}
+      {data.evidence && (
+        <p>
+          Attendance evidence: {data.evidence.presentByCamera} attended record(s) backed by a camera match, {data.evidence.presentByManual} entered manually
+          {data.evidence.manualSharePercentage === null
+            ? "."
+            : ` (manual entry share ${data.evidence.manualSharePercentage.toFixed(1)}%).`}
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>
@@ -903,6 +919,8 @@ function Attendance({ id, run }) {
               <th>Classes</th>
               <th>Present</th>
               <th>Absent</th>
+              <th>Attended · camera match</th>
+              <th>Attended · manual entry</th>
               <th>Attendance</th>
               <th>Pending</th>
               <th>Eligibility</th>
@@ -917,6 +935,8 @@ function Attendance({ id, run }) {
                 <td>{s.totalClasses}</td>
                 <td className="text-status-success">{s.totalPresent}</td>
                 <td className="text-status-error">{s.totalAbsent}</td>
+                <td>{s.presentByCamera}</td>
+                <td>{s.presentByManual}</td>
                 <td>
                   {s.percentage === null
                     ? "No finalized sessions"
@@ -950,7 +970,7 @@ function Policy({ id, run, refresh }) {
     [name, setName] = useState(""),
     [source, setSource] = useState("");
   const [rules, setRules] = useState({
-    minimumAttendance: 5,
+    minimumAttendance: 75,
     basis: "session",
     lateCredit: 1,
     excused: "exclude",

@@ -149,3 +149,20 @@ export function validatePolicy(form) {
     },
   };
 }
+
+// FR-ATTEND-EDGE-010: what a reassign did to class attendance, in words.
+const ATTENDANCE_REASONS = {
+  spoof_suspected: 'Attendance was not marked: spoof-suspected sightings never count.',
+  not_a_review_event: 'Attendance was not marked: only Review sightings can be confirmed into attendance.',
+  no_attendance_session: '',
+  session_closed: 'Attendance was not marked: that class is already finalized or closed. Ask an admin to correct it.',
+  not_on_roster: 'Attendance was not marked: this person is not on that class roster.',
+  already_recorded: 'Attendance was not changed: the camera or the teacher had already recorded this student.',
+  no_person_named: '',
+};
+
+export function reviewAttendanceMessage(attendance, name = 'The student') {
+  if (!attendance) return '';
+  if (attendance.marked) return `${name} was marked present in the class, as reviewer-confirmed camera evidence. The teacher can still change it.`;
+  return ATTENDANCE_REASONS[attendance.reason] ?? '';
+}

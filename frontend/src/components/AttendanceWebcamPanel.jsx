@@ -111,7 +111,7 @@ export default function AttendanceWebcamPanel({ sessionId, courseTitle, endsAt, 
   }, [sessionId, status, videoRef, ended]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const remainingMs = msUntilClassEnd(endsAt, now);
-  const acceptedList = [...accepted.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const acceptedList = [...accepted.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
 
   return (
     <section className="flat-card overflow-hidden" aria-labelledby="attendance-camera-title">
@@ -177,8 +177,8 @@ export default function AttendanceWebcamPanel({ sessionId, courseTitle, endsAt, 
               </h3>
               {acceptedList.length ? (
                 <ul className="mt-sm max-h-48 space-y-xs overflow-y-auto text-body-sm">
-                  {acceptedList.map(([name, at]) => (
-                    <li key={name} className="flex items-center justify-between gap-sm rounded-md bg-status-success-bg px-sm py-xs text-status-success">
+                  {acceptedList.map(([key, { name, at }]) => (
+                    <li key={key} className="flex items-center justify-between gap-sm rounded-md bg-status-success-bg px-sm py-xs text-status-success">
                       <span className="flex items-center gap-xs text-on-surface"><CheckCircle2 className="h-4 w-4 text-status-success" aria-hidden="true" />{name}</span>
                       <span className="text-caption text-on-surface-muted">{clock(at)}</span>
                     </li>

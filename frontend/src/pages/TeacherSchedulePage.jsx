@@ -8,10 +8,13 @@ import {
   CheckCircle2,
   XCircle,
   Ban,
+  AlertTriangle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import StatusBanner from "../components/StatusBanner.jsx";
-import { ATTENDANCE_STATUSES, REASON_REQUIRED_STATUSES, acceptedByCamera, evidenceLabel, reviewBlocker, reviewSummary } from "../lib/attendanceReview.js";
+import { ATTENDANCE_STATUSES, MAX_ATTENDANCE_REASON_LENGTH, acceptedByCamera, reasonRequiredFor, evidenceLabel, fetchCameraSightings, reviewBlocker, reviewerConfirmed, reviewSummary, sightingLabel, sightingsSummary } from "../lib/attendanceReview.js";
+import { API_URL } from "../api.js";
+import { getApiAccessToken } from "../auth-client.js";
 import AttendanceWebcamPanel from "../components/AttendanceWebcamPanel.jsx";
 import WebcamPreflight from "../components/WebcamPreflight.jsx";
 import ClassAttendanceHistory from "../components/ClassAttendanceHistory.jsx";
@@ -274,6 +277,8 @@ export default function TeacherSchedulePage() {
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [review, setReview] = useState(null);
+  // Pending room-camera sightings for the open review (read-only, FR-ATTEND-EDGE-REVIEW-001).
+  const [sightings, setSightings] = useState(null);
   const [webcamSession, setWebcamSession] = useState(null);
   const startPanelRef = useRef(null);
   const reviewPanelRef = useRef(null);
@@ -315,6 +320,20 @@ export default function TeacherSchedulePage() {
     reviewPanelRef.current.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
     reviewPanelRef.current.focus({ preventScroll: true });
   }, [review]);
+
+  const reviewSessionId = review?.sessionId;
+  useEffect(() => {
+    setSightings(null);
+    if (!reviewSessionId) return undefined;
+    const controller = new AbortController();
+    fetchCameraSightings(reviewSessionId, { apiUrl: API_URL, getToken: getApiAccessToken, signal: controller.signal })
+      .then((data) => setSightings({ sessionId: reviewSessionId, data, error: "" }))
+      .catch((error) => {
+        if (error?.name === "AbortError") return;
+        setSightings({ sessionId: reviewSessionId, data: null, error: error?.message || "Camera sightings could not be loaded." });
+      });
+    return () => controller.abort();
+  }, [reviewSessionId]);
 
   const start = async (input) => {
     setState({ pending: true, error: "", success: "" });
@@ -367,7 +386,7 @@ export default function TeacherSchedulePage() {
         pending: false,
         error: "",
         success: stop
-          ? `Class stopped. Full roster returned: ${result.summary?.total ?? result.students.length} students · ${result.students.filter((student) => student.status === "present").length} accepted by the camera · ${result.students.filter((student) => student.status !== "present").length} not accepted (shown absent until you confirm).`
+          ? `Class stopped. Full roster returned: ${result.summary?.total ?? result.students.length} students · ${result.students.filter(acceptedByCamera).length} accepted by the camera · ${result.students.filter(reviewerConfirmed).length} confirmed by a reviewer from camera sightings · ${result.students.filter((student) => !acceptedByCamera(student) && !reviewerConfirmed(student)).length} not accepted (shown absent until you confirm).`
           : "",
       });
       await load();
@@ -625,7 +644,7 @@ export default function TeacherSchedulePage() {
               Attendance review
             </h2>
             <p className="text-body-sm text-on-surface-muted mt-xs">
-              The camera is off. Students the camera accepted are marked present; everyone else starts as absent and needs your decision. Nothing is final until you submit.
+              The camera is off. Students the camera accepted, or a reviewer confirmed from a camera sighting, are marked present; everyone else starts as absent and needs your decision. Nothing is final until you submit.
             </p>
             {(() => {
               const summary = reviewSummary(review.students);
@@ -642,6 +661,26 @@ export default function TeacherSchedulePage() {
               </div>;
             })()}
           </div>
+          {sightings?.sessionId === review.sessionId && (sightings.error || sightings.data?.sightings?.length > 0) && (
+            <section className="border-b border-border-subtle px-lg py-md" aria-labelledby="camera-sightings-title">
+              <h3 id="camera-sightings-title" className="text-body-md font-semibold">Camera sightings needing review</h3>
+              {sightings.error ? (
+                <p className="mt-xs text-body-sm text-on-surface-muted" role="status">{sightings.error}</p>
+              ) : (
+                <>
+                  <p className="mt-xs text-body-sm text-on-surface-muted">{sightingsSummary(sightings.data)}</p>
+                  <ul className="mt-sm space-y-xs text-body-sm" aria-label="Pending room-camera sightings">
+                    {sightings.data.sightings.map((sighting) => (
+                      <li key={sighting.event_id} className="flex items-start gap-xs">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" aria-hidden="true" />
+                        <span>{sightingLabel(sighting)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
           <div className="overflow-x-auto" tabIndex={0} aria-label="Attendance roster">
             <table className="w-full min-w-[720px] text-left text-body-sm">
               <caption className="sr-only">Class roster with camera evidence and attendance decision</caption>
@@ -656,7 +695,9 @@ export default function TeacherSchedulePage() {
               <tbody>
                 {review.students.filter((student) => !review.onlyUndecided || !acceptedByCamera(student)).map((student) => {
                   const accepted = acceptedByCamera(student);
-                  const reasonRequired = REASON_REQUIRED_STATUSES.has(student.status);
+                  const confirmedByReviewer = reviewerConfirmed(student);
+                  const pendingSightings = sightings?.sessionId === review.sessionId ? sightings.data?.possible_matches || 0 : 0;
+                  const reasonRequired = reasonRequiredFor(student);
                   const reasonMissing = reasonRequired && !student.reason?.trim();
                   return (
                     <tr key={student.id} className="border-b border-border-subtle align-top">
@@ -666,8 +707,8 @@ export default function TeacherSchedulePage() {
                       </td>
                       <td className="px-sm py-sm">
                         <span className={`inline-flex items-start gap-xs ${accepted ? "text-status-success" : "text-status-warning"}`}>
-                          {accepted ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
-                          <span className="text-on-surface">{evidenceLabel(student)}</span>
+                          {accepted ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : confirmedByReviewer ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />}
+                          <span className="text-on-surface">{evidenceLabel(student, undefined, { pendingSightings })}</span>
                         </span>
                       </td>
                       <td className="px-sm py-sm">
@@ -692,8 +733,9 @@ export default function TeacherSchedulePage() {
                           value={student.reason}
                           aria-invalid={reasonMissing || undefined}
                           aria-describedby={reasonMissing ? `attendance-reason-hint-${student.id}` : undefined}
+                          maxLength={MAX_ATTENDANCE_REASON_LENGTH}
                           onChange={(event) => setStudent(student.id, "reason", event.target.value)}
-                          placeholder={reasonRequired ? "Required for late or excused" : "Optional note"}
+                          placeholder={reasonRequired ? "Required for this change" : "Optional note"}
                         />
                         {reasonMissing && <span id={`attendance-reason-hint-${student.id}`} className="mt-xs block text-caption text-status-error">Reason required.</span>}
                       </td>
