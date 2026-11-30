@@ -54,6 +54,7 @@ async def _proxy(
     path: str,
     *,
     trusted_headers: dict[str, str] | None = None,
+    body: bytes | None = None,
 ) -> Response:
     """Forward one request to a loopback service.
 
@@ -68,6 +69,7 @@ async def _proxy(
     headers = {
         name: value for name, value in request.headers.items()
         if name.lower() not in _HOP_BY_HOP and name.lower() != "host" and name.lower() not in reserved
+        and not (body is not None and name.lower() == "content-length")
     }
     headers["x-forwarded-host"] = request.headers.get("host", "")
     headers["x-forwarded-proto"] = request.url.scheme
@@ -78,7 +80,7 @@ async def _proxy(
                 request.method,
                 url,
                 params=request.query_params,
-                content=await request.body(),
+                content=body if body is not None else await request.body(),
                 headers=headers,
             )
     except httpx.HTTPError as exc:
@@ -273,6 +275,9 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
     config = payload.get("config") or {}
     from src.db import get_tenant_db
     with get_tenant_db(user['organization_id']) as conn:
+        # Whole-institution validation joins hundreds of RLS-checked rows; give
+        # this one transaction a longer budget than ordinary requests.
+        conn.execute("SELECT set_config('statement_timeout', '30000ms', true)")
         settings_row = conn.execute(
             """SELECT day_start::text,day_end::text,break_start::text,
                       (break_start + make_interval(mins => break_duration_minutes))::time::text AS break_end
@@ -373,6 +378,13 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
                         status_code=409,
                         detail="Room ownership, capacity, or sharing approvals changed. Refresh the catalog and generate again.",
                     )
+            # Organization administrators may pool every department's rooms and
+            # labs without sharing requests; the solver still prefers home rooms
+            # and the result marks each borrowed resource. Department
+            # administrators remain limited to approved sharing grants.
+            if user.get("organization_role") in {"owner", "org_admin"}:
+                for room in payload.get("rooms", []):
+                    room["allowed_departments"] = sorted(resource_departments - {str(room.get("dept"))})
     referenced = {
         str(item.get(key))
         for collection, key in (("teachers", "home_dept"), ("rooms", "dept"), ("batches", "dept"))
@@ -382,18 +394,114 @@ def _validate_timetable_scope(payload: dict, user: dict) -> None:
         raise HTTPException(status_code=403, detail="Timetable resources contain a department outside the selected scope.")
 
 
+RULE_PROFILE_PATH = "rules/profile"
+
+
+def _load_rule_profile(user: dict) -> dict | None:
+    """The organization's stored rule profile; ``None`` means the default preset.
+
+    External (manual-workspace) accounts have no organization profile.
+    """
+    if user.get("account_type") == "external_user":
+        return None
+    from src.db import get_tenant_db
+    with get_tenant_db(user["organization_id"]) as conn:
+        row = conn.execute(
+            "SELECT timetable_rule_profile FROM organization_settings WHERE organization_id=%s",
+            (user["organization_id"],),
+        ).fetchone()
+    return (row or {}).get("timetable_rule_profile")
+
+
+def _save_rule_profile(user: dict, profile: dict) -> None:
+    from src.db import get_tenant_db
+    organization_id = user["organization_id"]
+    with get_tenant_db(organization_id) as conn:
+        before = conn.execute(
+            "SELECT timetable_rule_profile FROM organization_settings WHERE organization_id=%s",
+            (organization_id,),
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO organization_settings (organization_id, timetable_rule_profile, updated_at)
+               VALUES (%s, %s::jsonb, NOW())
+               ON CONFLICT (organization_id)
+               DO UPDATE SET timetable_rule_profile=EXCLUDED.timetable_rule_profile, updated_at=NOW()""",
+            (organization_id, json.dumps(profile)),
+        )
+        conn.execute(
+            """INSERT INTO tenant_audit_events
+                   (organization_id, actor_user_id, action, target_type, target_id, before_values, after_values)
+               VALUES (%s, %s, 'UPDATE_TIMETABLE_RULES', 'organization', %s, %s::jsonb, %s::jsonb)""",
+            (organization_id, user.get("sub"), organization_id,
+             json.dumps((before or {}).get("timetable_rule_profile")), json.dumps(profile)),
+        )
+
+
+async def _validate_rule_profile_upstream(profile, user: dict) -> dict:
+    """The timetable service owns the catalog; it validates and normalizes."""
+    try:
+        async with _new_gateway_client() as client:
+            response = await client.post(
+                f"{TIMETABLE_UPSTREAM.rstrip('/')}/timetable/rules/validate",
+                json={"profile": profile},
+                headers={TIMETABLE_OWNER_HEADER: _timetable_owner_key(user)},
+            )
+    except httpx.HTTPError as exc:
+        raise DomainError(503, "A required backend module is temporarily unavailable.") from exc
+    if response.status_code == 400:
+        detail = response.json().get("detail") if "json" in response.headers.get("content-type", "") else None
+        raise HTTPException(status_code=400, detail=detail or "The timetable rules are invalid.")
+    if response.status_code != 200:
+        raise DomainError(503, "A required backend module returned an unexpected response.")
+    return response.json()["profile"]
+
+
+async def _rule_profile_endpoint(request: Request, user: dict) -> Response:
+    if request.method == "GET":
+        payload = {"profile": _load_rule_profile(user),
+                   "editable": user.get("organization_role") in {"owner", "org_admin"}}
+        return Response(content=json.dumps(payload), media_type="application/json")
+    if request.method != "PUT":
+        raise HTTPException(status_code=405, detail="Method not allowed.")
+    if user.get("account_type") == "external_user":
+        raise HTTPException(status_code=403, detail="Only an organization administrator can change timetable rules.")
+    # Org Admin only (product decision 2026-11-30); never trust a client role.
+    require_role(user, "owner", "org_admin")
+    try:
+        body = json.loads(await request.body())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid timetable rules request.") from None
+    if not isinstance(body, dict) or not isinstance(body.get("profile"), dict):
+        raise HTTPException(status_code=400, detail="Invalid timetable rules request.")
+    profile = await _validate_rule_profile_upstream(body["profile"], user)
+    _save_rule_profile(user, profile)
+    return Response(content=json.dumps({"profile": profile, "editable": True}), media_type="application/json")
+
+
 @router.api_route("/timetable/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
 async def timetable_gateway(request: Request, path: str, user: dict = Depends(require_user)) -> Response:
     require_module(user, "timetable")
     if user.get("account_type") != "external_user":
         require_role(user, "owner", "org_admin", "department_admin")
+    if path == RULE_PROFILE_PATH:
+        return await _rule_profile_endpoint(request, user)
+    if request.method == "POST" and path == "rules/validate":
+        raise HTTPException(status_code=404, detail="Not found.")
     if request.method == "POST" and path == "generate":
         try:
             payload = json.loads(await request.body())
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise HTTPException(status_code=400, detail="Invalid timetable request.") from None
         _validate_timetable_scope(payload, user)
+        # The rule profile always comes from PostgreSQL, never from the browser.
+        payload["rule_profile"] = _load_rule_profile(user)
+        # Forward the validated payload: the gateway may widen room access for
+        # organization administrators (see _validate_timetable_scope).
+        body = json.dumps(payload).encode()
+    else:
+        body = None
     return await _proxy(
         request, TIMETABLE_UPSTREAM, f"timetable/{path}",
         trusted_headers={TIMETABLE_OWNER_HEADER: _timetable_owner_key(user)},
+        body=body,
     )

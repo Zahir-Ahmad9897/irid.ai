@@ -18,12 +18,13 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from timetable import jobs, preflight as preflight_module
 from timetable.cancellation import GenerationStopped, probe as cancel_probe
 from timetable.home_priority import generate_home_first, prepare_snapshot
+from timetable.rules import RuleProfileError, apply_rule_profile, normalize_profile, public_catalog
 from timetable.validator import validate_solution
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
@@ -33,11 +34,18 @@ router = APIRouter(prefix="/timetable", tags=["timetable"])
 # ---------------------------------------------------------------------------
 _JOBS: dict[str, dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
+# Development fallback for timetable_drafts, keyed by (owner, data source).
+_DRAFTS: dict[tuple[str, str], dict[str, Any]] = {}
 JOB_RETENTION_SECONDS = int(os.getenv("TIMETABLE_JOB_RETENTION_SECONDS", "3600"))
 MAX_RETAINED_JOBS = int(os.getenv("TIMETABLE_MAX_RETAINED_JOBS", "1000"))
 
 JobStatus = Literal["queued", "running", "completed", "failed"]
-MAX_GENERATION_ATTEMPTS = 3
+# Attempts run until one succeeds, the search time limit is reached, or this
+# cap. Each attempt uses a different scheduling order (seed), so a greedy
+# reservation that trapped one attempt is not repeated.
+MAX_GENERATION_ATTEMPTS = 6
+# Less than this much search time left is not worth starting another attempt.
+MIN_ATTEMPT_SECONDS = 10
 # The trusted gateway stamps every proxied request with the authenticated
 # owner (account type, tenant and user). Jobs are bound to that owner so one
 # tenant can never poll another tenant's schedule, even with a leaked job id.
@@ -47,14 +55,43 @@ OWNER_HEADER = "x-timetable-owner"
 # other tenants or the co-located recognition endpoints.
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("TIMETABLE_MAX_CONCURRENT_JOBS", "2")))
 MAX_SOLVER_WORKERS = max(1, int(os.getenv("TIMETABLE_MAX_SOLVER_WORKERS", str(min(8, os.cpu_count() or 1)))))
-# Three bounded attempts share one predictable five-minute search budget. Each
-# attempt receives enough time to solve every semester as its own exact CP-SAT
-# subproblem. Alternative attempts change the ordering so a greedy reservation
-# made by one attempt cannot be repeated indefinitely. Keep the sum at 300s.
-ATTEMPT_TIME_LIMITS_SECONDS = (140, 80, 80)
+# Planned split of the search time between the first three attempts (200:50:50).
+# Time an attempt does not use rolls over: each attempt receives its share of
+# the time still remaining, and from the third attempt on an attempt may use
+# everything that is left. The whole job stops at the search time limit.
+# The first attempt gets two thirds: one complete semester-by-semester pass of
+# a 378-session organization took ~190 s on a 4-thread laptop, more than the
+# former 140 s share of the default 5-minute limit.
+ATTEMPT_TIME_LIMITS_SECONDS = (200, 50, 50)
+# Administrators choose the total search time: 5 (default) to 60 minutes in
+# 5-minute steps.
+SEARCH_BUDGET_MINUTES = tuple(range(5, 61, 5))
+DEFAULT_SEARCH_BUDGET_MINUTES = 5
+
+
+def search_budget_minutes(config: dict) -> int:
+    try:
+        minutes = int(config.get("search_budget_minutes") or DEFAULT_SEARCH_BUDGET_MINUTES)
+    except (TypeError, ValueError):
+        minutes = DEFAULT_SEARCH_BUDGET_MINUTES
+    return minutes if minutes in SEARCH_BUDGET_MINUTES else DEFAULT_SEARCH_BUDGET_MINUTES
+
+
+def attempt_time_limits(minutes: int) -> tuple[int, ...]:
+    """Planned limits when every attempt uses its full share (no rollover)."""
+    scale = minutes * 60 / sum(ATTEMPT_TIME_LIMITS_SECONDS)
+    return tuple(max(1, round(limit * scale)) for limit in ATTEMPT_TIME_LIMITS_SECONDS)
+
+
+def attempt_time_limit(attempt: int, remaining_seconds: float) -> float:
+    """This attempt's share of the time still remaining (unused time rolls over)."""
+    shares = ATTEMPT_TIME_LIMITS_SECONDS[min(attempt, len(ATTEMPT_TIME_LIMITS_SECONDS)) - 1:]
+    return max(1.0, remaining_seconds * shares[0] / sum(shares))
+
+
 # A job still marked active this long after its last update is treated as
 # abandoned so it cannot block its owner's next generation forever.
-JOB_STALE_SECONDS = sum(ATTEMPT_TIME_LIMITS_SECONDS) * 2 + 120
+JOB_STALE_SECONDS = max(SEARCH_BUDGET_MINUTES) * 60 * 2 + 120
 ACTIVE_STATUSES = ("queued", "running")
 
 
@@ -64,6 +101,8 @@ class GenerateRequest(BaseModel):
     # It must survive validation so org-admin pooling reaches preflight/solver.
     enforce_ownership: bool = True
     data_source: Literal["manual", "system"] = "manual"
+    # Organization rule profile, attached by the gateway from PostgreSQL.
+    rule_profile: Optional[dict] = None
     config: dict
     departments: list[dict] = Field(max_length=200)
     teachers: list[dict] = Field(max_length=5000)
@@ -94,36 +133,73 @@ class JobResult(BaseModel):
     max_attempts: Optional[int] = None
     attempt_progress: Optional[int] = None
     attempt_time_limit_seconds: Optional[int] = None
+    # Whole-job search progress (0-100) against the chosen search time limit.
+    progress: Optional[int] = None
+    search_budget_seconds: Optional[int] = None
     estimated_remaining_seconds: Optional[int] = None
+    timed_out: Optional[bool] = None
+    # False only when the result could not be stored as the owner's draft.
+    draft_saved: Optional[bool] = None
+
+
+DraftSource = Literal["manual", "system"]
+# Generous bound for one generated timetable (MAX_EXPANDED_SESSIONS is 2500).
+MAX_DRAFT_ROWS = 5000
+
+
+class DraftResult(BaseModel):
+    """The owner's latest generated timetable, kept until they delete it."""
+    job_id: str
+    data_source: DraftSource
+    snapshot: dict
+    sessions: list[dict]
+    warnings: list[str] = Field(default_factory=list)
+    edited_rows: Optional[list[dict]] = None
+    applied: bool = False
+    updated_at: float
+
+
+class DraftChange(BaseModel):
+    job_id: uuid.UUID
+    edited_rows: Optional[list[dict]] = Field(default=None, max_length=MAX_DRAFT_ROWS)
+    applied: bool = False
+    # Only used to import a timetable that was saved in the browser before
+    # server-side drafts existed; an existing draft keeps its own result.
+    snapshot: Optional[dict] = None
+    sessions: Optional[list[dict]] = Field(default=None, max_length=MAX_DRAFT_ROWS)
+    warnings: list[str] = Field(default_factory=list, max_length=500)
     diagnostics: Optional[list[dict]] = None
     stopped: Optional[bool] = None
 
 
-# Student-day policy owned by the service, not the browser: a section that
-# attends on a day has at least two sessions, and consecutive sessions are at
-# most 60 minutes apart (the configured lunch break is not counted as idle).
-MIN_SECTION_SESSIONS_PER_ACTIVE_DAY = 2
-SECTION_IDLE_MINUTES_RANGE = (30, 60)
+class RuleProfileRequest(BaseModel):
+    profile: Optional[dict] = None
 
 
-def _enforce_student_day_policy(payload: dict) -> dict:
-    config = payload.setdefault("config", {})
+@router.get("/rules/catalog", summary="Timetable rule catalog and presets")
+def rule_catalog() -> dict:
+    return public_catalog()
+
+
+@router.post("/rules/validate", summary="Validate and normalize a timetable rule profile")
+def validate_rule_profile(request: RuleProfileRequest) -> dict:
     try:
-        requested_minimum = int(config.get("min_sessions_per_active_day") or 0)
-    except (TypeError, ValueError):
-        requested_minimum = 0
-    config["min_sessions_per_active_day"] = max(MIN_SECTION_SESSIONS_PER_ACTIVE_DAY, requested_minimum)
-    low, high = SECTION_IDLE_MINUTES_RANGE
+        profile = normalize_profile(request.profile)
+    except RuleProfileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"profile": profile, "changes": len(profile["rules"])}
+
+
+def _apply_rules(payload: dict) -> dict:
+    """Replace every catalog-governed policy value with the organization profile.
+
+    The gateway supplies ``rule_profile`` from PostgreSQL (or ``None`` for the
+    default preset); browser-submitted policy values are overwritten here.
+    """
     try:
-        requested_idle = int(config.get("max_section_idle_minutes"))
-    except (TypeError, ValueError):
-        requested_idle = high
-    config["max_section_idle_minutes"] = min(high, max(low, requested_idle))
-    modes = dict(config.get("constraint_modes") or {})
-    modes["section_daily_minimum"] = "hard"
-    modes["section_idle_gap"] = "hard"
-    config["constraint_modes"] = modes
-    return payload
+        return apply_rule_profile(payload, payload.get("rule_profile"))
+    except RuleProfileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 _DIAGNOSTIC_CARDS = {
@@ -227,6 +303,29 @@ def _stop_requested_probe(job_id: str, persistent: bool):
     return check_persistent
 
 
+def _timeout_message(minutes: int, detail: Optional[str]) -> str:
+    message = (
+        f"Timed out: the {minutes}-minute search limit was reached before a complete timetable was found, "
+        "so generation stopped. This does not mean the timetable is impossible. Choose a longer search time, "
+        "or relax a strict rule such as the student idle-gap or daily-minimum rule, and generate again."
+    )
+    return f"{message} Details: {detail}" if detail else message
+
+
+def _save_memory_draft(job_id: str, payload: dict, sessions: list, warnings: list) -> None:
+    """In-memory (development) counterpart of jobs.update's draft upsert."""
+    with _JOBS_LOCK:
+        owner = _JOBS.get(job_id, {}).get("owner")
+        if not owner:
+            return
+        source = "system" if payload.get("data_source") == "system" else "manual"
+        snapshot = {key: value for key, value in payload.items() if key != "rule_profile"}
+        _DRAFTS[(owner, source)] = {
+            "job_id": job_id, "data_source": source, "snapshot": snapshot, "sessions": sessions,
+            "warnings": warnings, "edited_rows": None, "applied": False, "updated_at": time.time(),
+        }
+
+
 def _run_job(job_id: str, payload: dict, persist=None) -> None:
     def save(identifier, **fields):
         if persist is None:
@@ -234,11 +333,22 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
         else:
             persist(**fields)
     stop_requested = _stop_requested_probe(job_id, persist is not None)
-    token = cancel_probe.set(stop_requested)
+    # The chosen search time limit is a hard stop for the whole job: when it
+    # passes, CP-SAT is interrupted (within ~0.5 s) and the job ends as timed out.
+    deadline = {"at": None}
+
+    def timed_out() -> bool:
+        return deadline["at"] is not None and time.monotonic() >= deadline["at"]
+
+    token = cancel_probe.set(lambda: stop_requested() or timed_out())
+    budget_minutes = search_budget_minutes((payload or {}).get("config") or {})
+    last_error: dict[str, Optional[str]] = {"text": None}
     try:
         if stop_requested():
             raise GenerationStopped()
-        save(job_id, status="running")
+        search_seconds = budget_minutes * 60
+        deadline["at"] = time.monotonic() + search_seconds
+        save(job_id, status="running", search_started_at=time.time(), search_budget_seconds=search_seconds)
         planning_snapshot = prepare_snapshot(payload)
         with tempfile.TemporaryDirectory() as tmp:
             input_path = Path(tmp) / "input.json"
@@ -267,13 +377,18 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
             result = None
             validation_violations: list[str] = []
             base_seed = int(planning_snapshot.get("config", {}).get("generation_seed", 0))
-            for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
+            attempt = 0
+            while attempt < MAX_GENERATION_ATTEMPTS:
                 if stop_requested():
                     raise GenerationStopped()
+                remaining = deadline["at"] - time.monotonic()
+                if attempt and remaining < MIN_ATTEMPT_SECONDS:
+                    break
+                attempt += 1
                 attempt_payload = deepcopy(planning_snapshot)
                 attempt_payload.setdefault("config", {})["generation_seed"] = base_seed + attempt - 1
                 attempt_payload["config"]["generation_attempt"] = attempt
-                attempt_limit = ATTEMPT_TIME_LIMITS_SECONDS[attempt - 1]
+                attempt_limit = attempt_time_limit(attempt, remaining)
                 attempt_payload["config"]["time_limit_sec"] = attempt_limit
                 # The browser proposes a worker count; the service owns the CPU budget.
                 try:
@@ -281,12 +396,8 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
                 except (TypeError, ValueError):
                     requested_workers = MAX_SOLVER_WORKERS
                 attempt_payload["config"]["num_workers"] = max(1, min(requested_workers, MAX_SOLVER_WORKERS))
-                save(
-                    job_id, attempt=attempt, max_attempts=MAX_GENERATION_ATTEMPTS,
-                    attempt_progress=0, attempt_started_at=time.time(),
-                    attempt_time_limit_seconds=attempt_limit,
-                    estimated_remaining_seconds=sum(ATTEMPT_TIME_LIMITS_SECONDS[attempt - 1:]),
-                )
+                save(job_id, attempt=attempt, max_attempts=MAX_GENERATION_ATTEMPTS,
+                     attempt_started_at=time.time(), attempt_time_limit_seconds=int(attempt_limit))
                 result = generate_home_first(attempt_payload)
                 if result["status"] in ("OPTIMAL", "FEASIBLE"):
                     validation_violations = validate_solution(planning_snapshot, result)
@@ -296,7 +407,11 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
                         "status": "INVALID_SOLUTION", "sessions": [],
                         "error": "Generated draft did not satisfy the independent hard-constraint validator.",
                     }
-                save(job_id, attempt_progress=100)
+                last_error["text"] = result.get("error")
+                # A semester that cannot be placed even with nothing else
+                # scheduled cannot be fixed by another order: stop early.
+                if result.get("proven_infeasible"):
+                    break
 
             assert result is not None
 
@@ -317,10 +432,14 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
                     "room/lab sharing permissions, room capacity, and the configured teaching-day length."
                 )
             final_error = fallback_error if result["status"] == "INVALID_SOLUTION" else result.get("error") or fallback_error
+            ran_out = deadline["at"] - time.monotonic() < MIN_ATTEMPT_SECONDS
+            timed_out_now = result["status"] == "UNKNOWN" or (ran_out and not result.get("proven_infeasible"))
+            if timed_out_now:
+                final_error = _timeout_message(budget_minutes, final_error)
             save(
                 job_id, status="completed", solver_status=result["status"],
-                sessions=[], warnings=warnings,
-                attempt_progress=100, estimated_remaining_seconds=0,
+                sessions=[], warnings=warnings, timed_out=timed_out_now,
+                progress=100, estimated_remaining_seconds=0,
                 diagnostics=result.get("diagnostics") or _repair_diagnostics(validation_violations or [final_error]),
                 error=final_error,
             )
@@ -351,15 +470,24 @@ def _run_job(job_id: str, payload: dict, persist=None) -> None:
                 f"[PREFERENCE] {unsatisfied_preferences} of {configured_preferences} session preference(s) "
                 "fall outside the preferred window in this draft."
             )
+        sessions = result.get("sessions", [])
         save(
             job_id, status="completed", solver_status=result["status"],
             objective=result.get("objective"), wall_time=result.get("wall_time"),
-            sessions=result.get("sessions", []), warnings=warnings,
-            attempt_progress=100, estimated_remaining_seconds=0,
+            sessions=sessions, warnings=warnings,
+            progress=100, estimated_remaining_seconds=0,
         )
+        if persist is None and sessions:
+            _save_memory_draft(job_id, payload, sessions, warnings)
     except GenerationStopped:
-        save(job_id, status="failed", stopped=True, error=jobs.STOPPED_MESSAGE,
-             attempt_progress=100, estimated_remaining_seconds=0)
+        if timed_out() and not stop_requested():
+            message = _timeout_message(budget_minutes, last_error["text"])
+            save(job_id, status="completed", solver_status="UNKNOWN", sessions=[], warnings=[], timed_out=True,
+                 progress=100, estimated_remaining_seconds=0, error=message,
+                 diagnostics=_repair_diagnostics([message]))
+        else:
+            save(job_id, status="failed", stopped=True, error=jobs.STOPPED_MESSAGE,
+                 progress=100, estimated_remaining_seconds=0)
     except KeyError:
         message = "Timetable generation failed because a course references an inactive or missing academic resource."
         save(job_id, status="failed", error=message, diagnostics=_repair_diagnostics([message]))
@@ -387,7 +515,7 @@ def _expire_stale_jobs_locked(now: float) -> None:
              summary="Start an asynchronous timetable generation job")
 def generate_timetable(payload: GenerateRequest, background_tasks: BackgroundTasks, request: Request) -> GenerateAccepted:
     owner = _owner_key(request)
-    job_payload = _enforce_student_day_policy(payload.model_dump())
+    job_payload = _apply_rules(payload.model_dump())
     if jobs.database_url():
         identifier = jobs.submit(owner, request.headers.get("idempotency-key"), job_payload,
                                  MAX_CONCURRENT_JOBS, JOB_RETENTION_SECONDS, MAX_RETAINED_JOBS)
@@ -429,13 +557,13 @@ def get_job(job_id: str, request: Request) -> JobResult:
     # same 404 as an unknown id so job existence is not disclosed across tenants.
     if not job or (job.get("owner") and job.get("owner") != _owner_key(request)):
         raise HTTPException(status_code=404, detail="Timetable generation job not found.")
-    if job.get("status") == "running" and job.get("attempt_started_at"):
-        limit = max(1, int(job.get("attempt_time_limit_seconds") or ATTEMPT_TIME_LIMITS_SECONDS[0]))
-        elapsed = max(0, time.time() - float(job["attempt_started_at"]))
-        job["attempt_progress"] = min(95, int(elapsed * 100 / limit))
-        attempt_index = max(0, int(job.get("attempt") or 1) - 1)
-        later_budget = sum(ATTEMPT_TIME_LIMITS_SECONDS[attempt_index + 1:])
-        job["estimated_remaining_seconds"] = max(0, int(limit - elapsed)) + later_budget
+    if job.get("status") == "running" and job.get("search_started_at"):
+        # Progress is measured against the whole search time limit, which is
+        # also the job's hard stop, so "time left" is never an underestimate.
+        total = max(1.0, float(job.get("search_budget_seconds") or DEFAULT_SEARCH_BUDGET_MINUTES * 60))
+        elapsed = max(0.0, time.time() - float(job["search_started_at"]))
+        job["progress"] = min(99, int(elapsed * 100 / total))
+        job["estimated_remaining_seconds"] = max(0, int(total - elapsed))
     return JobResult(**job)
 
 
@@ -457,3 +585,85 @@ def cancel_job(job_id: str, request: Request) -> JobResult:
     if not job or (job.get("owner") and job.get("owner") != owner):
         raise HTTPException(status_code=404, detail="Timetable generation job not found.")
     return JobResult(**job)
+
+
+# ---------------------------------------------------------------------------
+# Saved timetable drafts (FR-TIMETABLE-DRAFT-001): the latest successful
+# generation per owner and data source stays available until its owner deletes
+# it. Drafts are scoped by the gateway-stamped owner key, like jobs.
+# ---------------------------------------------------------------------------
+DRAFT_NOT_FOUND = "No saved timetable."
+DRAFT_CONFLICT = ("A newer timetable was generated in another tab or device. "
+                  "Reload this page to see it before changing it.")
+
+
+def _draft_owner(request: Request) -> str:
+    owner = _owner_key(request)
+    if not owner:
+        raise HTTPException(status_code=403, detail="Saved timetables require an authenticated owner.")
+    return owner
+
+
+@router.get("/drafts/{data_source}", response_model=DraftResult,
+            summary="The owner's saved generated timetable for one data source")
+def get_draft(data_source: DraftSource, request: Request) -> DraftResult:
+    owner = _draft_owner(request)
+    if jobs.database_url():
+        draft = jobs.read_draft(owner, data_source)
+    else:
+        with _JOBS_LOCK:
+            stored = _DRAFTS.get((owner, data_source))
+            draft = deepcopy(stored) if stored else None
+    if not draft:
+        raise HTTPException(status_code=404, detail=DRAFT_NOT_FOUND)
+    return DraftResult(**draft)
+
+
+@router.put("/drafts/{data_source}", response_model=DraftResult,
+            summary="Save edits/applied state, or import a browser-saved timetable")
+def save_draft(data_source: DraftSource, change: DraftChange, request: Request) -> DraftResult:
+    owner = _draft_owner(request)
+    values = {
+        "job_id": str(change.job_id), "edited_rows": change.edited_rows, "applied": change.applied,
+        "snapshot": change.snapshot, "sessions": change.sessions, "warnings": change.warnings,
+    }
+    if jobs.database_url():
+        current = jobs.read_draft(owner, data_source)
+        if not current and not (change.snapshot and change.sessions):
+            raise HTTPException(status_code=404, detail=DRAFT_NOT_FOUND)
+        draft, conflict = jobs.save_draft(owner, data_source, values)
+    else:
+        with _JOBS_LOCK:
+            current = _DRAFTS.get((owner, data_source))
+            conflict = bool(current and current["job_id"] != values["job_id"])
+            if not current and not (change.snapshot and change.sessions):
+                raise HTTPException(status_code=404, detail=DRAFT_NOT_FOUND)
+            if not conflict:
+                base = current or {
+                    "job_id": values["job_id"], "data_source": data_source, "snapshot": change.snapshot,
+                    "sessions": change.sessions, "warnings": change.warnings,
+                }
+                _DRAFTS[(owner, data_source)] = {**base, "edited_rows": change.edited_rows,
+                                                 "applied": change.applied, "updated_at": time.time()}
+            draft = deepcopy(_DRAFTS.get((owner, data_source)))
+    if conflict:
+        raise HTTPException(status_code=409, detail=DRAFT_CONFLICT)
+    return DraftResult(**draft)
+
+
+@router.delete("/drafts/{data_source}", status_code=204,
+               summary="Delete the owner's saved timetable (idempotent)")
+def delete_draft(data_source: DraftSource, request: Request, job_id: Optional[uuid.UUID] = None) -> Response:
+    owner = _draft_owner(request)
+    expected = str(job_id) if job_id else None
+    if jobs.database_url():
+        deleted = jobs.delete_draft(owner, data_source, expected)
+    else:
+        with _JOBS_LOCK:
+            current = _DRAFTS.get((owner, data_source))
+            deleted = not (current and expected and current["job_id"] != expected)
+            if deleted:
+                _DRAFTS.pop((owner, data_source), None)
+    if not deleted:
+        raise HTTPException(status_code=409, detail=DRAFT_CONFLICT)
+    return Response(status_code=204)

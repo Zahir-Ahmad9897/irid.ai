@@ -173,7 +173,7 @@ def test_institution_room_grants_are_revalidated_server_side(monkeypatch):
 
     class Connection:
         @staticmethod
-        def execute(sql, _params):
+        def execute(sql, _params=None):
             if "FROM organization_settings" in sql:
                 return Result(one={"day_start": "08:00:00", "day_end": "17:00:00", "break_start": "13:00:00", "break_end": "14:00:00"})
             if "FROM departments" in sql:
@@ -211,3 +211,48 @@ def test_institution_room_grants_are_revalidated_server_side(monkeypatch):
 
     assert exc.value.status_code == 409
     assert "sharing approvals changed" in exc.value.detail
+
+
+def _pool_connection(room_id, home, other):
+    class Result:
+        def __init__(self, *, one=None, many=None):
+            self.one, self.many = one, many or []
+
+        def fetchone(self):
+            return self.one
+
+        def fetchall(self):
+            return self.many
+
+    class Connection:
+        @staticmethod
+        def execute(sql, _params=None):
+            if "FROM organization_settings" in sql:
+                return Result(one={"day_start": "08:00:00", "day_end": "17:00:00", "break_start": "13:00:00", "break_end": "14:00:00"})
+            if "FROM departments" in sql:
+                return Result(many=[{"id": home}, {"id": other}])
+            if "FROM rooms room" in sql:
+                return Result(many=[{"id": room_id, "department_id": home, "room_type": "lab", "capacity": 30, "allowed_departments": []}])
+            return Result(many=[])
+
+    @contextmanager
+    def get_db(_organization_id):
+        yield Connection()
+
+    return get_db
+
+
+def test_organization_admin_pools_all_department_rooms_without_grants(monkeypatch):
+    room_id = "33333333-3333-3333-3333-333333333333"
+    home, other = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+    monkeypatch.setitem(sys.modules, "src.db", SimpleNamespace(get_tenant_db=_pool_connection(room_id, home, other)))
+    payload = {
+        "data_source": "system",
+        "config": {"day_start_time": "08:00", "day_end_time": "17:00", "break_start_time": "13:00", "break_end_time": "14:00"},
+        "departments": [{"id": home}, {"id": other}],
+        "rooms": [{"id": room_id, "dept": home, "type": "lab", "capacity": 30, "allowed_departments": []}],
+        "batches": [], "courses": [], "teachers": [],
+    }
+    user = {"organization_id": "org-a", "organization_role": "org_admin", "department_ids": [], "modules": ["timetable"]}
+    _validate_timetable_scope(payload, user)
+    assert payload["rooms"][0]["allowed_departments"] == [other]

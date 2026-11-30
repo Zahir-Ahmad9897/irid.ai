@@ -195,10 +195,10 @@ def validate_solution(data: dict, result: dict) -> list[str]:
             violations.append(f'[TEACHER] {teacher_id} exceeds its daily teaching limit on day {day}.')
 
     for (teacher_id, section_id, day), count in teacher_section_days.items():
-        if count > 1:
+        if count > 1 and cfg.get('teacher_once_per_section_per_day', True):
             violations.append(f'[TEACHER] {teacher_id} meets section {section_id} more than once on day {day}.')
     for (course_id, section_group), days in course_days.items():
-        if len(days) != len(set(days)):
+        if len(days) != len(set(days)) and cfg.get('siblings_different_days', True):
             violations.append(f'[COURSE] {course_id} repeats for the same section group on one day.')
 
     section_days = defaultdict(list)

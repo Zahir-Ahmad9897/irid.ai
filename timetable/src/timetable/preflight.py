@@ -202,7 +202,8 @@ def preflight(input_file):
                 "Reassign one or more courses or increase the teacher's permitted teaching time."
             )
 
-    for (teacher_id, section_id), session_count in sorted(teacher_section_sessions.items()):
+    once_per_day = cfg.get('teacher_once_per_section_per_day', True)
+    for (teacher_id, section_id), session_count in sorted(teacher_section_sessions.items() if once_per_day else []):
         section_batch = next((s['batch_id'] for s in data['sections'] if s['id'] == section_id), None)
         active_day_count = len(batch_active_days.get(section_batch, range(num_days)))
         if session_count > active_day_count:

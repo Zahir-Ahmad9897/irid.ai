@@ -62,11 +62,87 @@ def test_generation_retries_with_new_seed_until_an_attempt_succeeds(monkeypatch)
 
     api._run_job('retry', {'config': {'generation_seed': 20, 'time_limit_sec': 300}})
 
-    assert calls == [(1, 20, 140), (2, 21, 80), (3, 22, 80)]
+    # Instant failures leave their time to the next attempt: 200/300 of 5 min,
+    # then half of what is left, then everything that is left.
+    assert [(attempt, seed) for attempt, seed, _limit in calls] == [(1, 20), (2, 21), (3, 22)]
+    limits = [limit for _attempt, _seed, limit in calls]
+    assert limits[0] == pytest.approx(200, abs=1)
+    assert limits[1] == pytest.approx(150, abs=1)
+    assert limits[2] == pytest.approx(300, abs=1)
     assert api._JOBS['retry']['status'] == 'completed'
     assert api._JOBS['retry']['sessions'] == [{'course': 'recovered'}]
     assert api._JOBS['retry']['attempt'] == 3
-    assert api._JOBS['retry']['attempt_progress'] == 100
+    assert api._JOBS['retry']['progress'] == 100
+
+
+def test_search_time_limit_is_a_hard_stop_reported_as_timed_out(monkeypatch):
+    """When the chosen limit passes mid-search the job stops at once (CP-SAT is
+    interrupted through the shared probe) and reports a time-out, not a user stop."""
+    monkeypatch.setattr(api.preflight_module, 'preflight', lambda _path: None)
+    real_monotonic = time.monotonic
+
+    def solve_past_the_limit(_payload):
+        monkeypatch.setattr(api.time, 'monotonic', lambda: real_monotonic() + 10 * 3600)
+        if api.cancel_probe.get()():
+            raise api.GenerationStopped()
+        return {'status': 'FEASIBLE', 'sessions': [{'course': 'late'}]}
+
+    monkeypatch.setattr(api, 'generate_home_first', solve_past_the_limit)
+    api._JOBS['deadline'] = {'job_id': 'deadline', 'status': 'queued'}
+
+    api._run_job('deadline', {'config': {'search_budget_minutes': 15}})
+
+    job = api._JOBS['deadline']
+    assert job['status'] == 'completed' and job['sessions'] == []
+    assert job['timed_out'] is True and not job.get('stopped')
+    assert job['error'].startswith('Timed out: the 15-minute search limit was reached')
+    assert 'generation stopped' in job['error']
+
+
+def test_attempts_continue_until_the_limit_and_never_exceed_the_cap(monkeypatch):
+    calls = []
+    monkeypatch.setattr(api.preflight_module, 'preflight', lambda _path: None)
+    monkeypatch.setattr(api, 'generate_home_first', lambda payload: calls.append(
+        payload['config']['generation_seed']) or {'status': 'INFEASIBLE', 'sessions': [], 'error': 'Order trap.'})
+    api._JOBS['cap'] = {'job_id': 'cap', 'status': 'queued'}
+
+    api._run_job('cap', {'config': {'generation_seed': 3}})
+
+    assert calls == [3, 4, 5, 6, 7, 8]
+    assert len(calls) == api.MAX_GENERATION_ATTEMPTS
+    assert 'Order trap.' in api._JOBS['cap']['error']
+    assert api._JOBS['cap']['timed_out'] is False
+
+
+def test_proven_infeasible_semester_stops_without_further_attempts(monkeypatch):
+    calls = []
+    monkeypatch.setattr(api.preflight_module, 'preflight', lambda _path: None)
+    monkeypatch.setattr(api, 'generate_home_first', lambda payload: calls.append(1) or {
+        'status': 'INFEASIBLE', 'sessions': [], 'proven_infeasible': True,
+        'error': 'Civil 3rd cannot be scheduled even with nothing else in the timetable.',
+    })
+    api._JOBS['proven'] = {'job_id': 'proven', 'status': 'queued'}
+
+    api._run_job('proven', {'config': {}})
+
+    assert len(calls) == 1
+    assert api._JOBS['proven']['error'].startswith('Civil 3rd cannot be scheduled')
+    assert api._JOBS['proven']['timed_out'] is False
+
+
+def test_running_job_progress_is_measured_against_the_whole_search_limit(monkeypatch):
+    monkeypatch.setattr(api.jobs, 'database_url', lambda: None)
+    now = time.time()
+    api._JOBS['progress'] = {'job_id': 'progress', 'status': 'running', 'owner': None,
+                             'updated_at': now, 'search_started_at': now - 450, 'search_budget_seconds': 900,
+                             'attempt': 2, 'max_attempts': api.MAX_GENERATION_ATTEMPTS}
+    from starlette.requests import Request
+    request = Request({'type': 'http', 'method': 'GET', 'path': '/', 'headers': [], 'query_string': b''})
+
+    job = api.get_job('progress', request)
+
+    assert job.progress == 50
+    assert 445 <= job.estimated_remaining_seconds <= 450
 
 
 def test_completed_feasible_fallback_reports_optimization_warning(monkeypatch):
@@ -125,6 +201,7 @@ def test_timeout_is_reported_as_retryable_search_limit(monkeypatch):
     assert api._JOBS['timeout']['solver_status'] == 'UNKNOWN'
     assert 'time limit' in api._JOBS['timeout']['error']
     assert 'fewer departments' in api._JOBS['timeout']['error']
+    assert api._JOBS['timeout']['timed_out'] is True
 
 
 def test_invalid_external_resource_error_is_preserved(monkeypatch):

@@ -105,8 +105,11 @@ def test_student_day_policy_is_enforced_by_the_service(monkeypatch, config):
     assert stored["constraint_modes"]["section_idle_gap"] == "hard"
 
 
-def test_stricter_requested_policy_is_kept():
-    payload = api._enforce_student_day_policy({"config": {"min_sessions_per_active_day": 3,
-                                                          "max_section_idle_minutes": 30}})
-    assert payload["config"]["min_sessions_per_active_day"] == 3
-    assert payload["config"]["max_section_idle_minutes"] == 30
+def test_browser_policy_values_cannot_override_the_rule_profile():
+    # Policy is owned by the organization rule profile, not the browser:
+    # neither weaker nor stricter submitted values survive.
+    payload = api._apply_rules({"config": {"min_sessions_per_active_day": 3,
+                                           "max_section_idle_minutes": 30},
+                                "rule_profile": {"rules": {"section.max_idle_gap": {"params": {"minutes": 90}}}}})
+    assert payload["config"]["min_sessions_per_active_day"] == 2
+    assert payload["config"]["max_section_idle_minutes"] == 90

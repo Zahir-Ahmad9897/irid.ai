@@ -46,9 +46,9 @@ test('registration explains owner review and never implies immediate activation'
 
 test('manual timetable workspace keeps the generator contract and adds guided readiness', async () => {
   const workspace = await read('components/ManualTimetableWorkspace.jsx');
-  assert.match(workspace, /Generation readiness/);
-  assert.match(workspace, /Guided manual workspace/);
-  assert.match(workspace, /Let’s build your first timetable/);
+  // Guidance is now one page per data group, each blocked until its rows are complete.
+  assert.match(workspace, /const dataSteps = \[/);
+  assert.match(workspace, /Add at least one \$\{noun\} to continue\./);
   assert.match(workspace, /aria-expanded=\{open\}/);
   assert.match(workspace, /Complete the previous step to unlock/);
   assert.match(workspace, /Unsaved changes/);

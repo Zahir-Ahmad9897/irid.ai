@@ -265,6 +265,7 @@ def test_incompatible_home_reservations_retry_the_unpinned_global_model(snapshot
 def test_large_multi_department_generation_reserves_shared_resources_between_subproblems(snapshot, monkeypatch):
     add_shared_course(snapshot)
     snapshot['teachers'][0]['approved_course_ids'] = ['courseB']
+    snapshot['config']['generation_attempt'] = home_priority.ORGANIZATION_LEVEL_ATTEMPT
     monkeypatch.setattr(home_priority, 'DECOMPOSE_AFTER_SESSIONS', 1)
     blocked_counts = []
 
@@ -304,6 +305,7 @@ def test_large_organization_schedules_department_with_no_home_capacity_first(sna
         {'id': 'courseB', 'batch': 'batchB', 'teacher': 'teacherB', 'credit_hours': 1,
          'req_room_type': 'lab', 'session_hours': 3, 'sessions_per_week': 1, 'sections': ['sectionB']},
     ]
+    snapshot['config']['generation_attempt'] = home_priority.ORGANIZATION_LEVEL_ATTEMPT
     monkeypatch.setattr(home_priority, 'DECOMPOSE_AFTER_SESSIONS', 1)
     order = []
 
@@ -323,6 +325,34 @@ def test_large_organization_schedules_department_with_no_home_capacity_first(sna
 
     assert result['status'] == 'FEASIBLE'
     assert order == ['A', 'B']
+
+
+def test_large_organization_first_attempt_uses_semester_decomposition(snapshot, monkeypatch):
+    """Measured: semester-at-a-time solved a 378-session organization in 187 s
+    where department-at-a-time used 409 s and failed (see ORGANIZATION_LEVEL_ATTEMPT)."""
+    snapshot['teachers'].append({'id': 'teacherB', 'home_dept': 'B', 'max_daily_ticks': 10})
+    snapshot['sections'].append({'id': 'sectionB', 'batch_id': 'batchB', 'name': 'A'})
+    snapshot['courses'].append({
+        **snapshot['courses'][0], 'id': 'courseB', 'batch': 'batchB',
+        'teacher': 'teacherB', 'sections': ['sectionB'],
+    })
+    monkeypatch.setattr(home_priority, 'DECOMPOSE_AFTER_SESSIONS', 1)
+    observed = []
+
+    def global_batches(data, budget, started):
+        observed.append(data['config']['batch_order'])
+        return {'status': 'FEASIBLE', 'sessions': [], 'phase': 'decomposed-batches'}
+
+    monkeypatch.setattr(home_priority, '_generate_large_department', global_batches)
+    monkeypatch.setattr(home_priority, '_generate_large_organization',
+                        lambda data, budget, started: observed.append('department-level') or {
+                            'status': 'FEASIBLE', 'sessions': [], 'phase': 'decomposed'})
+
+    for attempt in (1, 2, 3, 4):
+        snapshot['config']['generation_attempt'] = attempt
+        generate_home_first(snapshot)
+
+    assert observed == ['pressure', 'pressure', 'department-level', 'rotate']
 
 
 def test_large_organization_retry_switches_to_global_batch_decomposition(snapshot, monkeypatch):

@@ -26,7 +26,8 @@ test('department admins are fixed to their catalog department and organization a
   assert.match(generator, /sections: c\.sectionIds/);
   assert.match(generator, /batch: c\.activeSemesterId/);
   assert.match(generator, /teacher: c\.assignedTeacherId/);
-  assert.match(generator, /disabled=\{status\.pending \|\| !timeWindowValid \|\| selectedDepartmentIds\.length === 0/);
+  assert.match(generator, /const generateBlocked = status\.pending \|\| !timeWindowValid \|\| selectedDepartmentIds\.length === 0 \|\| !generationReady \|\| !confirmed/);
+  assert.match(generator, /disabled=\{generateBlocked\}/);
 });
 
 test('timetable requests use the protected solver gateway instead of management routes', () => {

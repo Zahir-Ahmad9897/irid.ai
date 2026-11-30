@@ -162,8 +162,15 @@ export const managementApi = {
   adminSaveScore: (offeringId, input) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}/scores`, { method: 'PUT', body: JSON.stringify(input) }),
   adminGradebook: (offeringId) => request(`/academic/gradebook/${encodeURIComponent(offeringId)}`),
   adminReviewAttendance: (sessionId, input) => request(`/academic/sessions/${encodeURIComponent(sessionId)}/attendance`, { method: 'PUT', body: JSON.stringify(input) }),
+  timetableRuleCatalog: () => timetableRequest('/rules/catalog'),
+  timetableRuleProfile: () => timetableRequest('/rules/profile'),
+  saveTimetableRuleProfile: (profile) => timetableRequest('/rules/profile', { method: 'PUT', body: JSON.stringify({ profile }) }),
   generateTimetable: (payload) => timetableRequest('/generate', { method: 'POST', body: JSON.stringify(payload) }),
   timetableJob: (jobId) => timetableRequest(`/jobs/${encodeURIComponent(jobId)}`),
   cancelTimetableJob: (jobId) => timetableRequest(`/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' }),
+  // The latest generated timetable per data source, kept on the server until deleted.
+  timetableDraft: (dataSource) => timetableRequest(`/drafts/${encodeURIComponent(dataSource)}`),
+  saveTimetableDraft: (dataSource, draft) => timetableRequest(`/drafts/${encodeURIComponent(dataSource)}`, { method: 'PUT', body: JSON.stringify(draft) }),
+  deleteTimetableDraft: (dataSource, jobId) => timetableRequest(`/drafts/${encodeURIComponent(dataSource)}${jobId ? `?job_id=${encodeURIComponent(jobId)}` : ''}`, { method: 'DELETE' }),
   applyGeneratedTimetable: (input) => request('/academic/timetable/apply', { method: 'POST', body: JSON.stringify(input) }),
 };

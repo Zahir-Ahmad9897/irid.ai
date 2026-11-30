@@ -1,0 +1,18 @@
+{
+  "id": "uet-mardan",
+  "title": "UET Mardan (engineering university)",
+  "description": "Two or more classes on any attended day, at most 60 minutes free between classes, 5 teaching hours per teacher per day.",
+  "rules": {
+    "room.borrow_distance": {"mode": "hard", "params": {"metres": 1500}},
+    "course.siblings_different_days": {"mode": "hard"},
+    "teacher.once_per_section_per_day": {"mode": "hard"},
+    "teacher.travel_time": {"mode": "hard", "params": {"walking_speed": 80}},
+    "teacher.daily_limit": {"mode": "hard", "params": {"hours": 5}},
+    "section.daily_minimum": {"mode": "hard", "params": {"sessions": 2}},
+    "section.max_idle_gap": {"mode": "hard", "params": {"minutes": 60}},
+    "teacher.preferred_window": {"mode": "soft"},
+    "section.preferred_daily_sessions": {"mode": "soft", "params": {"sessions": 3}},
+    "room.borrow_distance_cost": {"mode": "soft", "priority": "low"},
+    "teacher.idle_gap": {"mode": "off", "priority": "low"}
+  }
+}

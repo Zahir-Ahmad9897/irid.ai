@@ -23,7 +23,7 @@ test('publication sends authoritative resource identifiers and edited slots', ()
 
 test('generated timetable preview can be explicitly removed without deleting applied entries', () => {
   assert.match(generator, /Delete timetable/);
-  assert.match(generator, /deleteTimetablePreview/);
+  assert.match(generator, /const deleteTimetable = async/);
   assert.match(generator, /clearGeneration\(generationStorageKey\)/);
   assert.match(generator, /setGenerated\(null\)/);
   assert.match(generator, /The applied timetable remains active/);

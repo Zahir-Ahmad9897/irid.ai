@@ -15,7 +15,32 @@ from timetable.solver import solve
 DECOMPOSE_AFTER_SESSIONS = 200
 DECOMPOSE_DEPARTMENT_AFTER_SESSIONS = 40
 MAX_EXPANDED_SESSIONS = int(os.getenv('TIMETABLE_MAX_EXPANDED_SESSIONS', '2500'))
+MAX_ATTEMPT_BUDGET_SECONDS = 3600
 MAX_ROOM_ASSIGNMENT_CANDIDATES = int(os.getenv('TIMETABLE_MAX_ROOM_ASSIGNMENT_CANDIDATES', '250000'))
+# Minimum time kept back for every subproblem that has not started yet.
+MIN_SUBPROBLEM_SECONDS = 5.0
+# Multi-department plans try semester-at-a-time decomposition first; the
+# department-at-a-time plan is a later fallback. Measured on a 5-department,
+# 18-semester, 378-session organization (2026-11-30, 4-thread laptop, 15-min
+# limit): department-level used 409 s and failed on its second department;
+# semester-level then produced the complete validated timetable in 187 s.
+ORGANIZATION_LEVEL_ATTEMPT = 3
+
+
+def _subproblem_limit(remaining, later, share):
+    """Time for the next subproblem of a decomposed attempt.
+
+    Subproblems stop at their first feasible draft, so time an easy one does
+    not use flows on to the next automatically. A hard subproblem may use
+    ``share`` of what is left after a minimum reserve for each later one. The
+    former load-proportional slices gave a tight 12-session semester 8.7 s and
+    ended the whole attempt as timed out while most of the search time was
+    still unused (job of 2026-11-30: 275 s of a 900 s budget).
+    """
+    reserve = MIN_SUBPROBLEM_SECONDS * later
+    if remaining <= reserve:
+        return max(1.0, remaining / (later + 1))
+    return max(1.0, (remaining - reserve) * share)
 
 
 def _prefer_home_rooms(data, sessions):
@@ -192,10 +217,6 @@ def _generate_large_organization(data, budget, started):
             str(department_id),
         ),
     )
-    if int(data['config'].get('generation_attempt', 1)) > 1:
-        seed = int(data['config'].get('generation_seed', 0))
-        offset = 1 + (seed % (len(ordered_departments) - 1)) if len(ordered_departments) > 1 else 0
-        ordered_departments = ordered_departments[offset:] + ordered_departments[:offset]
     combined_sessions = []
     for index, department_id in enumerate(ordered_departments):
         elapsed = monotonic() - started
@@ -213,15 +234,10 @@ def _generate_large_organization(data, budget, started):
         scoped['sections'] = [section for section in data['sections'] if section['batch_id'] in batch_ids]
         scoped['courses'] = [course for course in data['courses'] if course['batch'] in batch_ids]
         scoped['blocked_sessions'] = combined_sessions
-        # Allocate the remaining budget by outstanding session load rather than
-        # equally by department. In real catalogs one department may contain
-        # hundreds of sessions while another contains only a dozen.
-        remaining_weights = [(department_load(item) + 10) ** 2 for item in ordered_departments[index:]]
-        minimum_slice = min(5.0, remaining / len(remaining_weights))
-        distributable = max(0.0, remaining - minimum_slice * len(remaining_weights))
-        scoped['config']['time_limit_sec'] = minimum_slice + (
-            distributable * (department_load(department_id) + 10) ** 2 / sum(remaining_weights)
-        )
+        # A failed department ends this attempt, so it may use nearly all the
+        # time that is left; departments solved early leave theirs to the next.
+        scoped['config']['time_limit_sec'] = _subproblem_limit(
+            remaining, len(ordered_departments) - index - 1, share=1.0)
         # Keep every semester in a department together so faculty shared
         # across its semesters are scheduled globally. This is still far
         # smaller than the institution-wide model and avoids recursive
@@ -236,6 +252,8 @@ def _generate_large_organization(data, budget, started):
             timed_out = result['status'] == 'UNKNOWN'
             return {
                 **result, 'sessions': [], 'phase': 'decomposed',
+                # Infeasible with nothing else scheduled: no other order helps.
+                'proven_infeasible': result['status'] == 'INFEASIBLE' and not scoped['blocked_sessions'],
                 'error': (f'{name} search reached its time limit while fitting around scheduled shared resources.'
                           if timed_out else
                           f'{name} has no feasible placement around scheduled shared resources.'),
@@ -293,19 +311,22 @@ def _generate_large_department(data, budget, started):
         teachers = {course['teacher'] for course in data['courses'] if course['batch'] == batch_id}
         return sum(len(teacher_batches[teacher]) - 1 for teacher in teachers)
 
-    # Attempt two protects the largest/high-contention batches first. Attempt
-    # three deliberately rotates the load order; this gives CP-SAT a materially
-    # different reservation topology instead of repeating one greedy failure.
+    # "pressure" protects the largest/high-contention batches first with a
+    # seeded tie-break; "rotate" deliberately rotates the load order so CP-SAT
+    # gets a materially different reservation topology instead of repeating one
+    # greedy failure. Without an explicit order the attempt number decides.
     attempt = int(data['config'].get('generation_attempt', 1))
+    order = data['config'].get('batch_order') or (
+        'pressure' if attempt == 2 else 'rotate' if attempt > 2 else 'load')
     base_order = sorted(available_batch_ids, key=lambda batch_id: (-batch_load(batch_id), str(batch_id)))
-    if attempt == 2:
+    if order == 'pressure':
         variation = random.Random(int(data['config'].get('generation_seed', 0)))
         tie_break = {batch_id: variation.random() for batch_id in sorted(available_batch_ids)}
         batch_ids = sorted(
             available_batch_ids,
             key=lambda batch_id: (-batch_load(batch_id), -teacher_contention(batch_id), tie_break[batch_id]),
         )
-    elif attempt > 2 and len(base_order) > 1:
+    elif order == 'rotate' and len(base_order) > 1:
         seed = int(data['config'].get('generation_seed', 0))
         offset = 1 + (seed % (len(base_order) - 1))
         batch_ids = base_order[offset:] + base_order[:offset]
@@ -333,16 +354,17 @@ def _generate_large_department(data, budget, started):
         scoped['sections'] = [section for section in data['sections'] if section['batch_id'] == batch_id]
         scoped['courses'] = [course for course in data['courses'] if course['batch'] == batch_id]
         scoped['blocked_sessions'] = [*data.get('blocked_sessions', []), *combined_sessions]
-        remaining_weights = [batch_loads[item] + 5 for item in batch_ids[index:]]
-        scoped['config']['time_limit_sec'] = max(
-            1.0, remaining * (batch_loads[batch_id] + 5) / sum(remaining_weights)
-        )
+        # Half of what is left stays available for the bounded repair below;
+        # the first semester has nothing earlier to repair against.
+        scoped['config']['time_limit_sec'] = _subproblem_limit(
+            remaining, len(batch_ids) - index - 1, share=0.5 if scheduled_order else 1.0)
         scoped['config']['feasibility_only'] = True
         scoped['config']['first_feasible'] = True
         idle_mode = scoped['config'].get('constraint_modes', {}).get('section_idle_gap', 'relax_at_scale')
         if idle_mode != 'hard':
             scoped['config'].pop('max_section_idle_minutes', None)
         result = solve(scoped)
+        alone_infeasible = result['status'] == 'INFEASIBLE' and not scoped['blocked_sessions']
         if result['status'] not in ('OPTIMAL', 'FEASIBLE'):
             shared_teacher_batches = [
                 item for item in scheduled_order
@@ -396,6 +418,14 @@ def _generate_large_department(data, budget, started):
             department_name = department.get('name') or department.get('code') or batch['dept']
             target = f"{department_name} {batch.get('semester') or batch_id}"
             timed_out = result['status'] == 'UNKNOWN'
+            if alone_infeasible:
+                return {
+                    **result, 'status': 'INFEASIBLE', 'sessions': [], 'phase': 'decomposed-batches',
+                    'proven_infeasible': True,
+                    'error': (f'{target} cannot be scheduled even with nothing else in the timetable. '
+                              'Review its weekly hours, teachers and active days, or relax a strict rule '
+                              'such as the student idle-gap or daily-minimum rule.'),
+                }
             return {
                 **result, 'sessions': [], 'phase': 'decomposed-batches',
                 'error': (
@@ -594,17 +624,19 @@ def generate_home_first(payload):
                             r['type'] == c['req_room_type'] for r in data['rooms'])]
     started = monotonic()
     budget = float(data['config']['time_limit_sec'])
-    if not 0 < budget <= 300:
-        raise ValueError('Solver time budget must be between 0 and 300 seconds.')
+    # One attempt may receive up to 140/300 of the largest (60-minute) budget.
+    if not 0 < budget <= MAX_ATTEMPT_BUDGET_SECONDS:
+        raise ValueError(f'Solver time budget must be between 0 and {MAX_ATTEMPT_BUDGET_SECONDS} seconds.')
     if len({batches[course['batch']]['dept'] for course in data['courses']}) > 1 \
             and _estimated_session_count(data) >= DECOMPOSE_AFTER_SESSIONS:
-        # The first attempt preserves department-level home-first planning.
-        # Later retries switch to institution-wide semester decomposition so a
-        # department boundary cannot repeatedly trap otherwise sufficient
-        # organization capacity behind an earlier greedy placement.
-        if int(data['config'].get('generation_attempt', 1)) > 1:
-            return _generate_large_department(data, budget, started)
-        return _generate_large_organization(data, budget, started)
+        # Institution-wide semester decomposition first (see
+        # ORGANIZATION_LEVEL_ATTEMPT); department-level home-first planning is
+        # a fallback with a different reservation structure.
+        attempt = int(data['config'].get('generation_attempt', 1))
+        if attempt == ORGANIZATION_LEVEL_ATTEMPT:
+            return _generate_large_organization(data, budget, started)
+        data['config']['batch_order'] = 'pressure' if attempt < ORGANIZATION_LEVEL_ATTEMPT else 'rotate'
+        return _generate_large_department(data, budget, started)
     if len({course['batch'] for course in data['courses']}) > 1 \
             and _estimated_session_count(data) >= DECOMPOSE_DEPARTMENT_AFTER_SESSIONS:
         return _generate_large_department(data, budget, started)

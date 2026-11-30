@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Wand2, ListChecks, CheckCircle2, Download, Pencil, Save, X, Check, Trash2, Info, Square } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Loader2, Wand2, CheckCircle2, Download, Pencil, Save, X, Check, Trash2, Info, Square } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import StatusBanner from './StatusBanner.jsx';
+import StepWizard from './StepWizard.jsx';
+import { useStickyState } from '../hooks/useStickyState.js';
 import { managementApi } from '../management-api.js';
 import { calculateWeeklyCapacity } from '../timetable-capacity.js';
 
@@ -9,7 +11,12 @@ const POLL_MS = 2000;
 // Transient polling failures (network blip, 5xx) are retried; only a persistent
 // outage or an explicit 404 (job expired / service restarted) stops polling.
 const MAX_POLL_FAILURES = 5;
-const GENERATION_STORAGE_KEY_PREFIX = 'irid.timetable-generation.v4';
+const SEARCH_MINUTE_OPTIONS = Array.from({ length: 12 }, (_, index) => (index + 1) * 5);
+// The server keeps the latest generated timetable per data source until it is
+// deleted; this browser copy tracks a running job and covers server outages.
+const GENERATION_STORAGE_KEY_PREFIX = 'irid.timetable-generation.v5';
+// v4 stored the system and manual timetables under one key per user.
+const LEGACY_GENERATION_STORAGE_KEY_PREFIX = 'irid.timetable-generation.v4';
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const displayDays = (rows) => DAY_NAMES.slice(0, rows.reduce((count, row) => Math.max(count, row.dayIndex + 1), 5));
 const SUBJECT_COLORS = [
@@ -42,7 +49,10 @@ const borrowingLabels = (item) => [
 ].filter(Boolean);
 
 const saveGeneration = (key, value) => {
-  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage can be disabled. */ }
+  try { window.localStorage.setItem(key, JSON.stringify(value)); return; } catch { /* Quota or disabled storage. */ }
+  // A whole-institution draft can exceed the browser quota once the previous
+  // timetable is kept as a fallback; keep the newest timetable instead.
+  try { window.localStorage.setItem(key, JSON.stringify({ ...value, previous: undefined })); } catch { /* Storage can be disabled. */ }
 };
 const readGeneration = (key) => {
   try { return JSON.parse(window.localStorage.getItem(key) || 'null'); } catch { return null; }
@@ -338,7 +348,7 @@ async function exportTimetable(rows, audience = 'admin') {
   URL.revokeObjectURL(url);
 }
 
-export default function TimetableGenerator({ catalog, role, onGenerated, dataSource = 'system', storageScope = 'anonymous', institutionName = '' }) {
+export default function TimetableGenerator({ catalog, role, onGenerated, dataSource = 'system', storageScope = 'anonymous', institutionName = '', leadingSteps = [] }) {
   const [status, setStatus] = useState({ pending: false, error: '', success: '', warnings: [], diagnostics: [], attempt: 0, maxAttempts: 3, progress: 0, remainingSeconds: 300 });
   const [generated, setGenerated] = useState(null);
   const [editedRows, setEditedRows] = useState([]);
@@ -348,13 +358,64 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const [viewAudience, setViewAudience] = useState('admin');
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
-  const [showReadiness, setShowReadiness] = useState(false);
+  // Each step has its own address (?step=<id>), so browser Back/Forward and refresh
+  // keep the operator's place; the session copy covers links that drop the query.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [storedStep, setStoredStep] = useStickyState('', `irid.timetable-wizard.v2:${dataSource}:${storageScope}`);
+  const requestedStep = searchParams.get('step') || storedStep;
+  const goToStep = (stepId, { replace = false } = {}) => {
+    setStoredStep(stepId);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('step', stepId);
+      return next;
+    }, { replace });
+  };
   const [confirmed, setConfirmed] = useState(false);
   const [morningStart, setMorningStart] = useState('08:00');
   const [teachingEnd, setTeachingEnd] = useState('17:00');
+  const [searchMinutes, setSearchMinutes] = useState(5);
   const pollTimerRef = useRef(null);
-  const restoredGenerationRef = useRef(false);
-  const generationStorageKey = `${GENERATION_STORAGE_KEY_PREFIX}:${storageScope}`;
+  const restoredGenerationRef = useRef(null);
+  const generationStorageKey = `${GENERATION_STORAGE_KEY_PREFIX}:${dataSource}:${storageScope}`;
+  const aliveRef = useRef(true);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const readStoredGeneration = () => {
+    const current = readGeneration(generationStorageKey);
+    if (current) return current;
+    const legacyKey = `${LEGACY_GENERATION_STORAGE_KEY_PREFIX}:${storageScope}`;
+    const legacy = readGeneration(legacyKey);
+    // Adopt the old shared entry only for the data source it was generated from.
+    if (!legacy?.snapshot || (legacy.snapshot.data_source || 'system') !== dataSource) return null;
+    saveGeneration(generationStorageKey, legacy);
+    clearGeneration(legacyKey);
+    return legacy;
+  };
+  const draftFromServer = (draft) => ({
+    jobId: draft.job_id, snapshot: draft.snapshot, status: 'completed', sessions: draft.sessions,
+    warnings: draft.warnings || [], editedRows: draft.edited_rows ?? undefined, applied: Boolean(draft.applied),
+    synced: true, savedAt: Date.now(),
+  });
+  // Server copy of the shown timetable. `synced` marks a timetable the server
+  // already has, so only browser-only (pre-server) timetables upload in full.
+  const syncDraft = async (saved) => {
+    try {
+      await managementApi.saveTimetableDraft(dataSource, {
+        job_id: saved.jobId, edited_rows: saved.editedRows ?? null, applied: Boolean(saved.applied),
+        ...(saved.synced ? {} : { snapshot: saved.snapshot, sessions: saved.sessions, warnings: saved.warnings || [] }),
+      });
+      const latest = readGeneration(generationStorageKey);
+      if (latest?.jobId === saved.jobId) saveGeneration(generationStorageKey, { ...latest, synced: true });
+      return true;
+    } catch (error) {
+      if (aliveRef.current) {
+        setStatus((current) => ({ ...current, error: error.status === 409 ? error.message
+          : `Saved in this browser only. The server copy could not be updated: ${error.message}` }));
+      }
+      return false;
+    }
+  };
   const departments = catalog.departments || [];
   const departmentAdmin = role === 'department_admin';
   const organizationAdmin = role === 'org_admin' || role === 'owner';
@@ -419,7 +480,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const requirements = [
     { label: 'Departments', count: scopedDepartments.length, ok: scopedDepartments.length > 0, help: 'Select at least one participating department.' },
     { label: 'Teachers', count: scopedTeachers.length, ok: scopedTeachers.length > 0, help: scopedTeachers.length ? (organizationAdmin ? 'Organization-wide faculty pool; cross-department use is marked in light red.' : 'Includes home and approved visiting faculty.') : 'No eligible teacher is available in the selected scope. Create a teacher and approve at least one course.', action: !scopedTeachers.length ? { label: 'Add or edit teachers', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
-    { label: 'Rooms / labs', count: scopedRooms.length, ok: scopedRooms.length > 0, help: scopedRooms.length ? (organizationAdmin ? 'Home departments are prioritized. Another department may use a room only with an active sharing grant.' : 'Includes department rooms and explicitly shared resources.') : 'No active room or lab is available. Add one, or approve a shared resource for this department.', action: !scopedRooms.length ? { label: 'Add or edit rooms', to: '/administration#academic-scheduling', kind: 'room' } : null },
+    { label: 'Rooms / labs', count: scopedRooms.length, ok: scopedRooms.length > 0, help: scopedRooms.length ? (organizationAdmin ? 'Home departments are prioritized. As organization administrator, free rooms and labs of any department are used without sharing requests and marked as borrowed.' : 'Includes department rooms and resources shared with your department only with an active sharing grant.') : 'No active room or lab is available. Add one, or approve a shared resource for this department.', action: !scopedRooms.length ? { label: 'Add or edit rooms', to: '/administration#academic-scheduling', kind: 'room' } : null },
     { label: 'Active semesters / batches', count: activeSemesters.length, ok: activeSemesters.length > 0, help: activeSemesters.length ? 'Active semesters included in this timetable.' : 'No selected department has an active semester. Activate the required semester before generating.', action: !activeSemesters.length ? { label: 'Activate semesters', to: '/semester-scheduling', kind: 'semester' } : null },
     { label: 'Active teacher courses', count: activeCourses.length, ok: activeCourses.length > 0, help: activeCourses.length ? 'Only yearly-enrolled courses explicitly activated for the current semester are included.' : 'No teacher course is active for the selected semester. Edit a teacher, enroll the yearly course, and mark it active.', action: !activeCourses.length ? { label: 'Activate teacher courses', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
     { label: 'Teacher-assigned active courses', count: scopedCourses.length, ok: activeCourses.length > 0 && missingTeacherAssignments === 0, help: missingTeacherAssignments ? `${missingTeacherAssignments} active course(s) still need an approved teacher assignment. Edit a teacher and select each course under primary or secondary course approvals.` : 'Every active course has an approved teacher.', details: missingTeacherCourses.map((course) => `${course.code} — ${course.title} · ${course.departmentName || course.departmentId} · semester ${course.academicLevel}`), action: missingTeacherAssignments ? { label: 'Fix teacher assignments', to: '/administration#academic-scheduling', kind: 'teacher' } : null },
@@ -436,7 +497,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     courses: scopedCourses,
     rooms: scopedRooms,
     sections: catalog.sections || [],
-    organizationAdmin: false,
+    organizationAdmin,
     dayStart: morningStart,
     dayEnd: teachingEnd,
     breakStart,
@@ -446,9 +507,12 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   const capacityTotals = ['lecture', 'lab'].map((type) => {
     const rows = capacityRows.filter((row) => row.type === type);
     const required = rows.reduce((sum, row) => sum + row.required, 0);
-    const total = rows.reduce((maximum, row) => Math.max(maximum, row.total), 0);
+    // Each department's need is met by its own accessible rooms (home + granted),
+    // so the organization figure is the sum of per-department results.
+    const total = rows.reduce((sum, row) => sum + Math.min(row.required, row.total), 0);
+    const shortage = rows.reduce((sum, row) => sum + row.shortage, 0);
     const crossDepartmentNeeded = rows.reduce((sum, row) => sum + row.borrowedNeeded, 0);
-    return { type, required, total, crossDepartmentNeeded, shortage: Math.max(0, required - total) };
+    return { type, required, total, crossDepartmentNeeded, shortage };
   }).filter((row) => row.required > 0);
   const capacityReady = capacityTotals.every((row) => row.shortage === 0);
   const generationReady = ready && capacityReady;
@@ -474,6 +538,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       constraint_modes: { section_daily_minimum: 'hard', section_idle_gap: 'hard' },
       max_section_idle_minutes: 60,
       max_borrow_distance_m: 1500,
+      search_budget_minutes: searchMinutes,
       time_limit_sec: Math.min(300, Math.max(60, selectedDepartmentIds.length * 60)),
       num_workers: 8,
       weights: { borrowed_room_dist: 1, consecutive_days_penalty: 10, teacher_gaps: 0, max_daily_ticks_penalty: 5 },
@@ -545,8 +610,14 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
             setGenerated(completed);
             setEditedRows(timetableRows(completed));
             setEditing(false);
+            setApplied(false);
             setStatus({ pending: false, error: '', success: `Timetable generated (${job.sessions.length} session(s)).`, warnings: job.warnings || [] });
-            saveGeneration(generationStorageKey, { jobId, snapshot, selectedDepartmentIds: selectedIds, catalogSignature: savedCatalogSignature, institutionName, status: 'completed', sessions: job.sessions || [], warnings: job.warnings || [], savedAt: Date.now() });
+            goToStep('review');
+            // The service saves this result as the server draft when the job
+            // completes; if that failed, upload it from here.
+            const completedEntry = { jobId, snapshot, selectedDepartmentIds: selectedIds, catalogSignature: savedCatalogSignature, institutionName, status: 'completed', sessions: job.sessions || [], warnings: job.warnings || [], synced: job.draft_saved !== false, savedAt: Date.now() };
+            saveGeneration(generationStorageKey, completedEntry);
+            if (!completedEntry.synced) await syncDraft(completedEntry);
             await onGenerated?.();
           }
         } else if (job.status === 'failed') {
@@ -562,8 +633,9 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
           setStatus((current) => ({
             ...current, pending: true, error: '', success: '',
             attempt: Number(job.attempt) || current.attempt || 1,
-            maxAttempts: Number(job.max_attempts) || 3,
-            progress: Math.max(0, Math.min(100, Number(job.attempt_progress) || 0)),
+            maxAttempts: Number(job.max_attempts) || current.maxAttempts || 6,
+            // Whole-search progress against the chosen time limit (the job's hard stop).
+            progress: Math.max(0, Math.min(100, Number(job.progress) || 0)),
             remainingSeconds: Math.max(0, Number(job.estimated_remaining_seconds) || 0),
           }));
         }
@@ -592,24 +664,77 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     pollTimerRef.current = setInterval(checkJob, POLL_MS);
   };
 
-  useEffect(() => () => {
-    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+      // Stopping the poll on unmount must also allow the restore effect to run
+      // again; otherwise a remount (React Strict Mode, hot reload) leaves a
+      // running job with no progress checks and the bar frozen.
+      restoredGenerationRef.current = null;
+    };
   }, []);
 
+  // The server draft is the source of truth for the generated timetable; the
+  // browser copy tracks a running job and is the fallback when the server
+  // cannot be reached.
+  const loadSavedGeneration = async (key) => {
+    const local = readStoredGeneration();
+    let server = null;
+    let serverReachable = true;
+    try {
+      server = await managementApi.timetableDraft(dataSource);
+    } catch (error) {
+      if (error.status !== 404) serverReachable = false;
+    }
+    if (!serverReachable) return local;
+    if (server) {
+      const fromServer = draftFromServer(server);
+      const keep = local?.jobId === server.job_id ? { selectedDepartmentIds: local.selectedDepartmentIds, catalogSignature: local.catalogSignature } : {};
+      // A still-running newer job keeps polling and shows the saved timetable meanwhile.
+      const saved = local?.status === 'running' && local.jobId !== server.job_id
+        ? { ...local, previous: fromServer }
+        : { ...fromServer, ...keep };
+      saveGeneration(key, saved);
+      return saved;
+    }
+    const localCompleted = local?.status === 'completed' ? local : local?.previous?.status === 'completed' ? local.previous : null;
+    if (localCompleted?.synced) {
+      // The server no longer has it: it was deleted on another device.
+      const saved = local.status === 'running' ? { ...local, previous: undefined } : null;
+      if (saved) saveGeneration(key, saved); else clearGeneration(key);
+      return saved;
+    }
+    // A timetable saved only in this browser (before server drafts) moves to the server once.
+    if (localCompleted) await syncDraft(localCompleted);
+    return readGeneration(key) || local;
+  };
+
   useEffect(() => {
-    if (restoredGenerationRef.current || !departments.length) return;
-    restoredGenerationRef.current = true;
-    const saved = readGeneration(generationStorageKey);
+    if (restoredGenerationRef.current === generationStorageKey || !departments.length) return;
+    const restoreKey = generationStorageKey;
+    restoredGenerationRef.current = restoreKey;
+    loadSavedGeneration(restoreKey).then((saved) => {
+      if (aliveRef.current && restoredGenerationRef.current === restoreKey) restoreGeneration(saved);
+    });
+  }, [departments, generationStorageKey]);
+
+  const restoreGeneration = (saved) => {
     if (!saved?.jobId || !saved?.snapshot) return;
+    // A finished job opens on its results; a running one on its progress.
+    goToStep(saved.status === 'completed' ? 'review' : 'generate', { replace: true });
     const availableDepartments = new Set(departments.map((item) => item.id));
     const restoredSelected = (saved.selectedDepartmentIds || saved.snapshot.batches?.map((item) => item.dept) || [])
       .filter((id, index, ids) => availableDepartments.has(id) && ids.indexOf(id) === index);
     if (restoredSelected.length) setSelectedDepartmentIds(restoredSelected);
     if (saved.snapshot.config?.day_start_time) setMorningStart(saved.snapshot.config.day_start_time);
+    if (saved.snapshot.config?.search_budget_minutes) setSearchMinutes(Number(saved.snapshot.config.search_budget_minutes));
     if (saved.status === 'completed' && Array.isArray(saved.sessions)) {
       const completed = { sessions: saved.sessions, snapshot: saved.snapshot, institutionName: saved.institutionName ?? institutionName };
       setGenerated(completed);
-      setEditedRows(timetableRows(completed));
+      setEditedRows(Array.isArray(saved.editedRows) ? saved.editedRows : timetableRows(completed));
       setApplied(Boolean(saved.applied));
       setStatus({ pending: false, error: '', success: `Timetable generated (${saved.sessions.length} session(s)).`, warnings: saved.warnings || [] });
       return;
@@ -617,12 +742,21 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     if (saved.previous?.status === 'completed' && Array.isArray(saved.previous.sessions)) {
       const previous = { sessions: saved.previous.sessions, snapshot: saved.previous.snapshot, institutionName: saved.previous.institutionName ?? institutionName };
       setGenerated(previous);
-      setEditedRows(timetableRows(previous));
+      setEditedRows(Array.isArray(saved.previous.editedRows) ? saved.previous.editedRows : timetableRows(previous));
       setApplied(Boolean(saved.previous.applied));
     }
-    setStatus({ pending: true, error: '', success: '', warnings: [], diagnostics: [], attempt: 1, maxAttempts: 3, progress: 0, remainingSeconds: 300 });
+    setStatus({ pending: true, error: '', success: '', warnings: [], diagnostics: [], attempt: 1, maxAttempts: 6, progress: 0, remainingSeconds: (saved.snapshot.config?.search_budget_minutes || 5) * 60 });
     pollJob(saved.jobId, saved.snapshot, restoredSelected, saved.catalogSignature);
-  }, [departments]);
+  };
+
+  const saveEdits = async () => {
+    setEditing(false);
+    const saved = readGeneration(generationStorageKey);
+    if (saved?.status !== 'completed') return;
+    const updated = { ...saved, editedRows, savedAt: Date.now() };
+    saveGeneration(generationStorageKey, updated);
+    await syncDraft(updated);
+  };
 
   const stopGeneration = async () => {
     const jobId = readGeneration(generationStorageKey)?.jobId;
@@ -637,9 +771,9 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
   };
 
   const generate = async () => {
-    setStatus({ pending: true, error: '', success: '', warnings: [], diagnostics: [], attempt: 1, maxAttempts: 3, progress: 0, remainingSeconds: 300 });
+    setStatus({ pending: true, error: '', success: '', warnings: [], diagnostics: [], attempt: 1, maxAttempts: 6, progress: 0, remainingSeconds: searchMinutes * 60 });
     setEditing(false);
-    setApplied(false);
+    // The shown timetable (and whether it is applied) stays until a new one succeeds.
     try {
       if (!timeWindowValid) throw new Error('Day start must be before the break, and teaching end must be after the break. Use 30-minute time boundaries.');
       if (dataSource === 'system' && organizationAdmin) {
@@ -711,9 +845,15 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         })),
       });
       const saved = readGeneration(generationStorageKey);
-      if (saved) saveGeneration(generationStorageKey, { ...saved, applied: true, savedAt: Date.now() });
+      // While a newer job runs, the shown (and now applied) timetable is `previous`.
+      const shown = saved?.status === 'completed' ? saved : saved?.previous;
+      if (shown) {
+        const updated = { ...shown, applied: true, savedAt: Date.now() };
+        saveGeneration(generationStorageKey, saved.status === 'completed' ? updated : { ...saved, previous: updated });
+      }
       setApplied(true);
       setStatus((current) => ({ ...current, success: `Timetable applied. ${result.entriesCreated} class slot(s) are now active${result.entriesReplaced ? ` and ${result.entriesReplaced} previous slot(s) were replaced` : ''}. Teacher dashboards now follow this timetable.` }));
+      if (shown) await syncDraft({ ...shown, applied: true });
       await onGenerated?.();
     } catch (error) {
       setStatus((current) => ({ ...current, error: error.message }));
@@ -721,8 +861,27 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
       setApplying(false);
     }
   };
-  const deleteTimetablePreview = () => {
-    clearGeneration(generationStorageKey);
+  // A generated timetable persists on every device until its owner deletes it
+  // here (FR-TIMETABLE-DRAFT-001); deleting is confirmed and removes the server copy.
+  const deleteTimetable = async () => {
+    if (deleting) return;
+    const saved = readGeneration(generationStorageKey);
+    const shown = saved?.status === 'completed' ? saved : saved?.previous;
+    setDeleting(true);
+    try {
+      await managementApi.deleteTimetableDraft(dataSource, shown?.jobId);
+    } catch (error) {
+      if (error.status !== 404) {
+        setDeleting(false);
+        setConfirmingDelete(false);
+        setStatus((current) => ({ ...current, success: '', error: `The timetable was not deleted. ${error.message}` }));
+        return;
+      }
+    }
+    if (saved?.status === 'running') saveGeneration(generationStorageKey, { ...saved, previous: undefined });
+    else clearGeneration(generationStorageKey);
+    setDeleting(false);
+    setConfirmingDelete(false);
     setGenerated(null);
     setEditedRows([]);
     setEditBackup([]);
@@ -731,137 +890,173 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
     setStatus((current) => ({
       ...current,
       error: '',
+      warnings: [],
       success: applied
-        ? 'Generated timetable removed from this page. The applied timetable remains active.'
-        : 'Generated timetable removed from this page.',
+        ? 'Generated timetable deleted. The applied timetable remains active.'
+        : 'Generated timetable deleted.',
     }));
   };
 
-  return (
-    <section className="flat-card p-lg space-y-md" aria-labelledby="timetable-generator-title">
-      <div>
-        <h3 id="timetable-generator-title" className="text-label-lg text-on-surface">Auto-generate timetable</h3>
-        <p className="text-body-sm text-on-surface-muted mt-xs">
-          Runs the constraint solver over existing departments, teachers, rooms, semesters and courses.
-          Large institution-wide schedules can take up to five minutes; you can leave this page while it runs.
-        </p>
-        {/* A28: readiness and step position come before the inputs on every width. */}
-        <ol className="mt-sm flex flex-wrap gap-x-md gap-y-xs text-caption text-on-surface-muted" aria-label="Generation steps">
-          {['Check inputs', 'Set teaching day', 'Generate', generatedRows.length ? 'Review and apply (current)' : 'Review and apply'].map((step, index) => <li key={step}>{index + 1}. {step}</li>)}
-        </ol>
-        <div role="status" className={`mt-sm flex flex-wrap items-center justify-between gap-sm rounded-md border-l-4 px-md py-sm text-body-sm ${generationReady ? 'border-status-success bg-surface-base' : 'border-status-warning bg-status-warning-bg'}`}>
-          <span><strong>{generationReady ? 'Ready to generate.' : `Fix ${requirements.filter((item) => !item.ok).length} input group${requirements.filter((item) => !item.ok).length === 1 ? '' : 's'} before generating.`}</strong> {requirements.filter((item) => item.ok).length} of {requirements.length} input groups ready.</span>
-          <button type="button" onClick={() => setShowReadiness(true)} className="min-h-[40px] rounded-md px-sm font-semibold text-primary underline">{showReadiness ? 'Checklist open below' : 'Show checklist'}</button>
+  // Wizard steps owned by the generator; the page and workspace prepend their own.
+  const resultsVisible = status.pending || generatedRows.length > 0;
+  // `issue` is the real completion state (shown in the step bar and on Generate);
+  // `blocker` stops Next, but is relaxed while results are shown so they stay reachable.
+  const scopeIssue = selectedDepartmentIds.length === 0 ? 'Select at least one department.' : !timeWindowValid ? 'Fix the teaching day times.' : '';
+  const checkIssue = !generationReady ? 'Fix the items marked in red.' : !confirmed ? 'Tick the confirmation box at the bottom.' : '';
+  const scopeBlocker = resultsVisible ? '' : scopeIssue && `${scopeIssue} Then continue.`;
+  const checkBlocker = resultsVisible ? '' : checkIssue && `${checkIssue} Then continue.`;
+  const scopeStepIndex = leadingSteps.length;
+  const generateNeeds = scopeIssue ? { stepId: 'scope', number: scopeStepIndex + 1, title: 'Departments & hours', issue: scopeIssue }
+    : checkIssue ? { stepId: 'check', number: scopeStepIndex + 2, title: 'Check resources', issue: checkIssue } : null;
+  const generateBlocked = status.pending || !timeWindowValid || selectedDepartmentIds.length === 0 || !generationReady || !confirmed;
+  const scopeStep = <>
+        {departmentAdmin ? <div className="rounded-md bg-primary-soft p-md text-body-sm"><span className="block text-caption font-semibold uppercase tracking-wider text-primary">Department scope</span><span className="font-semibold">{departments.map((item) => `${item.code} — ${item.name}`).join(', ') || 'No assigned department'}</span></div> : <fieldset className="space-y-xs"><legend className="text-label-md">Departments to generate</legend><details className="relative"><summary className="input-flat flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-md px-md py-sm"><span>{selectedDepartmentIds.length === departments.length && departments.length ? `All departments (${departments.length})` : `${selectedDepartmentIds.length} department(s) selected`}</span><span aria-hidden="true">⌄</span></summary><div className="absolute z-20 mt-xs max-h-72 w-full overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-sm shadow-lg"><label className="flex min-h-[44px] items-center gap-sm px-sm font-semibold"><input type="checkbox" checked={departments.length > 0 && selectedDepartmentIds.length === departments.length} onChange={(event) => setSelectedDepartmentIds(event.target.checked ? departments.map((item) => item.id) : [])} />Select all departments</label>{departments.map((department) => <label key={department.id} className="flex min-h-[44px] items-center gap-sm px-sm"><input type="checkbox" checked={selected.has(department.id)} onChange={(event) => setSelectedDepartmentIds((current) => event.target.checked ? [...current, department.id] : current.filter((id) => id !== department.id))} />{department.code} — {department.name}</label>)}</div></details></fieldset>}
+        <div className="grid gap-md rounded-md border border-border-subtle bg-surface-base p-md sm:grid-cols-3">
+          <label className="space-y-xs text-label-md"><span>Morning classes start</span><input type="time" step="1800" className="input-flat min-h-[44px] w-full rounded-md px-md" value={morningStart} onChange={(event) => setMorningStart(event.target.value)} disabled={status.pending || !canEditDayWindow} /></label>
+          <label className="space-y-xs text-label-md"><span>Teaching day ends</span><input type="time" step="1800" className="input-flat min-h-[44px] w-full rounded-md px-md" value={teachingEnd} onChange={(event) => setTeachingEnd(event.target.value)} disabled={status.pending || !canEditDayWindow} /></label>
+          <div className="text-body-sm"><span className="block text-label-md">Daily schedule rules</span><p className="mt-xs text-on-surface-muted">Break: {displayTime(minutesFromTime(breakStart))}–{displayTime(minutesFromTime(breakEnd))}. Teaching ends at {displayTime(minutesFromTime(teachingEnd))}; no session may overlap the break.</p>{!timeWindowValid && <p role="alert" className="mt-xs font-semibold text-status-error">Start must be before the break and end must be after it.</p>}{canEditDayWindow && dataSource === 'system' && <p className="mt-xs text-caption text-on-surface-muted">These times are saved as institution settings when generation starts.</p>}{dataSource === 'manual' && <p className="mt-xs text-caption text-on-surface-muted">Edit these times in the Teaching day step; they are saved with your workspace.</p>}</div>
         </div>
-        {dataSource === 'system' && <Link to="/administration#academic-scheduling" onClick={() => openAcademicFix('teacher')} className="btn-secondary mt-md inline-flex min-h-[44px] items-center gap-sm rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Configure teacher time preferences</Link>}
-      </div>
-      {departmentAdmin ? <div className="rounded-md bg-primary-soft p-md text-body-sm"><span className="block text-caption font-semibold uppercase tracking-wider text-primary">Department scope</span><span className="font-semibold">{departments.map((item) => `${item.code} — ${item.name}`).join(', ') || 'No assigned department'}</span></div> : <fieldset className="space-y-xs"><legend className="text-label-md">Departments to generate</legend><details className="relative"><summary className="input-flat flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-md px-md py-sm"><span>{selectedDepartmentIds.length === departments.length && departments.length ? `All departments (${departments.length})` : `${selectedDepartmentIds.length} department(s) selected`}</span><span aria-hidden="true">⌄</span></summary><div className="absolute z-20 mt-xs max-h-72 w-full overflow-y-auto rounded-md border border-border-subtle bg-surface-elevated p-sm shadow-lg"><label className="flex min-h-[44px] items-center gap-sm px-sm font-semibold"><input type="checkbox" checked={departments.length > 0 && selectedDepartmentIds.length === departments.length} onChange={(event) => setSelectedDepartmentIds(event.target.checked ? departments.map((item) => item.id) : [])} />Select all departments</label>{departments.map((department) => <label key={department.id} className="flex min-h-[44px] items-center gap-sm px-sm"><input type="checkbox" checked={selected.has(department.id)} onChange={(event) => setSelectedDepartmentIds((current) => event.target.checked ? [...current, department.id] : current.filter((id) => id !== department.id))} />{department.code} — {department.name}</label>)}</div></details></fieldset>}
-      <div className="grid gap-md rounded-md border border-border-subtle bg-surface-base p-md sm:grid-cols-3">
-        <label className="space-y-xs text-label-md"><span>Morning classes start</span><input type="time" step="1800" className="input-flat min-h-[44px] w-full rounded-md px-md" value={morningStart} onChange={(event) => setMorningStart(event.target.value)} disabled={status.pending || !canEditDayWindow} /></label>
-        <label className="space-y-xs text-label-md"><span>Teaching day ends</span><input type="time" step="1800" className="input-flat min-h-[44px] w-full rounded-md px-md" value={teachingEnd} onChange={(event) => setTeachingEnd(event.target.value)} disabled={status.pending || !canEditDayWindow} /></label>
-        <div className="text-body-sm"><span className="block text-label-md">Daily schedule rules</span><p className="mt-xs text-on-surface-muted">Break: {displayTime(minutesFromTime(breakStart))}–{displayTime(minutesFromTime(breakEnd))}. Teaching ends at {displayTime(minutesFromTime(teachingEnd))}; no session may overlap the break.</p>{!timeWindowValid && <p role="alert" className="mt-xs font-semibold text-status-error">Start must be before the break and end must be after it.</p>}{canEditDayWindow && dataSource === 'system' && <p className="mt-xs text-caption text-on-surface-muted">These times are saved as institution settings when generation starts.</p>}{dataSource === 'manual' && <p className="mt-xs text-caption text-on-surface-muted">Edit these times under Institution day settings in the workspace above; they are saved with it.</p>}</div>
-      </div>
-      {status.error && <StatusBanner type="error" message={status.error} onDismiss={() => setStatus((s) => ({ ...s, error: '' }))} />}
-      {status.error && status.diagnostics?.length > 0 && <section className="rounded-md border border-status-error-border bg-surface-base p-md" aria-labelledby="timetable-repair-title">
-        <h4 id="timetable-repair-title" className="font-semibold text-on-surface">How to resolve this</h4>
-        <div className="mt-sm grid gap-sm md:grid-cols-3">
-          {status.diagnostics.map((diagnostic) => <div key={`${diagnostic.kind}-${diagnostic.title}`} className="rounded-md border border-border-subtle p-sm">
-            <p className="text-body-sm font-semibold text-on-surface">{diagnostic.title}</p>
-            <p className="mt-xs text-caption text-on-surface-muted">{diagnostic.message}</p>
-            <Link to={diagnostic.path} onClick={() => diagnostic.editor && openAcademicFix(diagnostic.editor)} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">Open settings</Link>
-          </div>)}
-        </div>
-      </section>}
-      {status.success && <StatusBanner type="success" message={status.success} onDismiss={() => setStatus((s) => ({ ...s, success: '' }))} />}
-      {status.pending && <div className="rounded-md border border-primary/30 bg-primary-soft p-md" role="status" aria-live="polite">
-        <div className="flex flex-wrap items-center justify-between gap-sm text-body-sm">
-          <span className="font-semibold text-on-surface">Generation attempt {status.attempt || 1} of {status.maxAttempts || 3}</span>
-          <span className="flex items-center gap-sm text-on-surface-muted">{status.stopping ? 'Stopping…' : `${status.progress || 0}% · up to ${Math.ceil((status.remainingSeconds || 0) / 60)} min remaining`}
-            <button type="button" onClick={stopGeneration} disabled={status.stopping} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error disabled:opacity-50"><Square className="h-4 w-4" aria-hidden="true" />{status.stopping ? 'Stopping…' : 'Stop generation'}</button>
-          </span>
-        </div>
-        <progress className="mt-sm h-2 w-full accent-primary" value={status.progress || 0} max="100" aria-label={`Timetable generation attempt ${status.attempt || 1} progress`} />
-        <p className="mt-xs text-caption text-on-surface-muted">Three full attempts share a predictable five-minute maximum search budget. Failed attempts retry automatically with a different scheduling order. You may close this tab and return.</p>
-      </div>}
-      {reviewWarnings.length > 0 && <section className="rounded-lg border-l-2 border-status-info-border bg-status-info-bg px-md py-sm text-status-info" role="status" aria-live="polite" aria-labelledby="generation-review-title">
-        <div className="flex items-start gap-sm">
-          <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <div className="min-w-0">
-            <h4 id="generation-review-title" className="text-body-sm font-semibold">Generated successfully — review optional preferences</h4>
-            <p className="mt-xs text-caption">Every required session passed the hard-constraint validator. These items do not prevent applying the timetable:</p>
-            <ul className="mt-xs list-disc space-y-xs pl-lg text-body-sm">
-              {reviewWarnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning.replace(/^\[[A-Z]+\]\s*/, '')}</li>)}
-            </ul>
+    {dataSource === 'system' && <div><Link to="/administration#academic-scheduling" onClick={() => openAcademicFix('teacher')} className="btn-secondary inline-flex min-h-[44px] items-center gap-sm rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Configure teacher time preferences</Link></div>}
+  </>;
+  const checkStep = <>
+          <div role="status" className={`flex flex-wrap items-center justify-between gap-sm rounded-md border-l-4 px-md py-sm text-body-sm ${generationReady ? 'border-status-success bg-surface-base' : 'border-status-warning bg-status-warning-bg'}`}>
+            <span><strong>{generationReady ? 'Ready to generate.' : `Fix ${requirements.filter((item) => !item.ok).length} input group${requirements.filter((item) => !item.ok).length === 1 ? '' : 's'} before generating.`}</strong> {requirements.filter((item) => item.ok).length} of {requirements.length} input groups ready.</span>
           </div>
-        </div>
-      </section>}
-      <div className="rounded-lg border border-border-subtle bg-surface-base p-md"><button type="button" onClick={() => setShowReadiness((value) => !value)} className="flex min-h-[44px] w-full items-center gap-sm text-left font-semibold"><ListChecks className="h-5 w-5 text-primary" aria-hidden="true" />Before generating: verify required resources<span className="ml-auto text-caption text-primary">{showReadiness ? 'Hide checklist' : 'Show checklist'}</span></button>{showReadiness && <div className="mt-md space-y-sm border-t border-border-subtle pt-md">{requirements.map(({ label, count, help, ok, details, action }) => <div key={label} className={`flex items-start gap-sm rounded-md p-sm text-body-sm ${ok ? '' : 'border border-status-error-border bg-status-error-bg'}`}><CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${ok ? 'text-status-success' : 'text-status-error'}`} aria-hidden="true" /><div className="min-w-0 flex-1"><span className="font-semibold">{label}: {count}</span><p className="text-caption text-on-surface-muted">{help}</p>{details?.length > 0 && <ul className="mt-xs list-disc space-y-xs pl-lg text-caption text-on-surface">{details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}{action && <Link to={action.to} onClick={() => openAcademicFix(action.kind)} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">{action.label}</Link>}</div></div>)}
-        {capacityRows.length > 0 && <section className={`rounded-md border p-sm ${capacityReady ? 'border-border-subtle' : 'border-status-error-border bg-status-error-bg'}`} aria-labelledby="weekly-capacity-title">
-          <div className="flex flex-wrap items-start justify-between gap-sm"><div><h4 id="weekly-capacity-title" className="font-semibold text-on-surface">Weekly room and lab hours</h4><p className="text-caption text-on-surface-muted">Required course-session hours must fit available hours. Home resources are used first; organization resources cover the remaining need across all five working days, including Friday.</p></div><span className={`rounded-full px-sm py-xs text-caption font-semibold ${capacityReady ? 'bg-status-success-bg text-status-success' : 'bg-status-error-bg text-status-error'}`}>{capacityReady ? 'Capacity available' : 'Capacity shortage'}</span></div>
-          <div className="mt-sm grid gap-sm sm:grid-cols-2">{capacityTotals.map((row) => <div key={`total-${row.type}`} className="rounded-md border border-border-subtle bg-surface-raised p-sm"><p className="text-caption font-semibold uppercase tracking-wide text-on-surface-muted">Organization {row.type} hours</p><p className="mt-xs text-body-sm text-on-surface"><span className="font-semibold">{row.required.toFixed(1)} h required</span> / {row.total.toFixed(1)} h accommodated</p><p className={`mt-xs text-caption font-medium ${row.shortage > 0 ? 'text-status-error' : 'text-status-success'}`}>{row.shortage > 0 ? `${row.shortage.toFixed(1)} additional hours required` : `${(row.total - row.required).toFixed(1)} hours remain available`}{row.crossDepartmentNeeded > 0 ? ` · ${row.crossDepartmentNeeded.toFixed(1)} h assigned through cross-department borrowing` : ''}</p></div>)}</div>
-          <div className="mt-sm overflow-x-auto" tabIndex="0" aria-label="Weekly room and lab capacity comparison"><table className="w-full min-w-[760px] text-left text-caption"><thead><tr className="border-b border-border-subtle text-on-surface-muted"><th className="p-xs">Department</th><th className="p-xs">Resource</th><th className="p-xs text-right">Required</th><th className="p-xs text-right">Home</th><th className="p-xs text-right">Borrowable</th><th className="p-xs text-right">Total</th><th className="p-xs text-right">Result</th></tr></thead><tbody>{capacityRows.map((row) => <tr key={`${row.departmentId}-${row.type}`} className="border-b border-border-subtle last:border-0"><td className="p-xs font-medium text-on-surface">{row.departmentName}</td><td className="p-xs capitalize">{row.type}</td><td className="p-xs text-right">{row.required.toFixed(1)} h</td><td className="p-xs text-right">{row.home.toFixed(1)} h</td><td className="p-xs text-right">{row.borrowedAvailable.toFixed(1)} h</td><td className="p-xs text-right">{row.total.toFixed(1)} h</td><td className={`p-xs text-right font-semibold ${row.shortage > 0 ? 'text-status-error' : 'text-status-success'}`}>{row.shortage > 0 ? `${row.shortage.toFixed(1)} h short` : row.borrowedNeeded > 0 ? `${row.borrowedNeeded.toFixed(1)} h borrowed` : 'Home fits'}</td></tr>)}</tbody></table></div>
-          {!capacityReady && <Link to="/administration#academic-scheduling" onClick={() => openAcademicFix('room')} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">Add or edit rooms and labs</Link>}
+        <div className="space-y-sm rounded-lg border border-border-subtle bg-surface-base p-md">{requirements.map(({ label, count, help, ok, details, action }) => <div key={label} className={`flex items-start gap-sm rounded-md p-sm text-body-sm ${ok ? '' : 'border border-status-error-border bg-status-error-bg'}`}><CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${ok ? 'text-status-success' : 'text-status-error'}`} aria-hidden="true" /><div className="min-w-0 flex-1"><span className="font-semibold">{label}: {count}</span><p className="text-caption text-on-surface-muted">{help}</p>{details?.length > 0 && <ul className="mt-xs list-disc space-y-xs pl-lg text-caption text-on-surface">{details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}{action && <Link to={action.to} onClick={() => openAcademicFix(action.kind)} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">{action.label}</Link>}</div></div>)}
+          {capacityRows.length > 0 && <section className={`rounded-md border p-sm ${capacityReady ? 'border-border-subtle' : 'border-status-error-border bg-status-error-bg'}`} aria-labelledby="weekly-capacity-title">
+            <div className="flex flex-wrap items-start justify-between gap-sm"><div><h4 id="weekly-capacity-title" className="font-semibold text-on-surface">Weekly room and lab hours</h4><p className="text-caption text-on-surface-muted">Required course-session hours must fit available hours. Home resources are used first; organization resources cover the remaining need across all five working days, including Friday.</p></div><span className={`rounded-full px-sm py-xs text-caption font-semibold ${capacityReady ? 'bg-status-success-bg text-status-success' : 'bg-status-error-bg text-status-error'}`}>{capacityReady ? 'Capacity available' : 'Capacity shortage'}</span></div>
+            <div className="mt-sm grid gap-sm sm:grid-cols-2">{capacityTotals.map((row) => <div key={`total-${row.type}`} className="rounded-md border border-border-subtle bg-surface-raised p-sm"><p className="text-caption font-semibold uppercase tracking-wide text-on-surface-muted">Organization {row.type} hours</p><p className="mt-xs text-body-sm text-on-surface"><span className="font-semibold">{row.required.toFixed(1)} h required</span> / {row.total.toFixed(1)} h accommodated</p><p className={`mt-xs text-caption font-medium ${row.shortage > 0 ? 'text-status-error' : 'text-status-success'}`}>{row.shortage > 0 ? `${row.shortage.toFixed(1)} additional hours required` : 'All required hours fit'}{row.crossDepartmentNeeded > 0 ? ` · ${row.crossDepartmentNeeded.toFixed(1)} h assigned through cross-department borrowing` : ''}</p></div>)}</div>
+            <div className="mt-sm overflow-x-auto" tabIndex="0" aria-label="Weekly room and lab capacity comparison"><table className="w-full min-w-[760px] text-left text-caption"><thead><tr className="border-b border-border-subtle text-on-surface-muted"><th className="p-xs">Department</th><th className="p-xs">Resource</th><th className="p-xs text-right">Required</th><th className="p-xs text-right">Home</th><th className="p-xs text-right">Borrowable</th><th className="p-xs text-right">Total</th><th className="p-xs text-right">Result</th></tr></thead><tbody>{capacityRows.map((row) => <tr key={`${row.departmentId}-${row.type}`} className="border-b border-border-subtle last:border-0"><td className="p-xs font-medium text-on-surface">{row.departmentName}</td><td className="p-xs capitalize">{row.type}</td><td className="p-xs text-right">{row.required.toFixed(1)} h</td><td className="p-xs text-right">{row.home.toFixed(1)} h</td><td className="p-xs text-right">{row.borrowedAvailable.toFixed(1)} h</td><td className="p-xs text-right">{row.total.toFixed(1)} h</td><td className={`p-xs text-right font-semibold ${row.shortage > 0 ? 'text-status-error' : 'text-status-success'}`}>{row.shortage > 0 ? `${row.shortage.toFixed(1)} h short` : row.borrowedNeeded > 0 ? `${row.borrowedNeeded.toFixed(1)} h borrowed` : 'Home fits'}</td></tr>)}</tbody></table></div>
+            {!capacityReady && <Link to="/administration#academic-scheduling" onClick={() => openAcademicFix('room')} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">Add or edit rooms and labs</Link>}
+          </section>}
+          <label className="mt-md flex items-start gap-sm border-t border-border-subtle pt-md text-body-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-4 w-4" /><span>I verified these resources and understand the generator will create timetable sessions from the current catalog.</span></label></div>
+  </>;
+  const generateStep = <>
+    <p className="text-body-sm text-on-surface-muted">Runs the constraint solver over the checked departments, teachers, rooms, semesters and courses using the organization timetable rules. You can leave this page while it runs.</p>
+        <label className="block max-w-sm space-y-xs rounded-md border border-primary/30 bg-primary-soft p-md text-label-md"><span className="font-semibold">Search time limit</span><select className="input-flat min-h-[44px] w-full rounded-md px-md" value={searchMinutes} onChange={(event) => setSearchMinutes(Number(event.target.value))} disabled={status.pending}>{SEARCH_MINUTE_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes{minutes === 5 ? ' (default)' : ''}</option>)}</select><span className="block text-caption font-normal text-on-surface-muted">Longer searches fit large timetables better. If the limit is reached, generation stops with a clear time-out message.</span></label>
+        <button
+          type="button"
+          onClick={() => { if (!generateBlocked) generate(); }}
+          disabled={generateBlocked}
+          className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center gap-sm disabled:opacity-50"
+        >
+          {status.pending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
+          {status.pending ? 'Generating…' : 'Generate timetable'}
+        </button>
+    {generateBlocked && !status.pending && generateNeeds && <div role="status" className="flex flex-wrap items-center gap-sm rounded-md border-l-4 border-status-warning bg-status-warning-bg px-md py-sm text-body-sm">
+      <span><strong>Generate is not available yet.</strong> Step {generateNeeds.number} ({generateNeeds.title}): {generateNeeds.issue}</span>
+      <button type="button" onClick={() => goToStep(generateNeeds.stepId)} className="btn-secondary min-h-[44px] rounded-md px-md">Go to Step {generateNeeds.number}: {generateNeeds.title}</button>
+    </div>}
+        {status.error && <StatusBanner type="error" message={status.error} onDismiss={() => setStatus((s) => ({ ...s, error: '' }))} />}
+        {status.error && status.diagnostics?.length > 0 && <section className="rounded-md border border-status-error-border bg-surface-base p-md" aria-labelledby="timetable-repair-title">
+          <h4 id="timetable-repair-title" className="font-semibold text-on-surface">How to resolve this</h4>
+          <div className="mt-sm grid gap-sm md:grid-cols-3">
+            {status.diagnostics.map((diagnostic) => <div key={`${diagnostic.kind}-${diagnostic.title}`} className="rounded-md border border-border-subtle p-sm">
+              <p className="text-body-sm font-semibold text-on-surface">{diagnostic.title}</p>
+              <p className="mt-xs text-caption text-on-surface-muted">{diagnostic.message}</p>
+              <Link to={diagnostic.path} onClick={() => diagnostic.editor && openAcademicFix(diagnostic.editor)} className="btn-secondary mt-sm inline-flex min-h-[40px] items-center rounded-md px-md">Open settings</Link>
+            </div>)}
+          </div>
         </section>}
-        <label className="mt-md flex items-start gap-sm border-t border-border-subtle pt-md text-body-sm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 h-4 w-4" /><span>I verified these resources and understand the generator will create timetable sessions from the current catalog.</span></label></div>}</div>
-      <button
-        type="button"
-        onClick={() => { if (!showReadiness) { setShowReadiness(true); return; } if (generationReady && confirmed) generate(); }}
-        disabled={status.pending || !timeWindowValid || selectedDepartmentIds.length === 0 || (showReadiness && (!generationReady || !confirmed))}
-        className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center gap-sm disabled:opacity-50"
-      >
-        {status.pending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Wand2 className="w-4 h-4" aria-hidden="true" />}
-        {status.pending ? 'Generating…' : 'Generate timetable'}
-      </button>
-      {generatedRows.length > 0 && <section className="space-y-sm" aria-labelledby="generated-timetable-title">
-        <div className="flex flex-wrap items-center justify-between gap-sm">
-          <div><h4 id="generated-timetable-title" className="font-semibold">Generated timetable</h4><p className="text-caption text-on-surface-muted">{generatedRows.length} weekly session(s), organized by department, semester, and section.</p></div>
-          <div className="flex flex-wrap gap-sm">
-            <button type="button" onClick={deleteTimetablePreview} title="Remove this generated preview from the page. Applied timetable entries are not deleted." className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error"><Trash2 className="h-4 w-4" aria-hidden="true" />Delete timetable</button>
-            {editing ? <><button type="button" onClick={() => setEditing(false)} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Save className="h-4 w-4" aria-hidden="true" />Save edits</button><button type="button" onClick={cancelEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><X className="h-4 w-4" aria-hidden="true" />Cancel</button></> : <button type="button" onClick={startEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Edit timetable</button>}
-            {[['admin', 'Admin Excel', 'With cross-department borrowing details in red'], ['student', 'Student Excel', 'Clean copy for students: no borrowing details']].map(([audience, label, hint]) => <button key={audience} type="button" onClick={() => downloadExcel(audience)} disabled={Boolean(exporting) || editing} title={editing ? 'Save or cancel edits before exporting' : hint} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
-              {exporting === audience ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-              {exporting === audience ? 'Preparing Excel…' : label}
-            </button>)}
-            {dataSource === 'system' && <button type="button" onClick={applyTimetable} disabled={applying || editing || applied} title={applied ? 'This generated timetable is already applied' : editing ? 'Save or cancel edits before applying' : 'Persist this generated timetable and assign its slots'} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
-              {applying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
-              {applying ? 'Applying…' : applied ? 'Timetable applied' : 'Apply timetable'}
-            </button>}
+        {status.pending && <div className="rounded-md border border-primary/30 bg-primary-soft p-md" role="status" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-sm text-body-sm">
+            <span className="font-semibold text-on-surface">Generation attempt {status.attempt || 1} of up to {status.maxAttempts || 6}</span>
+            <span className="flex items-center gap-sm text-on-surface-muted">{status.stopping ? 'Stopping…' : `${status.progress || 0}% of the ${searchMinutes}-minute limit · ${Math.ceil((status.remainingSeconds || 0) / 60)} min left`}
+              <button type="button" onClick={stopGeneration} disabled={status.stopping} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error disabled:opacity-50"><Square className="h-4 w-4" aria-hidden="true" />{status.stopping ? 'Stopping…' : 'Stop generation'}</button>
+            </span>
           </div>
-        </div>
-        {!editing && <div role="radiogroup" aria-label="Timetable view" className="flex flex-wrap items-center gap-sm">
-          <span className="text-label-md">View:</span>
-          {[['admin', 'Admin (with borrowing details)'], ['student', 'Student']].map(([value, label]) => <label key={value} className="flex min-h-[44px] items-center gap-xs"><input type="radio" name="timetable-view" value={value} checked={viewAudience === value} onChange={() => setViewAudience(value)} />{label}</label>)}
+          <progress className="mt-sm h-2 w-full accent-primary" value={status.progress || 0} max="100" aria-label={`Timetable search progress, ${status.progress || 0}% of the ${searchMinutes}-minute limit`} />
+          <p className="mt-xs text-caption text-on-surface-muted">Generation stops automatically when the {searchMinutes}-minute limit is reached. Failed attempts retry automatically with a different scheduling order and the time still left. You may close this tab and return.</p>
         </div>}
-        {!editing && <WeeklyTimetableGrid rows={viewAudience === 'student' ? studentTimetableRows(generatedRows) : generatedRows} />}
-        {viewAudience === 'admin' && generatedRows.some((row) => row.borrowed) && <p className="rounded-md border border-red-200 bg-red-50 px-md py-sm text-body-sm text-red-900"><span className="font-semibold">Cross-department borrowing:</span> each light-red entry identifies exactly whether its course, teacher, room, or lab was borrowed and names the owning department.</p>}
-        {viewAudience === 'admin' && generatedRows.some((row) => row.borrowed) && <div className="grid gap-xs sm:grid-cols-2" aria-label="Borrowed cross-department resources">
-          {generatedRows.filter((row) => row.borrowed).map((row) => <div key={`borrowed-${row.sourceIndex}`} className="rounded-md border border-red-200 bg-red-50 px-sm py-xs text-caption text-red-950">
-            <span className="font-semibold">{row.course}</span>
-            <ul className="mt-1 list-disc space-y-0.5 pl-lg">{borrowingLabels(row).map((label) => <li key={label}>{label}</li>)}</ul>
-          </div>)}
-        </div>}
-        <h5 className="font-semibold">Editable session details</h5>
-        <div className="max-h-96 overflow-auto rounded-md border border-border-subtle">
-          <table className="w-full min-w-[1080px] text-left text-body-sm">
-            <thead className="sticky top-0 z-10 bg-surface-elevated"><tr><th className="p-sm">Department</th><th>Semester</th><th>Section</th><th>Day</th><th>Start</th><th>End</th><th>Course</th><th>Teacher</th><th>Room</th></tr></thead>
-            <tbody>{generatedRows.map((row) => {
-              const color = subjectColor(row.course);
-              const editClass = 'min-h-[40px] w-full min-w-24 rounded-md border border-border-subtle bg-surface-base px-sm';
-              return <tr key={row.sourceIndex} className="border-t border-border-subtle">
-                <td className="p-sm">{row.department}</td>
-                <td>{row.semester}</td>
-                <td>{row.section}</td>
-                <td>{editing ? <select aria-label={`Day for ${row.course}`} className={editClass} value={row.day} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'day', event.target.value)}>{DAY_NAMES.map((day) => <option key={day}>{day}</option>)}</select> : row.day}</td>
-                <td>{editing ? <input aria-label={`Start time for ${row.course}`} type="time" step="1800" className={editClass} value={row.start} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'start', event.target.value)} /> : row.start}</td>
-                <td>{editing ? <input aria-label={`End time for ${row.course}`} type="time" step="1800" className={editClass} value={row.end} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'end', event.target.value)} /> : row.end}</td>
-                <td><><span className="inline-flex min-h-[36px] items-center rounded-md border px-sm py-xs font-semibold text-slate-900" style={{ backgroundColor: color.background, borderColor: color.border }}>{row.course}</span>{row.borrowedCourse && row.courseDepartment ? <span className="block text-caption font-semibold text-red-900">Course borrowed from {row.courseDepartment}</span> : null}</></td>
-                <td>{row.teacher}{row.crossDepartmentTeacher && row.teacherDepartment ? <span className="block text-caption font-semibold text-red-900">Teacher borrowed from {row.teacherDepartment}</span> : null}</td>
-                <td>{row.room}{row.borrowedRoom && row.roomDepartment ? <span className="block text-caption font-semibold text-red-900">{row.roomType === 'lab' ? 'Lab' : 'Room'} borrowed from {row.roomDepartment}</span> : null}</td>
-              </tr>;
-            })}</tbody>
-          </table>
-        </div>
-      </section>}
+  </>;
+  const reviewStep = <>
+        {status.success && <StatusBanner type="success" message={status.success} onDismiss={() => setStatus((s) => ({ ...s, success: '' }))} />}
+        {reviewWarnings.length > 0 && <section className="rounded-lg border-l-2 border-status-info-border bg-status-info-bg px-md py-sm text-status-info" role="status" aria-live="polite" aria-labelledby="generation-review-title">
+          <div className="flex items-start gap-sm">
+            <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <h4 id="generation-review-title" className="text-body-sm font-semibold">Generated successfully — review optional preferences</h4>
+              <p className="mt-xs text-caption">Every required session passed the hard-constraint validator. These items do not prevent applying the timetable:</p>
+              <ul className="mt-xs list-disc space-y-xs pl-lg text-body-sm">
+                {reviewWarnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning.replace(/^\[[A-Z]+\]\s*/, '')}</li>)}
+              </ul>
+            </div>
+          </div>
+        </section>}
+        {generatedRows.length > 0 && <section className="space-y-sm" aria-labelledby="generated-timetable-title">
+          <div className="flex flex-wrap items-center justify-between gap-sm">
+            <div><h4 id="generated-timetable-title" className="font-semibold">Generated timetable</h4><p className="text-caption text-on-surface-muted">{generatedRows.length} weekly session(s), organized by department, semester, and section.</p></div>
+            <div className="flex flex-wrap gap-sm">
+              <button type="button" onClick={() => setConfirmingDelete(true)} disabled={confirmingDelete || deleting} aria-expanded={confirmingDelete} aria-controls="delete-timetable-confirm" title="Delete this generated timetable from every device. Applied timetable entries are not deleted." className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error disabled:opacity-50"><Trash2 className="h-4 w-4" aria-hidden="true" />Delete timetable</button>
+              {editing ? <><button type="button" onClick={saveEdits} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Save className="h-4 w-4" aria-hidden="true" />Save edits</button><button type="button" onClick={cancelEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><X className="h-4 w-4" aria-hidden="true" />Cancel</button></> : <button type="button" onClick={startEditing} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md"><Pencil className="h-4 w-4" aria-hidden="true" />Edit timetable</button>}
+              {[['admin', 'Admin Excel', 'With cross-department borrowing details in red'], ['student', 'Student Excel', 'Clean copy for students: no borrowing details']].map(([audience, label, hint]) => <button key={audience} type="button" onClick={() => downloadExcel(audience)} disabled={Boolean(exporting) || editing} title={editing ? 'Save or cancel edits before exporting' : hint} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
+                {exporting === audience ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
+                {exporting === audience ? 'Preparing Excel…' : label}
+              </button>)}
+              {dataSource === 'system' && <button type="button" onClick={applyTimetable} disabled={applying || editing || applied} title={applied ? 'This generated timetable is already applied' : editing ? 'Save or cancel edits before applying' : 'Persist this generated timetable and assign its slots'} className="btn-primary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md disabled:opacity-50">
+                {applying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
+                {applying ? 'Applying…' : applied ? 'Timetable applied' : 'Apply timetable'}
+              </button>}
+            </div>
+          </div>
+          {confirmingDelete && <div id="delete-timetable-confirm" role="alertdialog" aria-labelledby="delete-timetable-title" aria-describedby="delete-timetable-text" className="flex flex-wrap items-center gap-sm rounded-md border-l-4 border-status-error bg-status-error-bg px-md py-sm text-body-sm">
+            <p className="min-w-0 flex-1"><strong id="delete-timetable-title">Delete this generated timetable?</strong> <span id="delete-timetable-text">It is kept until you delete it, on every device you use. Deleting cannot be undone.{applied ? ' The applied timetable stays active.' : ''}</span></p>
+            <button type="button" onClick={deleteTimetable} disabled={deleting} className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md text-status-error disabled:opacity-50">{deleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}{deleting ? 'Deleting…' : 'Delete permanently'}</button>
+            <button type="button" autoFocus onClick={() => setConfirmingDelete(false)} disabled={deleting} className="btn-primary inline-flex min-h-[44px] items-center rounded-md px-md disabled:opacity-50">Keep timetable</button>
+          </div>}
+          {!editing && <div role="radiogroup" aria-label="Timetable view" className="flex flex-wrap items-center gap-sm">
+            <span className="text-label-md">View:</span>
+            {[['admin', 'Admin (with borrowing details)'], ['student', 'Student']].map(([value, label]) => <label key={value} className="flex min-h-[44px] items-center gap-xs"><input type="radio" name="timetable-view" value={value} checked={viewAudience === value} onChange={() => setViewAudience(value)} />{label}</label>)}
+          </div>}
+          {!editing && <WeeklyTimetableGrid rows={viewAudience === 'student' ? studentTimetableRows(generatedRows) : generatedRows} />}
+          {viewAudience === 'admin' && generatedRows.some((row) => row.borrowed) && <p className="rounded-md border border-red-200 bg-red-50 px-md py-sm text-body-sm text-red-900"><span className="font-semibold">Cross-department borrowing:</span> each light-red entry identifies exactly whether its course, teacher, room, or lab was borrowed and names the owning department.</p>}
+          {viewAudience === 'admin' && generatedRows.some((row) => row.borrowed) && <div className="grid gap-xs sm:grid-cols-2" aria-label="Borrowed cross-department resources">
+            {generatedRows.filter((row) => row.borrowed).map((row) => <div key={`borrowed-${row.sourceIndex}`} className="rounded-md border border-red-200 bg-red-50 px-sm py-xs text-caption text-red-950">
+              <span className="font-semibold">{row.course}</span>
+              <ul className="mt-1 list-disc space-y-0.5 pl-lg">{borrowingLabels(row).map((label) => <li key={label}>{label}</li>)}</ul>
+            </div>)}
+          </div>}
+          <h5 className="font-semibold">Editable session details</h5>
+          <div className="max-h-96 overflow-auto rounded-md border border-border-subtle">
+            <table className="w-full min-w-[1080px] text-left text-body-sm">
+              <thead className="sticky top-0 z-10 bg-surface-elevated"><tr><th className="p-sm">Department</th><th>Semester</th><th>Section</th><th>Day</th><th>Start</th><th>End</th><th>Course</th><th>Teacher</th><th>Room</th></tr></thead>
+              <tbody>{generatedRows.map((row) => {
+                const color = subjectColor(row.course);
+                const editClass = 'min-h-[40px] w-full min-w-24 rounded-md border border-border-subtle bg-surface-base px-sm';
+                return <tr key={row.sourceIndex} className="border-t border-border-subtle">
+                  <td className="p-sm">{row.department}</td>
+                  <td>{row.semester}</td>
+                  <td>{row.section}</td>
+                  <td>{editing ? <select aria-label={`Day for ${row.course}`} className={editClass} value={row.day} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'day', event.target.value)}>{DAY_NAMES.map((day) => <option key={day}>{day}</option>)}</select> : row.day}</td>
+                  <td>{editing ? <input aria-label={`Start time for ${row.course}`} type="time" step="1800" className={editClass} value={row.start} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'start', event.target.value)} /> : row.start}</td>
+                  <td>{editing ? <input aria-label={`End time for ${row.course}`} type="time" step="1800" className={editClass} value={row.end} onChange={(event) => updateGeneratedRow(row.sourceIndex, 'end', event.target.value)} /> : row.end}</td>
+                  <td><><span className="inline-flex min-h-[36px] items-center rounded-md border px-sm py-xs font-semibold text-slate-900" style={{ backgroundColor: color.background, borderColor: color.border }}>{row.course}</span>{row.borrowedCourse && row.courseDepartment ? <span className="block text-caption font-semibold text-red-900">Course borrowed from {row.courseDepartment}</span> : null}</></td>
+                  <td>{row.teacher}{row.crossDepartmentTeacher && row.teacherDepartment ? <span className="block text-caption font-semibold text-red-900">Teacher borrowed from {row.teacherDepartment}</span> : null}</td>
+                  <td>{row.room}{row.borrowedRoom && row.roomDepartment ? <span className="block text-caption font-semibold text-red-900">{row.roomType === 'lab' ? 'Lab' : 'Room'} borrowed from {row.roomDepartment}</span> : null}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+        </section>}
+    {generatedRows.length === 0 && <div className="space-y-sm rounded-md border border-border-subtle p-md text-body-sm">
+      <p>{status.pending ? 'Generation is still running. The timetable appears here when it finishes.' : 'No timetable has been generated yet.'}</p>
+      <button type="button" onClick={() => goToStep('generate')} className="btn-secondary min-h-[44px] rounded-md px-md">Go to Generate</button>
+    </div>}
+  </>;
+  const wizardSteps = [
+    ...leadingSteps,
+    { id: 'scope', title: 'Departments & hours', description: 'Choose which departments to schedule and the teaching hours.', content: scopeStep, blocker: scopeBlocker, issue: scopeIssue },
+    { id: 'check', title: 'Check resources', description: 'Confirm teachers, rooms, semesters and weekly capacity are ready.', content: checkStep, blocker: checkBlocker, issue: checkIssue },
+    { id: 'generate', title: 'Generate', description: 'Choose the search time and generate. The timetable opens in the next step when it is ready.', content: generateStep,
+      blocker: generatedRows.length ? '' : status.pending ? 'Generation is running; the results open automatically when it finishes.' : 'Generate a timetable to continue.',
+      blockerTone: status.pending ? 'info' : undefined },
+    { id: 'review', title: 'Review & export', description: 'Check the weekly grid, edit sessions, download Excel, or apply the timetable.', content: reviewStep },
+  ];
+  const stepIndex = Math.max(0, wizardSteps.findIndex((step) => step.id === requestedStep));
+
+  return (
+    <section className="flat-card p-lg" aria-label="Timetable generation steps">
+      <StepWizard steps={wizardSteps} index={stepIndex} onIndexChange={(index) => goToStep(wizardSteps[index].id)} label="Timetable generation steps" />
     </section>
   );
 }

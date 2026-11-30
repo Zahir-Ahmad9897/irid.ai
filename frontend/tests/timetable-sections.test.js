@@ -46,7 +46,7 @@ test('generated timetable can be edited and uses stable light subject colors', (
 });
 
 test('successful generation refreshes the timetable product catalog without unmounting its result panel', () => {
-  assert.match(timetableProduct, /onGenerated=\{\(\)=>managementApi\.academicCatalog\(\)\.then\(setCatalog\)\}/);
+  assert.match(timetableProduct, /onGenerated=\{\(\) => managementApi\.academicCatalog\(\)\.then\(setCatalog\)\}/);
   assert.match(generator, /success: `Timetable generated \(\$\{job\.sessions\.length\} session\(s\)\)\.`/);
 });
 
@@ -76,9 +76,12 @@ test('generation reconnects to the same persisted server job after reopening the
 });
 
 test('generation shows bounded automatic retry progress', () => {
-  assert.match(generator, /Generation attempt \{status\.attempt \|\| 1\} of \{status\.maxAttempts \|\| 3\}/);
+  assert.match(generator, /Generation attempt \{status\.attempt \|\| 1\} of up to \{status\.maxAttempts \|\| 6\}/);
   assert.match(generator, /<progress[^>]+value=\{status\.progress \|\| 0\}[^>]+max="100"/);
-  assert.match(generator, /Three full attempts share a predictable five-minute maximum search budget/);
+  assert.match(generator, /Generation stops automatically when the \{searchMinutes\}-minute limit is reached/);
+  assert.match(generator, /progress: Math\.max\(0, Math\.min\(100, Number\(job\.progress\) \|\| 0\)\)/);
+  assert.match(generator, /search_budget_minutes: searchMinutes/);
+  assert.match(generator, /\(index \+ 1\) \* 5/);
   assert.match(generator, /Failed attempts retry automatically with a different scheduling order/);
   assert.match(generator, /estimated_remaining_seconds/);
 });

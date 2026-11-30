@@ -70,6 +70,6 @@ test('printed timetables carry the tenant institution name, never a hardcoded un
 
 test('manual mode keeps one editable source for day settings', () => {
   assert.match(generator, /const canEditDayWindow = dataSource === 'system' && organizationAdmin;/);
-  assert.match(generator, /Edit these times under Institution day settings in the workspace above/);
+  assert.match(generator, /Edit these times in the Teaching day step; they are saved with your workspace\./);
   assert.match(workspace, /max=\{type==='number'\?180:undefined\}/);
 });

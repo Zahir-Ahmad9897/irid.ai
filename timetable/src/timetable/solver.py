@@ -7,6 +7,8 @@ from time import monotonic
 from ortools.sat.python import cp_model
 
 LAB_TICKS = 6  # one three-hour lab at 30-minute resolution
+# CP-SAT probing level for first-feasible solves (0 disables presolve probing).
+FIRST_FEASIBLE_PROBING_LEVEL = 0
 
 
 def get_dist(d1, d2, depts):
@@ -243,8 +245,9 @@ def _solve_once(data):
         if hint:
             model.AddHint(global_start[s['id']], hint['day'] * ticks_per_day + hint['start_tick'])
 
-    # Sibling sessions of the same course must fall on different days
-    for s in sessions:
+    # Rule course.siblings_different_days: a course's sessions for one section
+    # group fall on different days.
+    for s in sessions if config.get('siblings_different_days', True) else []:
         for sibling in s.get('siblings', []):
             if s['id'] < sibling:
                 model.Add(day_var[s['id']] != day_var[sibling])
@@ -253,8 +256,9 @@ def _solve_once(data):
     # consecutive lecture blocks (including different courses) from turning
     # into an unintended two-, three-, or longer-hour teaching session. A lab
     # remains one session whose duration is explicitly three hours.
+    # Rule teacher.once_per_section_per_day (configurable on/off).
     teacher_section_sessions = {}
-    for s in sessions:
+    for s in sessions if config.get('teacher_once_per_section_per_day', True) else []:
         for sec in s['sections']:
             teacher_section_sessions.setdefault((s['teacher'], sec), []).append(s['id'])
     for (teacher, section), grouped_sessions in teacher_section_sessions.items():
@@ -640,6 +644,13 @@ def _solve_once(data):
     solver.parameters.randomize_search = True
     solver.parameters.log_search_progress = False
     solver.parameters.stop_after_first_solution = first_feasible
+    if first_feasible:
+        # Presolve probing dominated first-feasible solves: on a 4-thread
+        # laptop a 12-session semester spent 14.8 s of 16.5 s probing before
+        # search began (search itself took 1.6 s), so tight slices ended
+        # UNKNOWN before searching. Without probing: 4.0 s; a 101-course
+        # department now finds a draft (measured 2026-11-30, OR-Tools 9.14).
+        solver.parameters.cp_model_probing_level = FIRST_FEASIBLE_PROBING_LEVEL
 
     print(f"Model built! Launching CP-SAT solver for {len(sessions)} unique sessions...")
     with interruptible(solver):
