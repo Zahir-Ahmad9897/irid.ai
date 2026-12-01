@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { BookOpenCheck, CheckCircle2, FileCheck2, GraduationCap, Layers3 } from "lucide-react";
 import { academicApi as api } from "../../academic-api.js";
+import { ACTIVITY_ATTRIBUTES, blankRow, cloRowFromTemplate, courseSpecificationPayload, GRADUATE_ATTRIBUTES, KNOWLEDGE_PROFILE, levelsFor, OBE_DOMAINS, PROBLEM_ATTRIBUTES, programReportQuery, programVersionPayload, rowsFromLines } from "../../lib/obeProgramForm.js";
+import RowEditor from "./RowEditor.jsx";
+import ProgramQualityRecords from "./ProgramQualityRecords.jsx";
 
 const inputClass = "input-flat min-h-[46px] w-full rounded-lg px-md";
 const buttonClass = "btn-primary inline-flex min-h-[44px] items-center justify-center rounded-lg px-lg disabled:opacity-50";
@@ -23,16 +26,16 @@ const DEEP_LEARNING_TEMPLATE = Object.freeze({
 
 function useSessionForm(key, initialValue) {
   const [value, setValue] = useState(() => {
-    try { return { ...initialValue, ...JSON.parse(window.sessionStorage.getItem(key) || "null") }; } catch { return initialValue; }
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(key) || "null") || {};
+      // Keep only saved fields whose shape matches (old drafts stored rows as text).
+      const compatible = Object.fromEntries(Object.entries(saved).filter(([field, value]) => field in initialValue && Array.isArray(value) === Array.isArray(initialValue[field])));
+      return { ...initialValue, ...compatible };
+    } catch { return initialValue; }
   });
   useEffect(() => { try { window.sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* Session storage can be disabled. */ } }, [key, value]);
   return [value, setValue];
 }
-const parseRows = (text, columns, label) => text.trim().split(/\r?\n/).filter(Boolean).map((line, index) => {
-  const values = line.split("|").map((value) => value.trim());
-  if (values.length !== columns.length || values.some((value) => !value)) throw new Error(`${label} line ${index + 1} needs: ${columns.join(" | ")}.`);
-  return Object.fromEntries(columns.map((column, offset) => [column, values[offset]]));
-});
 
 function Field({ label, hint, ...props }) {
   return <label className="block space-y-xs text-body-sm"><span className="font-semibold text-on-surface">{label}</span><input className={inputClass} {...props} />{hint && <span className="block text-caption text-on-surface-muted">{hint}</span>}</label>;
@@ -70,20 +73,91 @@ function ProgramForm({ data, execute, reload }) {
   </form>;
 }
 
+const options = (values, label = (value) => value) => values.map((value) => ({ value, label: label(value) }));
+
 function ProgramVersionForm({ data, execute, reload }) {
-  const [form, setForm] = useSessionForm("irid.obe.program-version.draft", { programId: "", effectiveFrom: "", source: "", peos: "", plos: "", curriculum: "" });
+  const [form, setForm] = useSessionForm("irid.obe.program-version.draft", { programId: "", effectiveFrom: "", source: "", accreditationBody: "other", mission: "", peos: [blankRow.peo()], plos: [blankRow.plo()], curriculum: [blankRow.curriculum()] });
+  const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
+  const program = data.programs.find((item) => item.id === form.programId);
+  const courses = data.courses.filter((item) => !program || item.department_id === program.department_id);
+  const ploCodes = form.plos.map((row) => row.code.trim()).filter(Boolean);
+  const pec = form.accreditationBody === "PEC";
   const submit = (event) => { event.preventDefault(); execute(async () => {
-    const peos = parseRows(form.peos, ["code", "description"], "PEO");
-    const plos = parseRows(form.plos, ["code", "description", "domain"], "PLO");
-    const curriculum = parseRows(form.curriculum, ["courseCode", "creditHours"], "Curriculum").map((row) => ({ ...row, creditHours: Number(row.creditHours) }));
-    await api.createProgramVersion(form.programId, { effectiveFrom: form.effectiveFrom, source: form.source, peos, plos, curriculum }); await reload();
+    await api.createProgramVersion(form.programId, programVersionPayload(form)); await reload();
   }, "Program version saved as a draft."); };
   return <form className="space-y-md" onSubmit={submit}>
-    <div className="grid gap-md md:grid-cols-2"><Select label="Program" required value={form.programId} onChange={(e) => setForm({ ...form, programId: e.target.value })}><option value="">Select program</option>{data.programs.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</Select><Field label="Effective from" type="date" required value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} /></div>
+    <div className="grid gap-md md:grid-cols-3"><Select label="Program" required value={form.programId} onChange={(e) => setForm({ ...form, programId: e.target.value })}><option value="">Select program</option>{data.programs.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</Select><Field label="Effective from" type="date" required value={form.effectiveFrom} onChange={(e) => setForm({ ...form, effectiveFrom: e.target.value })} /><Select label="Accreditation body" value={form.accreditationBody} onChange={(e) => setForm({ ...form, accreditationBody: e.target.value })}><option value="other">Not specified</option><option value="HEC">HEC</option><option value="PEC">PEC (engineering)</option></Select></div>
     <Field label="Approved source" required value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} placeholder="e.g. Board of Studies minutes BOS-2026-04" hint="Reference the approved board, committee minutes, or curriculum document." />
-    <div className="grid gap-md lg:grid-cols-3"><Area label="PEOs" value={form.peos} onChange={(e) => setForm({ ...form, peos: e.target.value })} placeholder="PEO1 | Professional practice" hint="One per line: code | description" /><Area label="PLOs" value={form.plos} onChange={(e) => setForm({ ...form, plos: e.target.value })} placeholder="PLO1 | Engineering knowledge | cognitive" hint="Domain: cognitive, psychomotor, or affective" /><Area label="Curriculum" value={form.curriculum} onChange={(e) => setForm({ ...form, curriculum: e.target.value })} placeholder="SE312 | 3" hint="One per line: course code | credit hours" /></div>
+    <Area label={pec ? "Program mission (required for PEC)" : "Program mission"} value={form.mission} onChange={(e) => setForm({ ...form, mission: e.target.value })} hint="The mission the PEOs derive from." />
+    <RowEditor label="PLOs" rows={form.plos} onChange={set("plos")} newRow={blankRow.plo} addLabel="Add PLO"
+      hint={pec ? "PEC: every PLO needs a graduate attribute, and all 12 (GA1–GA12) must be covered." : "Program learning outcomes."}
+      columns={[
+        { key: "code", label: "Code", placeholder: "PLO1" },
+        { key: "description", label: "Description", placeholder: "Engineering knowledge" },
+        { key: "domain", label: "Domain", type: "select", options: options(OBE_DOMAINS) },
+        { key: "graduateAttribute", label: "Graduate attribute", type: "select", placeholder: pec ? "Choose" : "None", options: options(GRADUATE_ATTRIBUTES) },
+      ]} />
+    <RowEditor label="PEOs" rows={form.peos} onChange={set("peos")} newRow={blankRow.peo} addLabel="Add PEO"
+      hint={pec ? "PEC: tick at least one PLO for every PEO." : "Tick the PLOs that prepare graduates for each PEO."}
+      columns={[
+        { key: "code", label: "Code", placeholder: "PEO1" },
+        { key: "description", label: "Description", placeholder: "Professional practice" },
+        { key: "ploCodes", label: "Served by PLOs", type: "checks", options: options(ploCodes), empty: "Add PLOs first." },
+      ]} />
+    <RowEditor label="Curriculum" rows={form.curriculum} onChange={set("curriculum")} newRow={blankRow.curriculum} addLabel="Add course"
+      hint="Credit hours weight each course in program attainment."
+      columns={[
+        { key: "courseCode", label: "Course", type: "select", placeholder: program ? "Choose course" : "Choose the program first", options: courses.map((item) => ({ value: item.code, label: `${item.code} · ${item.title}` })) },
+        { key: "creditHours", label: "Credit hours", type: "number", min: 0.5, max: 12, step: 0.5, placeholder: "3" },
+      ]} />
     <button className={buttonClass}>Save draft version</button>
   </form>;
+}
+
+const pct = (value) => (value === null || value === undefined ? "—" : `${Number(value).toFixed(1)}%`);
+function ProgramReports({ data, execute }) {
+  const [form, setForm] = useState({ programId: "", programVersionId: "", intakeYear: "", target: 60, studentTarget: 50, minCourses: 1 });
+  const [report, setReport] = useState(null);
+  const versions = data.programVersions.filter((item) => item.state === "published" && item.program_id === form.programId);
+  const query = (extra = {}) => programReportQuery({ ...form, ...extra });
+  const run = (kind) => execute(async () => {
+    if (kind === "coverage") setReport({ kind, data: await api.programCoverage(form.programVersionId, query({ programVersionId: "", intakeYear: "", target: "", studentTarget: "" })) });
+    if (kind === "students") setReport({ kind, data: await api.programStudents(form.programId, query({ minCourses: "" })) });
+    if (kind === "peo") setReport({ kind, data: await api.programPeoAttainment(form.programId, query({ minCourses: "" })) });
+    if (kind === "sar") {
+      const sar = await api.programSar(form.programId, query());
+      const url = URL.createObjectURL(new Blob([JSON.stringify(sar, null, 2)], { type: "application/json" }));
+      const link = document.createElement("a"); link.href = url; link.download = `sar-data-${sar.program.code}-v${sar.programVersion.version}.json`; link.click(); URL.revokeObjectURL(url);
+      setReport({ kind, data: sar });
+    }
+  }, kind === "sar" ? "Self-assessment data package downloaded." : "Program report refreshed.");
+  return <div className="space-y-md">
+    <div className="grid gap-md md:grid-cols-3">
+      <Select label="Program" value={form.programId} onChange={(e) => { setForm({ ...form, programId: e.target.value, programVersionId: "" }); setReport(null); }}><option value="">Select program</option>{data.programs.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</Select>
+      <Select label="Published version" value={form.programVersionId} onChange={(e) => { setForm({ ...form, programVersionId: e.target.value }); setReport(null); }}><option value="">Latest / only version with results</option>{versions.map((item) => <option key={item.id} value={item.id}>Version {item.version} · {item.accreditation_body || "other"}</option>)}</Select>
+      <Field label="Intake year (optional)" type="number" min="1950" max="2200" value={form.intakeYear} onChange={(e) => setForm({ ...form, intakeYear: e.target.value })} hint="Limit student results to one batch." />
+      <Field label="Cohort target (%)" type="number" min="0" max="100" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} />
+      <Field label="Student target (%)" type="number" min="0" max="100" value={form.studentTarget} onChange={(e) => setForm({ ...form, studentTarget: e.target.value })} />
+      <Field label="Minimum assessing courses per PLO" type="number" min="1" max="50" value={form.minCourses} onChange={(e) => setForm({ ...form, minCourses: e.target.value })} hint="Institution policy for the coverage check." />
+    </div>
+    <div className="flex flex-wrap gap-sm">
+      <button type="button" className={buttonClass} disabled={!form.programVersionId} onClick={() => run("coverage")}>Curriculum coverage</button>
+      <button type="button" className={buttonClass} disabled={!form.programId} onClick={() => run("students")}>Student PLO attainment</button>
+      <button type="button" className={buttonClass} disabled={!form.programId} onClick={() => run("peo")}>PEO attainment</button>
+      <button type="button" className={buttonClass} disabled={!form.programId} onClick={() => run("sar")}>Download SAR data (JSON)</button>
+    </div>
+    {report?.kind === "coverage" && <div className="space-y-sm overflow-x-auto"><p className="text-body-sm text-on-surface-muted">{report.data.note}</p>
+      <ul className="text-body-sm"><li>PLOs assessed by fewer than {report.data.minCourses} course(s): <strong>{report.data.plosBelowMinimum.join(", ") || "none"}</strong></li><li>Graduate attributes without a PLO: <strong>{report.data.graduateAttributesMissing.join(", ") || "none"}</strong></li><li>PLOs not linked to a PEO: <strong>{report.data.plosWithoutPeo.join(", ") || "none"}</strong></li><li>Knowledge profile not covered: <strong>{report.data.knowledgeProfileMissing.join(", ") || "none"}</strong></li><li>Complex problem attributes never assessed: <strong>{report.data.problemAttributesMissing.join(", ") || "none"}</strong>; activity attributes: <strong>{report.data.activityAttributesMissing.join(", ") || "none"}</strong></li></ul>
+      <table className="w-full text-left"><thead><tr><th scope="col">PLO</th><th scope="col">Graduate attribute</th><th scope="col">Mapped by</th><th scope="col">Assessed by</th></tr></thead><tbody>{report.data.plos.map((item) => <tr key={item.code}><th scope="row">{item.code}</th><td>{item.graduateAttribute || "—"}</td><td>{item.mappedBy.join(", ") || "—"}</td><td>{item.assessedBy.join(", ") || "Not assessed"}</td></tr>)}</tbody></table></div>}
+    {report?.kind === "students" && <div className="space-y-sm overflow-x-auto">
+      {report.data.unweightedCourses.length > 0 && <p role="status" className="text-body-sm">Courses missing from the curriculum are weighted as 1 credit hour: {report.data.unweightedCourses.join(", ")}.</p>}
+      <table className="w-full text-left"><thead><tr><th scope="col">PLO</th><th scope="col">Students assessed</th><th scope="col">Students attaining (≥ {report.data.studentTarget}%)</th><th scope="col">Share attaining</th><th scope="col">Cohort target met</th></tr></thead><tbody>{report.data.plos.map((item) => <tr key={item.code}><th scope="row">{item.code}</th><td>{item.assessedStudents}</td><td>{item.attainedStudents}</td><td>{pct(item.studentAttainmentPercentage)}</td><td>{item.attained ? "Yes" : "No"}</td></tr>)}</tbody></table>
+      <table className="w-full text-left"><thead><tr><th scope="col">Student</th>{report.data.plos.map((item) => <th key={item.code} scope="col">{item.code}</th>)}</tr></thead><tbody>{report.data.students.map((student) => <tr key={student.studentId}><th scope="row">{student.registrationNumber || student.studentId} · {student.name || ""}</th>{report.data.plos.map((plo) => { const row = student.plos.find((item) => item.code === plo.code); return <td key={plo.code}>{row ? `${pct(row.percentage)} ${row.attained ? "· attained" : "· not attained"}` : "—"}</td>; })}</tr>)}</tbody></table>
+      {!report.data.students.length && <p role="status">No approved course-file results for this selection.</p>}</div>}
+    {report?.kind === "peo" && <div className="space-y-sm overflow-x-auto"><p className="text-body-sm text-on-surface-muted">{report.data.note}</p>
+      <table className="w-full text-left"><thead><tr><th scope="col">PEO</th><th scope="col">Mapped PLOs</th><th scope="col">Direct (mapped PLO cohorts)</th><th scope="col">Alumni survey</th><th scope="col">Employer survey</th></tr></thead><tbody>{report.data.peos.map((item) => <tr key={item.code}><th scope="row">{item.code}</th><td>{item.ploCodes.join(", ") || "Not mapped"}</td><td>{pct(item.directFromPlos)}{item.plosWithoutResults.length ? ` (no results: ${item.plosWithoutResults.join(", ")})` : ""}</td><td>{item.indirect.alumni ? `${pct(item.indirect.alumni.percentage)} · ${item.indirect.alumni.responses} responses` : "No survey"}</td><td>{item.indirect.employer ? `${pct(item.indirect.employer.percentage)} · ${item.indirect.employer.responses} responses` : "No survey"}</td></tr>)}</tbody></table></div>}
+    {report?.kind === "sar" && <p role="status" className="text-body-sm">{report.data.disclaimer}</p>}
+  </div>;
 }
 
 function GovernanceRegister({ data, execute, reload }) {
@@ -91,27 +165,60 @@ function GovernanceRegister({ data, execute, reload }) {
 }
 
 function CourseSpecificationForm({ data, execute, reload }) {
-  const [form, setForm] = useSessionForm("irid.obe.course-specification.draft", { courseId: "", programVersionId: "", source: "", outline: "", clos: "", weeklyPlan: "", assessmentBlueprint: "" });
+  const [form, setForm] = useSessionForm("irid.obe.course-specification.draft", { courseId: "", programVersionId: "", source: "", outline: "", clos: [blankRow.clo()], weeklyPlan: [blankRow.week(1)], assessmentBlueprint: [blankRow.blueprint()] });
+  const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
   const published = data.programVersions.filter((item) => item.state === "published");
+  const version = published.find((item) => item.id === form.programVersionId);
+  const cloCodes = form.clos.map((row) => row.code.trim()).filter(Boolean);
+  const cloDomain = (code) => form.clos.find((row) => row.code.trim() === code)?.domain || "cognitive";
   const useDeepLearningTemplate = () => {
     const deepLearning = data.courses.find((item) => /deep\s*learning/i.test(`${item.code} ${item.title}`));
     const matchingVersions = published.filter((item) => !deepLearning || data.programs.find((program) => program.id === item.program_id)?.department_id === deepLearning.department_id);
     const programVersion = matchingVersions.find((item) => ["PLO1", "PLO2", "PLO3", "PLO5"].every((code) => item.plos?.some((plo) => plo.code === code)));
     if (!deepLearning) throw new Error("Create the Deep Learning course in Academic setup before applying this template.");
     if (!programVersion) throw new Error("Publish a program version for the Deep Learning department containing PLO1, PLO2, PLO3, and PLO5 before applying this template.");
-    setForm((current) => ({ ...current, courseId: deepLearning.id, programVersionId: programVersion.id, ...DEEP_LEARNING_TEMPLATE }));
+    setForm((current) => ({
+      ...current, courseId: deepLearning.id, programVersionId: programVersion.id,
+      source: DEEP_LEARNING_TEMPLATE.source, outline: DEEP_LEARNING_TEMPLATE.outline,
+      clos: rowsFromLines(DEEP_LEARNING_TEMPLATE.clos, ["code", "description", "domain", "taxonomyLevel", "ploCode", "strength"]).map(cloRowFromTemplate),
+      weeklyPlan: rowsFromLines(DEEP_LEARNING_TEMPLATE.weeklyPlan, ["week", "topic"]),
+      assessmentBlueprint: rowsFromLines(DEEP_LEARNING_TEMPLATE.assessmentBlueprint, ["code", "assessmentType", "clo", "maximum", "taxonomyLevel", "weight"]),
+    }));
   };
   return <form className="space-y-md" onSubmit={(event) => { event.preventDefault(); execute(async () => {
-    const clos = parseRows(form.clos, ["code", "description", "domain", "taxonomyLevel", "ploCode", "strength"], "CLO").map((row) => ({ code: row.code, description: row.description, domain: row.domain, taxonomyLevel: row.taxonomyLevel, mappings: [{ ploCode: row.ploCode, strength: Number(row.strength) }], teachingMethods: [] }));
-    const weeklyPlan = form.weeklyPlan.trim() ? parseRows(form.weeklyPlan, ["week", "topic"], "Weekly plan").map((row) => ({ week: Number(row.week), topic: row.topic })) : [];
-    const assessmentBlueprint = form.assessmentBlueprint.trim() ? parseRows(form.assessmentBlueprint, ["code", "assessmentType", "clo", "maximum", "taxonomyLevel", "weight"], "Assessment blueprint").map((row) => ({ ...row, maximum: Number(row.maximum), weight: Number(row.weight) })) : [];
-    await api.createCourseSpecification({ courseId: form.courseId, programVersionId: form.programVersionId, source: form.source, specification: { outline: form.outline, clos, weeklyPlan, assessmentBlueprint } }); await reload();
+    await api.createCourseSpecification({ courseId: form.courseId, programVersionId: form.programVersionId, source: form.source, specification: courseSpecificationPayload(form) }); await reload();
   }, "Course specification saved as a draft."); }}>
     <div className="flex flex-col items-start justify-between gap-md rounded-lg border border-status-info-border bg-status-info-bg p-md sm:flex-row sm:items-center"><div><strong className="text-body-sm">HEC-aligned Deep Learning example</strong><p className="mt-xs text-caption text-on-surface-muted">Fills four CLOs, a 16-week plan, and a 100% assessment blueprint. Review it before saving; institutional approval remains required.</p></div><button type="button" className="btn-secondary min-h-[44px] shrink-0 rounded-lg px-md" onClick={() => execute(useDeepLearningTemplate, "Deep Learning OBE template loaded for review.")}>Use Deep Learning template</button></div>
     <div className="grid gap-md md:grid-cols-2"><Select label="Course" required value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })}><option value="">Select course</option>{data.courses.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.title}</option>)}</Select><Select label="Published program version" required value={form.programVersionId} onChange={(e) => setForm({ ...form, programVersionId: e.target.value })}><option value="">Select program version</option>{published.map((item) => <option key={item.id} value={item.id}>{item.program_code} · version {item.version}</option>)}</Select></div>
     <Field label="Approved source" required value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} placeholder="e.g. Curriculum Committee CC-2026-12" hint="Add the document or meeting reference that authorized this specification." /><Area label="Course outline" required value={form.outline} onChange={(e) => setForm({ ...form, outline: e.target.value })} placeholder="Describe the course scope, major topics, and delivery intent…" hint="Use a concise approved summary; detailed weekly topics belong below." />
-    <Area label="CLO definitions and mappings" value={form.clos} onChange={(e) => setForm({ ...form, clos: e.target.value })} placeholder="CLO1 | Analyze algorithms | cognitive | C4 | PLO2 | 3" hint="code | description | domain | taxonomy level | PLO code | mapping strength (1–3)" />
-    <div className="grid gap-md lg:grid-cols-2"><Area label="Weekly teaching plan" value={form.weeklyPlan} onChange={(e) => setForm({ ...form, weeklyPlan: e.target.value })} placeholder="1 | Introduction and complexity" hint="week | topic" /><Area label="Assessment blueprint" value={form.assessmentBlueprint} onChange={(e) => setForm({ ...form, assessmentBlueprint: e.target.value })} placeholder="Q1 | quiz | CLO1 | 10 | C3 | 0.10" hint="code | type | CLO | maximum | taxonomy | weight" /></div>
+    <RowEditor label="CLOs" rows={form.clos} onChange={set("clos")} newRow={blankRow.clo} addLabel="Add CLO"
+      hint={version ? "Tick the PLOs each CLO supports and choose the strength (1 low – 3 high). Knowledge profile (WK) is optional; PEC programs use it for coverage." : "Choose the program version first to list its PLOs."}
+      columns={[
+        { key: "code", label: "Code", placeholder: "CLO1" },
+        { key: "description", label: "Description", placeholder: "Analyze algorithms" },
+        { key: "domain", label: "Domain", type: "select", options: options(OBE_DOMAINS) },
+        { key: "taxonomyLevel", label: "Level", type: "select", options: (row) => options(levelsFor(row.domain)) },
+        { key: "plos", label: "PLOs and strength", type: "weighted", empty: "Choose the program version first.", options: (version?.plos || []).map((plo) => ({ value: plo.code, label: plo.code })),
+          weights: [{ value: "1", label: "1 low" }, { value: "2", label: "2 medium" }, { value: "3", label: "3 high" }] },
+        { key: "knowledgeProfile", label: "Knowledge profile", type: "checks", options: options(KNOWLEDGE_PROFILE) },
+      ]} />
+    <RowEditor label="Weekly teaching plan" rows={form.weeklyPlan} onChange={set("weeklyPlan")} newRow={(current) => blankRow.week(current.length + 1)} addLabel="Add week"
+      columns={[
+        { key: "week", label: "Week", type: "number", min: 1, max: 100 },
+        { key: "topic", label: "Topic", placeholder: "Introduction and complexity" },
+      ]} />
+    <RowEditor label="Assessment blueprint" rows={form.assessmentBlueprint} onChange={set("assessmentBlueprint")} newRow={blankRow.blueprint} addLabel="Add assessment item"
+      hint="An item's level must be in its CLO's domain and not below the CLO's level. Tick WP attributes only for a complex engineering problem: WP1 plus at least one of WP2–WP7."
+      columns={[
+        { key: "code", label: "Code", placeholder: "Q1" },
+        { key: "assessmentType", label: "Type", placeholder: "quiz" },
+        { key: "clo", label: "CLO", type: "select", placeholder: "Choose CLO", options: options(cloCodes) },
+        { key: "maximum", label: "Max marks", type: "number", min: 0.5, step: 0.5, placeholder: "10" },
+        { key: "taxonomyLevel", label: "Level", type: "select", placeholder: "Not set", options: (row) => options(levelsFor(cloDomain(row.clo))) },
+        { key: "weight", label: "Weight", type: "number", min: 0, step: 0.01, placeholder: "0.10" },
+        { key: "wp", label: "Complex problem (WP)", type: "checks", options: options(PROBLEM_ATTRIBUTES) },
+        { key: "ea", label: "Complex activity (EA)", type: "checks", options: options(ACTIVITY_ATTRIBUTES) },
+      ]} />
     <button className={buttonClass}>Save course specification draft</button>
     <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th scope="col">Course</th><th scope="col">Version</th><th scope="col">State</th><th scope="col">Action</th></tr></thead><tbody>{data.courseSpecifications.map((item) => <tr key={item.id}><th scope="col">{item.course_code} · {item.course_title}</th><td>{item.version}</td><td>{item.state}</td><td>{item.state === "draft" ? <button type="button" className={buttonClass} onClick={() => execute(async () => { await api.approveCourseSpecification(item.id, "Department academic review completed."); await reload(); }, "Course specification approved.")}>Approve</button> : "Immutable"}</td></tr>)}</tbody></table></div>
   </form>;
@@ -167,6 +274,8 @@ export default function ObeGovernance({ execute }) {
       {institutionAdministrator && <WorkflowSection number="5" title="Govern accreditation references" description="Approve versioned HEC, PEC, or institutional evidence for agent reviews." icon={BookOpenCheck}><AccreditationReferenceForm data={data} execute={execute} reload={reload} /></WorkflowSection>}
       <WorkflowSection number="6" title="Review longitudinal attainment" description="Find recurring PLO gaps across approved semesters and courses." icon={Layers3}><LongitudinalAnalysis data={data} execute={execute} /></WorkflowSection>
       {institutionAdministrator && <WorkflowSection number="7" title="Evaluate the configured agent model" description="Approve aggregate test cases and record versioned pass/fail evidence." icon={CheckCircle2}><AgentEvaluationRegister data={data} execute={execute} reload={reload} /></WorkflowSection>}
+      <WorkflowSection number="8" title="Program attainment and accreditation reports" description="Per-student PLO results, curriculum coverage, PEO evidence and the SAR data package." icon={GraduationCap}><ProgramReports data={data} execute={execute} /></WorkflowSection>
+      <WorkflowSection number="9" title="Program surveys and committee meetings" description="Graduating, alumni and employer surveys; advisory board and committee decisions." icon={BookOpenCheck}><ProgramQualityRecords data={data} execute={execute} /></WorkflowSection>
     </div>}
     {!administrator && <div className="flex items-start gap-md rounded-lg border border-status-info-border bg-status-info-bg p-md"><BookOpenCheck className="mt-xs h-5 w-5 shrink-0 text-status-info" aria-hidden="true" /><p role="status" className="text-body-sm">Your approved program records are read-only. Select a course offering below to prepare teaching evidence.</p></div>}
     </div>

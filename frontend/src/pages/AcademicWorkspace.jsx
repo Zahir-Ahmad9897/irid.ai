@@ -5,6 +5,13 @@ import { academicApi as api } from "../academic-api.js";
 import StatusBanner from "../components/StatusBanner.jsx";
 import ObeGovernance from "../components/obe/ObeGovernance.jsx";
 import OfferingEvidence from "../components/obe/OfferingEvidence.jsx";
+import CourseFileArtifacts from "../components/obe/CourseFileArtifacts.jsx";
+import CourseFileChecklist from "../components/obe/CourseFileChecklist.jsx";
+import CourseExitSurvey from "../components/obe/CourseExitSurvey.jsx";
+import StudentFollowUp from "../components/obe/StudentFollowUp.jsx";
+import QuestionMarks from "../components/obe/QuestionMarks.jsx";
+import RubricEditor from "../components/obe/RubricEditor.jsx";
+import { rubricMaximum } from "../lib/obeMarks.js";
 import { BookOpenCheck, CheckCircle2, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 const inputClass = "input-flat min-h-[46px] w-full rounded-lg px-md";
@@ -220,12 +227,20 @@ function Obe({ id, administrative, run }) {
     [weeksExpanded, setWeeksExpanded] = useState(false),
     [reason, setReason] = useState(""),
     [reviewReason, setReviewReason] = useState(""),
-    [workflows, setWorkflows] = useState([]);
+    [workflows, setWorkflows] = useState([]),
+    [surveys, setSurveys] = useState([]),
+    [remediations, setRemediations] = useState([]);
+  const loadFollowUp = async () => {
+    const [surveyData, remediationData] = await Promise.all([api.courseSurveys(id), api.remediations(id)]);
+    setSurveys(surveyData.surveys);
+    setRemediations(remediationData.remediations);
+  };
   const load = async () => {
     const [d, workflowData, governed] = await Promise.all([
       api.get(id, "obe"),
       api.obeWorkflows(id),
       api.offeringGovernance(id),
+      loadFollowUp(),
     ]);
     setData(d);
     setGovernance(governed);
@@ -264,6 +279,7 @@ function Obe({ id, administrative, run }) {
         {data.obePolicy && <span>Targets: student <span className="font-mono">{data.obePolicy.studentTarget}%</span> · cohort <span className="font-mono">{data.obePolicy.cohortTarget}%</span></span>}
         {!data.file && <span className="text-on-surface-muted">Not saved yet</span>}
       </div>
+      <CourseFileChecklist data={data} governance={governance} dirty={dirty} latestSurvey={surveys[0] || null} />
       <p className="text-body-sm text-on-surface-muted">
         CLOs describe this course’s learning outcomes. PLOs describe program
         outcomes. PLO results here are this course’s contribution, not a
@@ -324,7 +340,7 @@ function Obe({ id, administrative, run }) {
       <section className="space-y-sm">
         <h3 className="text-headline-sm">Assessment questions</h3>
         {doc.questions.map((q, i) => (
-          <div key={i} className="grid gap-sm sm:grid-cols-2 lg:grid-cols-5">
+          <div key={i} className="grid gap-sm sm:grid-cols-2 lg:grid-cols-7">
             {[
               ["code", "Question code"],
               ["text", "Question / reference"],
@@ -355,6 +371,24 @@ function Obe({ id, administrative, run }) {
                 }
               />
             ))}
+            <Field
+              label="Assessment type"
+              disabled={locked}
+              placeholder="e.g. quiz, mid, final"
+              value={q.assessmentType || ""}
+              onChange={(e) => change("questions", doc.questions.map((x, n) => (n === i ? { ...x, assessmentType: e.target.value || undefined } : x)))}
+            />
+            <label className="block text-body-sm space-y-xs">
+              <span className="font-semibold text-on-surface">Rubric</span>
+              <select className={inputClass} disabled={locked} value={q.rubric || ""}
+                onChange={(e) => {
+                  const rubric = (doc.rubrics || []).find((item) => item.code === e.target.value);
+                  change("questions", doc.questions.map((x, n) => (n === i ? { ...x, rubric: rubric?.code, ...(rubric ? { maximum: rubricMaximum(rubric) } : {}) } : x)));
+                }}>
+                <option value="">None (plain marks)</option>
+                {(doc.rubrics || []).map((item) => <option key={item.code} value={item.code}>{item.code}{item.title ? ` · ${item.title}` : ""}</option>)}
+              </select>
+            </label>
             <button
               disabled={locked}
               className={buttonClass}
@@ -382,12 +416,16 @@ function Obe({ id, administrative, run }) {
           Add question
         </button>
       </section>
-      <section className="rounded-lg border border-border-subtle bg-surface-base p-md">
-        <h3 className="text-headline-sm">Student marks</h3>
-        <p className="mt-xs text-body-sm text-on-surface-muted">Enter and review assessment marks in the dedicated marks workspace for this course offering.</p>
-        <Link to={`/gradebook?offering=${encodeURIComponent(id)}`} className="btn-primary mt-md inline-flex min-h-[44px] items-center rounded-md px-md">Open marks page</Link>
-      </section>
-      {data.obePolicy?.indirectWeight > 0 && <section className="space-y-sm"><h3 className="text-headline-sm">Indirect CLO evidence</h3><p className="text-body-sm text-on-surface-muted">Enter the approved survey or rubric percentage for each CLO. The policy combines it with direct assessment using fixed weights.</p><div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-3">{doc.clos.map((clo) => <Field key={clo.code} label={`${clo.code} indirect attainment (%)`} type="number" min="0" max="100" disabled={locked} value={(doc.indirectResults || []).find((item) => item.clo === clo.code)?.percentage ?? ""} onChange={(e) => change("indirectResults", [...(doc.indirectResults || []).filter((item) => item.clo !== clo.code), ...(e.target.value === "" ? [] : [{ clo: clo.code, percentage: Number(e.target.value) }])])} />)}</div></section>}
+      <RubricEditor rubrics={doc.rubrics || []} locked={locked} onChange={(value) => change("rubrics", value)} />
+      <QuestionMarks doc={doc} students={data.students} change={change} locked={locked} run={run} />
+      <p className="text-body-sm text-on-surface-muted">
+        OBE attainment uses the question marks above. Component grades for the result sheet (quiz, mid, final totals) are kept separately on the{" "}
+        <Link to={`/gradebook?offering=${encodeURIComponent(id)}`} className="underline">marks page</Link>.
+      </p>
+      {data.obePolicy?.indirectWeight > 0 && <section className="space-y-sm"><h3 className="text-headline-sm">Indirect CLO evidence</h3><p className="text-body-sm text-on-surface-muted">Enter the approved survey or rubric percentage for each CLO. The policy combines it with direct assessment using fixed weights.{doc.indirectSource ? ` CLOs covered by the course exit survey (${doc.indirectSource.periodLabel}) use the survey result and are filled in on save.` : ""}</p><div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-3">{doc.clos.map((clo) => <Field key={clo.code} label={`${clo.code} indirect attainment (%)${doc.indirectSource?.closFromSurvey?.includes(clo.code) ? " — course exit survey" : ""}`} type="number" min="0" max="100" disabled={locked || doc.indirectSource?.closFromSurvey?.includes(clo.code)} value={(doc.indirectResults || []).find((item) => item.clo === clo.code)?.percentage ?? ""} onChange={(e) => change("indirectResults", [...(doc.indirectResults || []).filter((item) => item.clo !== clo.code), ...(e.target.value === "" ? [] : [{ clo: clo.code, percentage: Number(e.target.value) }])])} />)}</div></section>}
+      <CourseFileArtifacts id={id} doc={doc} change={change} locked={locked} scrutiny={data.scrutiny} />
+      <CourseExitSurvey id={id} cloCodes={doc.clos.map((clo) => clo.code).filter(Boolean)} surveys={surveys} run={run} onSaved={loadFollowUp} />
+      <StudentFollowUp id={id} attainment={data.attainment} roster={data.students} remediations={remediations} run={run} onSaved={loadFollowUp} />
       <section className="space-y-sm">
         <h3 className="text-headline-sm">Weekly teaching plan</h3>
         {doc.weeklyPlan.slice(0, weeksExpanded ? doc.weeklyPlan.length : 3).map((w, i) => (
@@ -703,7 +741,11 @@ function Obe({ id, administrative, run }) {
               </p>
               {workflow.agentResults.preflight?.evidenceSufficiency && <p className="text-body-sm">Evidence sufficiency: {workflow.agentResults.preflight.evidenceSufficiency.satisfied}/{workflow.agentResults.preflight.evidenceSufficiency.total} · Rule-based uncertainty: {workflow.agentResults.preflight.uncertainty.level}</p>}
               {workflow.agentResults.preflight?.evidenceSufficiency?.failedChecks?.length > 0 && <p className="text-body-sm text-on-surface-muted">Evidence limitations: {workflow.agentResults.preflight.evidenceSufficiency.failedChecks.join(", ").replaceAll(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}.</p>}
-              {workflow.agentResults.orchestrator === "langgraph" && <p className="text-body-sm text-on-surface-muted">LangGraph · xAI {workflow.agentResults.model}</p>}
+              {workflow.agentResults.orchestrator === "langgraph" && <p className="text-body-sm text-on-surface-muted">LangGraph · {workflow.agentResults.modelProvider} {workflow.agentResults.model}</p>}
+              {workflow.agentResults.claimCheck && (workflow.agentResults.claimCheck.passed
+                ? <p className="text-body-sm">Number check: passed ({workflow.agentResults.claimCheck.checkedClaims} stated percentage(s) match the calculation).</p>
+                : <div role="alert" className="text-body-sm"><p className="font-semibold">Number check: {workflow.agentResults.claimCheck.issues.length} statement(s) do not match this course file. Treat them as unverified.</p>
+                    <ul className="list-disc pl-lg">{workflow.agentResults.claimCheck.issues.map((issue, n) => <li key={n}>“{issue.text}” — {issue.problem}.</li>)}</ul></div>)}
               {qa.findings.map((finding) => <p key={finding}>{finding}</p>)}
               {improvement.recommendations.map((item) => (
                 <p key={item.code}>{item.message}</p>

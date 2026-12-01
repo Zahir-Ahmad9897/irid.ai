@@ -35,10 +35,11 @@ test('OBE workspace restores position, expanded steps, drafts, and selected offe
   assert.match(governance, /irid\.obe\.course-specification\.draft/);
 });
 
-test('OBE sends marks to the dedicated offering gradebook and initially shows three weeks', () => {
+test('OBE course file takes question marks itself, links component grades, and initially shows three weeks', () => {
+  // The gradebook stores component totals in another table; OBE attainment needs
+  // per-question marks, so the course file must keep its own marks grid.
+  assert.match(workspace, /<QuestionMarks doc=\{doc\}/);
   assert.match(workspace, /to=\{`\/gradebook\?offering=\$\{encodeURIComponent\(id\)\}`\}/);
-  assert.match(workspace, /Open marks page/);
-  assert.doesNotMatch(workspace, /Import marks CSV/);
   assert.match(workspace, /slice\(0, weeksExpanded \? doc\.weeklyPlan\.length : 3\)/);
   assert.match(workspace, /See more weeks/);
   assert.match(workspace, /aria-expanded=\{weeksExpanded\}/);
