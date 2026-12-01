@@ -13,7 +13,7 @@ policy or approved evidence.
 `saved OBE revision -> evidence agent -> QA agent -> improvement agent -> accreditation-readiness agent -> human review`
 
 The active implementation uses a private FastAPI + LangGraph service with four
-sequential Grok specialists. Better Auth remains responsible for tenant access,
+sequential LLM specialists. Better Auth remains responsible for tenant access,
 frozen snapshots, PostgreSQL persistence and audit. The agent service has no
 public host port and accepts requests only with the shared internal secret.
 
@@ -63,9 +63,12 @@ workflows.
 
 ## Model configuration
 
-Copy `.env.example` to `.env` and set `XAI_API_KEY`. The default provider URL is
-`https://api.x.ai/v1` and the model is configurable with `XAI_MODEL`. Never put
-the key in source code, browser configuration, logs or committed files.
+The agent service calls any OpenAI-compatible chat API. Defaults
+(`obe-agent-service/app/config.py`): base URL `https://api.groq.com/openai/v1`,
+model `openai/gpt-oss-20b`, provider label `groq`. Set `OBE_LLM_API_KEY` (or
+`GROQ_API_KEY`); `OBE_LLM_BASE_URL` and `OBE_LLM_MODEL` switch to another
+provider or a self-hosted server. Never put the key in source code, browser
+configuration, logs or committed files. Full module docs: `docs/obe/07-ai-review.md`.
 
 The graph deliberately has no write tools. Each specialist receives the frozen
 course-file snapshot with aggregate CLO/PLO attainment, roster and mark counts,
