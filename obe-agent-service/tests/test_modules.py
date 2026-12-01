@@ -71,7 +71,7 @@ def test_normalization_preserves_human_approval_and_role_fields():
         {
             "message": "review mapping",
             "requiresHumanApproval": True,
-            "code": "GROK_CQI_1",
+            "code": "LLM_CQI_1",
         }
     ]
 

@@ -96,7 +96,7 @@ def normalize_result(role: str, result: dict[str, Any]) -> dict[str, Any]:
         normalized["passed"] = len(normalized["findings"]) == 0
     if role == "continuous_improvement":
         normalized["recommendations"] = [
-            {**item, "code": f"GROK_CQI_{index + 1}"}
+            {**item, "code": f"LLM_CQI_{index + 1}"}
             for index, item in enumerate(normalized["recommendations"])
         ]
     if role == "accreditation":
