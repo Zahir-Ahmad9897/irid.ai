@@ -3,7 +3,9 @@ import { betterAuth } from 'better-auth';
 import { admin, jwt, organization, twoFactor } from 'better-auth/plugins';
 import { sso } from '@better-auth/sso';
 import { institutionProviders, institutionUserResolver } from './institution-sso.js';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { PostgresRateLimitStore } from './rate-limit-store.js';
+import { ACCOUNT_LOCKOUT_MESSAGE, ACCOUNT_SIGN_IN_PATH, createSignInLockout } from './sign-in-lockout.js';
 import { requiresAdminMfa } from './mfa-policy.js';
 // Better Auth owns global authentication and validates organization membership
 // internally. Its pool must not inherit a tenant request's operational scope.
@@ -36,6 +38,7 @@ const trustedOrigins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000,ht
 
 const accountEmail = createAccountEmail();
 const ssoProviders = institutionProviders();
+const signInLockout = createSignInLockout(new PostgresRateLimitStore(db, 'sign-in-account', process.env.BETTER_AUTH_SECRET));
 
 export const auth = betterAuth({
   appName: 'SSMS',
@@ -56,6 +59,17 @@ export const auth = betterAuth({
     sendVerificationEmail: accountEmail.sendVerificationEmail,
     sendOnSignUp: accountEmail.configured,
     autoSignInAfterVerification: false,
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== ACCOUNT_SIGN_IN_PATH) return;
+      if (!(await signInLockout.allow(ctx.body?.email))) {
+        throw new APIError('TOO_MANY_REQUESTS', { message: ACCOUNT_LOCKOUT_MESSAGE });
+      }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === ACCOUNT_SIGN_IN_PATH && ctx.context.newSession) await signInLockout.succeeded(ctx.body?.email);
+    }),
   },
   session: {
     expiresIn: 60 * 60 * 8,

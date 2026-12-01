@@ -52,7 +52,9 @@ const sharedLimiter = (scope, windowMs, limit) => rateLimit({
   passOnStoreError: false,
 });
 const authLimiter = sharedLimiter('auth', 15 * 60 * 1000, 300);
-const signInLimiter = sharedLimiter('sign-in', 15 * 60 * 1000, 10);
+// Per IP: generous, because a campus shares one address. The strict limit is
+// per account (FR-AUTH-LOCKOUT-001, sign-in-lockout.js).
+const signInLimiter = sharedLimiter('sign-in', 15 * 60 * 1000, 100);
 const managementLimiter = sharedLimiter('management', 60 * 1000, 300);
 const signupLimiter = sharedLimiter('signup', 60 * 60 * 1000, 10);
 app.post('/api/auth/sign-in/email', signInLimiter);
