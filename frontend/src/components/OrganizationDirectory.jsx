@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Building2, PauseCircle, Search } from 'lucide-react';
+import { Building2, Download, PauseCircle, Search, Trash2 } from 'lucide-react';
 import { Modal } from './ui.jsx';
 import StatusBanner from './StatusBanner.jsx';
 import { managementApi } from '../management-api.js';
 import { DEFAULT_PREVIEW_COUNT, LOAD_MORE_COUNT } from '../lib/latestItems.js';
+import { deletionAvailableFrom } from '../lib/organizationOffboarding.js';
 
 export default function OrganizationDirectory({ refreshKey = 0 }) {
   const [query, setQuery] = useState('');
@@ -16,6 +17,11 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
   const [suspending, setSuspending] = useState(false);
   const [suspensionInput, setSuspensionInput] = useState({ reason: '', confirmation: '' });
   const [updatingModule, setUpdatingModule] = useState('');
+  // FR-TENANT-OFFBOARD-001: export and permanent deletion of a suspended organization.
+  const [offboarding, setOffboarding] = useState(null); // { organization, action: 'export' | 'purge' }
+  const [offboardingInput, setOffboardingInput] = useState({ reason: '', confirmation: '' });
+  const [offboardingBusy, setOffboardingBusy] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const load = useCallback(async (search = '') => {
     const sequence = ++loadSequence.current;
@@ -65,6 +71,43 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
     }
   };
 
+  const openOffboarding = (organization, action) => {
+    setOffboarding({ organization, action });
+    setOffboardingInput({ reason: '', confirmation: '' });
+    setNotice('');
+  };
+
+  const runOffboarding = async () => {
+    if (!offboarding) return;
+    const { organization, action } = offboarding;
+    setOffboardingBusy(true);
+    try {
+      if (action === 'export') {
+        const blob = await managementApi.exportOrganization(organization.id, offboardingInput.reason.trim());
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${organization.slug || organization.id}-export.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setNotice(`${organization.name}: data exported. Keep the file somewhere secure; it contains personal data.`);
+      } else {
+        const result = await managementApi.purgeOrganization(organization.id, { reason: offboardingInput.reason.trim(), confirmation: offboardingInput.confirmation.trim() });
+        setNotice(`${organization.name} was permanently deleted: ${result.rowsDeleted} records, ${result.faceVectorsDeleted} stored faces and ${result.usersDeleted} login accounts.`);
+        pageCache.current.pages.clear();
+        await load(query.trim());
+      }
+      setOffboarding(null);
+    } catch (error) {
+      setState((current) => ({ ...current, error: error.message }));
+      setOffboarding(null);
+    } finally {
+      setOffboardingBusy(false);
+    }
+  };
+
   const toggleModule = async (organization, moduleKey, currentStatus) => {
     const operation = `${organization.id}:${moduleKey}`;
     setUpdatingModule(operation);
@@ -89,6 +132,7 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
             className="w-full min-h-[44px] pl-xl pr-md py-sm rounded-md input-flat text-body-md" placeholder="Organization or administrator" /></div></div>
     </div>
     {state.error && <div className="p-md"><StatusBanner type="error" message={state.error} /></div>}
+    {notice && <div className="p-md"><StatusBanner type="success" message={notice} /></div>}
     {state.loading ? <p role="status" className="p-lg text-body-sm text-on-surface-muted">Loading organizations…</p>
       : state.organizations.length === 0 ? <div className="p-xl text-center"><Building2 className="w-7 h-7 mx-auto text-on-surface-muted" aria-hidden="true" />
         <h3 className="text-label-md text-on-surface mt-sm">{query ? 'No matching organizations' : 'No organizations added'}</h3>
@@ -108,7 +152,17 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
           <td className="px-lg py-md text-right">{organization.lifecycleStatus === 'rejected'
             ? <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-error-bg text-status-error border border-status-error-border">Rejected</span>
             : organization.lifecycleStatus === 'suspended'
-            ? <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-warning-bg text-status-warning border border-status-warning-border">Suspended</span>
+            ? <div className="flex flex-col items-end gap-xs">
+                <span className="inline-flex min-h-[36px] items-center px-sm rounded-md text-caption font-semibold bg-status-warning-bg text-status-warning border border-status-warning-border">Suspended</span>
+                <div className="flex flex-wrap justify-end gap-xs">
+                  <button type="button" onClick={() => openOffboarding(organization, 'export')} className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-on-surface hover:bg-surface-base" aria-label={`Export data of ${organization.name}`}>
+                    <Download className="w-4 h-4" aria-hidden="true" />Export data</button>
+                  {deletionAvailableFrom(organization.lifecycleChangedAt)
+                    ? <span className="inline-flex min-h-[44px] items-center text-caption text-on-surface-muted">Deletion available from {deletionAvailableFrom(organization.lifecycleChangedAt)}</span>
+                    : <button type="button" onClick={() => openOffboarding(organization, 'purge')} className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-status-error hover:bg-status-error-bg" aria-label={`Delete ${organization.name} permanently`}>
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />Delete permanently</button>}
+                </div>
+              </div>
             : <button type="button" onClick={() => openSuspension(organization)}
                 className="inline-flex min-h-[44px] items-center gap-xs px-md rounded-lg text-body-sm font-medium text-status-warning hover:bg-status-warning-bg" aria-label={`Suspend ${organization.name}`}>
                 <PauseCircle className="w-4 h-4" aria-hidden="true" />Suspend</button>}</td></tr>)}</tbody></table></div>}
@@ -136,6 +190,34 @@ export default function OrganizationDirectory({ refreshKey = 0 }) {
           <input id="suspension-confirmation" value={suspensionInput.confirmation}
             onChange={(event) => setSuspensionInput((current) => ({ ...current, confirmation: event.target.value }))}
             className="w-full min-h-[44px] px-md rounded-md input-flat" autoComplete="off" /></div>
+      </div>
+    </Modal>
+    <Modal
+      open={!!offboarding}
+      onClose={() => !offboardingBusy && setOffboarding(null)}
+      title={offboarding?.action === 'purge' ? 'Delete organization permanently?' : 'Export organization data'}
+      footer={<>
+        <button type="button" onClick={() => setOffboarding(null)} disabled={offboardingBusy}
+          className="min-w-[110px] min-h-[44px] px-6 py-sm rounded-lg text-body-sm font-medium border border-border-subtle">Cancel</button>
+        <button type="button" onClick={runOffboarding}
+          disabled={offboardingBusy || offboardingInput.reason.trim().length < 10 || (offboarding?.action === 'purge' && offboardingInput.confirmation.trim() !== offboarding?.organization.name)}
+          className={`min-w-[150px] min-h-[44px] px-6 py-sm rounded-lg text-body-sm font-semibold text-white disabled:opacity-50 ${offboarding?.action === 'purge' ? 'bg-status-error' : 'bg-primary'}`}>
+          {offboardingBusy ? (offboarding?.action === 'purge' ? 'Deleting…' : 'Exporting…') : (offboarding?.action === 'purge' ? 'Delete permanently' : 'Download export')}
+        </button>
+      </>}
+    >
+      <div className="space-y-md">
+        {offboarding?.action === 'purge'
+          ? <StatusBanner type="error" message={`This permanently deletes every record, stored face and login account of ${offboarding?.organization.name}. It cannot be undone. An export made after the suspension is required.`} />
+          : <p className="text-body-sm text-on-surface-variant">Downloads all records of {offboarding?.organization.name} as one JSON file. Face data, passwords and secrets are never included. The export is recorded in the platform audit.</p>}
+        <div><label htmlFor="offboarding-reason" className="block text-label-md text-on-surface mb-xs">Reason (at least 10 characters)</label>
+          <textarea id="offboarding-reason" rows="3" maxLength="500" value={offboardingInput.reason}
+            onChange={(event) => setOffboardingInput((current) => ({ ...current, reason: event.target.value }))}
+            className="w-full p-sm rounded-md input-flat" placeholder={offboarding?.action === 'purge' ? 'For example: contract ended and the university asked for deletion' : 'For example: data handover before the contract ends'} /></div>
+        {offboarding?.action === 'purge' && <div><label htmlFor="offboarding-confirmation" className="block text-label-md text-on-surface mb-xs">Type <strong>{offboarding?.organization.name}</strong> to confirm</label>
+          <input id="offboarding-confirmation" value={offboardingInput.confirmation}
+            onChange={(event) => setOffboardingInput((current) => ({ ...current, confirmation: event.target.value }))}
+            className="w-full min-h-[44px] px-md rounded-md input-flat" autoComplete="off" /></div>}
       </div>
     </Modal>
   </section>;

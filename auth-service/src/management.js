@@ -15,6 +15,7 @@ import { cameraAdapterState, cameraProcessingProfile, validateCameraInput } from
 import { announcementAudienceFor, announcementAudiencesFor, validateAnnouncementInput } from './announcement-policy.js';
 import { administratorCanCorrect, teacherCanEdit } from './gradebook-policy.js';
 import { permanentOrganizationDeletionDenied, validateOrganizationSuspension } from './organization-lifecycle.js';
+import { OffboardingError, deleteOrganizationVectors, deleteOrphanedUsers, deleteTenantRows, exportOrganization, purgeProblem, validateOffboardingReason } from './organization-offboarding.js';
 import { MAX_ACTIVE_SEMESTERS, canActivateSemester, canManageAcademicScheduling, canScheduleSemester, semesterTypeForLevel, validateCourseCustomization } from './academic-scheduling-policy.js';
 import { eligibleTimetableRoomSql } from './timetable-room-policy.js';
 import { TIMETABLE_WORKSPACE_MAX_BYTES, validateTimetableWorkspace, validateTimetableWorkspaceDraft } from './timetable-workspace-policy.js';
@@ -573,7 +574,7 @@ export function createManagementRouter() {
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(request.query.pageSize || '10', 10) || 10));
     try {
       const result = await db.query(
-        `SELECT o.id, o.name, o.slug, o."createdAt", o.lifecycle_status AS "lifecycleStatus", COUNT(*) OVER()::int AS "totalCount",
+        `SELECT o.id, o.name, o.slug, o."createdAt", o.lifecycle_status AS "lifecycleStatus", o.lifecycle_changed_at AS "lifecycleChangedAt", COUNT(*) OVER()::int AS "totalCount",
                 u.id AS "administratorId", u.name AS "administratorName", u.email AS "administratorEmail"
                 ,COALESCE(entitlements.security, 'suspended') AS "securityStatus"
                 ,COALESCE(entitlements.attendance, 'suspended') AS "attendanceStatus", COALESCE(entitlements.assessments,'suspended') AS "assessmentsStatus", COALESCE(entitlements.obe,'suspended') AS "obeStatus", COALESCE(entitlements.timetable,'suspended') AS "timetableStatus"
@@ -752,6 +753,96 @@ export function createManagementRouter() {
     if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
     const denial = permanentOrganizationDeletionDenied();
     return error(response, denial.status, denial.message);
+  });
+
+  // FR-TENANT-OFFBOARD-001: recorded export of all university data (no face
+  // embeddings, passwords, tokens or secrets). Streams one consistent snapshot.
+  router.post('/organizations/:organizationId/export', async (request, response) => {
+    if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
+    let reason;
+    try { reason = validateOffboardingReason(request.body); } catch (cause) { return error(response, cause.status || 400, cause.message); }
+    const organizationId = request.params.organizationId;
+    const organization = await db.query('SELECT name FROM organization WHERE id=$1', [organizationId]);
+    if (organization.rowCount !== 1) return error(response, 404, 'Organization not found.');
+    const client = await db.connect();
+    let started = false;
+    try {
+      const counts = await exportOrganization(client, organizationId, (chunk) => {
+        if (!started) {
+          started = true;
+          response.status(200);
+          response.setHeader('Content-Type', 'application/json; charset=utf-8');
+          response.setHeader('Content-Disposition', `attachment; filename="organization-${organizationId}-export.json"`);
+          response.setHeader('Cache-Control', 'no-store');
+        }
+        if (!response.write(chunk)) return new Promise((resolve) => response.once('drain', resolve));
+        return undefined;
+      });
+      await client.query(
+        `INSERT INTO platform_organization_lifecycle_audit
+           (organization_id, organization_name, actor_user_id, action, previous_status, new_status, reason, details)
+         SELECT id, name, $2, 'EXPORT_ORGANIZATION', lifecycle_status, lifecycle_status, $3, $4::jsonb FROM organization WHERE id=$1`,
+        [organizationId, request.actor.user.id, reason, JSON.stringify({ rowCounts: counts })],
+      );
+      return response.end();
+    } catch (cause) {
+      if (started) return response.destroy(); // an incomplete file must not look complete
+      return error(response, cause instanceof OffboardingError ? cause.status : 503, cause instanceof OffboardingError ? cause.message : 'The organization data could not be exported.');
+    } finally {
+      client.release();
+    }
+  });
+
+  // FR-TENANT-OFFBOARD-001: permanent deletion after suspension + 30 days + export.
+  router.post('/organizations/:organizationId/purge', async (request, response) => {
+    if (request.actor.user.role !== 'super_admin') return error(response, 403, 'Super-admin access required.');
+    let reason;
+    try { reason = validateOffboardingReason(request.body); } catch (cause) { return error(response, cause.status || 400, cause.message); }
+    const organizationId = request.params.organizationId;
+    const state = async (queryable, lock = '') => {
+      const organization = (await queryable.query(
+        `SELECT id, name, lifecycle_status AS "lifecycleStatus", lifecycle_changed_at AS "lifecycleChangedAt" FROM organization WHERE id=$1 ${lock}`,
+        [organizationId],
+      )).rows[0] || null;
+      const latest = (await queryable.query(
+        `SELECT MAX(occurred_at) AS at FROM platform_organization_lifecycle_audit WHERE organization_id=$1 AND action='EXPORT_ORGANIZATION'`,
+        [organizationId],
+      )).rows[0]?.at || null;
+      return { organization, latestExportAt: latest };
+    };
+    try {
+      const before = await state(db);
+      const problem = purgeProblem({ ...before, confirmation: request.body?.confirmation });
+      if (problem) return error(response, problem.status, problem.message);
+      const memberUserIds = (await db.query('SELECT DISTINCT "userId" FROM member WHERE "organizationId"=$1', [organizationId])).rows.map((row) => row.userId);
+      const faceVectorsDeleted = await deleteOrganizationVectors(organizationId);
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const locked = await state(client, 'FOR UPDATE');
+        const lockedProblem = purgeProblem({ ...locked, confirmation: request.body?.confirmation });
+        if (lockedProblem) { await client.query('ROLLBACK'); return error(response, lockedProblem.status, lockedProblem.message); }
+        const deleted = await deleteTenantRows(client, organizationId);
+        const usersDeleted = await deleteOrphanedUsers(client, memberUserIds);
+        const rowsDeleted = Object.values(deleted).reduce((sum, value) => sum + value, 0);
+        await client.query(
+          `INSERT INTO platform_organization_lifecycle_audit
+             (organization_id, organization_name, actor_user_id, action, previous_status, new_status, reason, details)
+           VALUES ($1,$2,$3,'PURGE_ORGANIZATION','suspended','deleted',$4,$5::jsonb)`,
+          [organizationId, locked.organization.name, request.actor.user.id, reason, JSON.stringify({ rowsDeleted, usersDeleted, faceVectorsDeleted })],
+        );
+        await client.query('COMMIT');
+        return response.json({ organization: { id: organizationId, name: locked.organization.name }, status: 'deleted', rowsDeleted, usersDeleted, faceVectorsDeleted });
+      } catch (cause) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw cause;
+      } finally {
+        client.release();
+      }
+    } catch (cause) {
+      if (cause instanceof OffboardingError) return error(response, cause.status, cause.message);
+      return error(response, 409, 'The organization could not be deleted safely. Nothing in the database was deleted.');
+    }
   });
 
   router.post('/organizations/:organizationId/suspension', async (request, response) => {

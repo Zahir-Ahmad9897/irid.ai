@@ -11,7 +11,7 @@ test('permanent organization deletion fails closed', () => {
   assert.deepEqual(policy, {
     allowed: false,
     status: 409,
-    message: 'Permanent organization deletion is disabled. Suspend the organization through the governed lifecycle workflow instead.',
+    message: 'Direct organization deletion is disabled. Suspend the organization, export its data, then use permanent deletion after 30 days.',
   });
   assert.equal(Object.isFrozen(policy), true);
 });

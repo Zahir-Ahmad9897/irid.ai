@@ -99,6 +99,23 @@ export const managementApi = {
   restorePerson: (personId) => request(`/people/${encodeURIComponent(personId)}/restore`, { method: 'PATCH' }),
   listOrganizations: (query = '', page = 1, pageSize = 10) => request(`/organizations?query=${encodeURIComponent(query)}&page=${encodeURIComponent(page)}&pageSize=${encodeURIComponent(pageSize)}`),
   createOrganization: (input) => request('/organizations', { method: 'POST', body: JSON.stringify(input) }),
+  // FR-TENANT-OFFBOARD-001: returns the export file as a Blob (not parsed).
+  exportOrganization: async (organizationId, reason) => {
+    let response;
+    try {
+      response = await fetch(`/api/management/organizations/${encodeURIComponent(organizationId)}/export`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }),
+      });
+    } catch {
+      throw networkError('The server could not be reached. Check that the services are running, then try again.');
+    }
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw apiError(response, data, 'The organization data could not be exported.');
+    }
+    return response.blob();
+  },
+  purgeOrganization: (organizationId, input) => request(`/organizations/${encodeURIComponent(organizationId)}/purge`, { method: 'POST', body: JSON.stringify(input) }),
   suspendOrganization: (organizationId, input) => request(`/organizations/${encodeURIComponent(organizationId)}/suspension`, { method: 'POST', body: JSON.stringify(input) }),
   setEntitlement: (organizationId, moduleKey, status) => request(`/organizations/${encodeURIComponent(organizationId)}/entitlements/${encodeURIComponent(moduleKey)}`, {
     method: 'PUT', body: JSON.stringify({ status }),

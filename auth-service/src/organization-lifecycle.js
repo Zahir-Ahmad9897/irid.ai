@@ -1,5 +1,5 @@
 const PERMANENT_DELETION_MESSAGE =
-  'Permanent organization deletion is disabled. Suspend the organization through the governed lifecycle workflow instead.';
+  'Direct organization deletion is disabled. Suspend the organization, export its data, then use permanent deletion after 30 days.';
 
 export function permanentOrganizationDeletionDenied() {
   return Object.freeze({
