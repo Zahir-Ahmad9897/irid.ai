@@ -1,4 +1,5 @@
 import { MODULES, selectMembership, validateSubscriptionConfig } from './modules.js';
+import { subscriptionLimitMessage, subscriptionLimitProblem } from './subscription-limits.js';
 import { createAcademicRouter } from './academic-router.js';
 import { createObeGovernanceRouter } from './obe-governance-router.js';
 import { createIncidentRouter } from './incident-router.js';
@@ -856,6 +857,8 @@ export function createManagementRouter() {
     if (!departmentName || !CODE.test(departmentCode || '')) return error(response, 400, 'Department name and a 2–16 character uppercase code are required.');
 
     const organizationId = orgMemberships[0].organizationId;
+    const seatProblem = await subscriptionLimitProblem(db, organizationId, 'maxUsers');
+    if (seatProblem) return error(response, 409, seatProblem);
     let createdUser;
     try {
       const result = await auth.api.createUser({ body: {
@@ -895,7 +898,7 @@ export function createManagementRouter() {
       }
     } catch (cause) {
       if (createdUser?.id) await removeCreatedUser(createdUser.id);
-      return error(response, 409, cause?.message || 'The department administrator could not be provisioned.');
+      return error(response, 409, subscriptionLimitMessage(cause) || cause?.message || 'The department administrator could not be provisioned.');
     }
   });
 
@@ -936,6 +939,8 @@ export function createManagementRouter() {
           loginUserId = candidate.rows[0].id;
         } else {
           if (!password) { await client.query('ROLLBACK'); return error(response, 400, 'Enter and confirm a password of at least 12 characters to create a login for this email.'); }
+          const seatProblem = await subscriptionLimitProblem(client, scope.membership.organizationId, 'maxUsers');
+          if (seatProblem) { await client.query('ROLLBACK'); return error(response, 409, seatProblem); }
           try {
             const result = await auth.api.createUser({ body: { name, email, password, role: 'user' } });
             createdLoginUser = result.user;
@@ -1082,8 +1087,8 @@ export function createManagementRouter() {
 
   router.post('/organization/departments/:departmentId/administrator',async(request,response)=>{
     const membership=request.actor.memberships.find((item)=>['owner','org_admin'].includes(item.role));if(!membership)return error(response,403,'Organization-admin access required.');const validation=validateAccount(request.body);if(validation)return error(response,400,validation);let createdUser;try{
-      const department=await db.query(`SELECT id,name FROM departments WHERE id=$1 AND organization_id=$2 AND archived_at IS NULL`,[request.params.departmentId,membership.organizationId]);if(department.rowCount!==1)return error(response,404,'Department not found.');const result=await auth.api.createUser({body:{name:request.body.name.trim(),email:request.body.email.trim().toLowerCase(),password:request.body.password,role:'user'}});createdUser=result.user;await auth.api.addMember({body:{userId:createdUser.id,role:'department_admin',organizationId:membership.organizationId}});const client=await db.connect();try{await client.query('BEGIN');const next=await client.query(`SELECT id FROM member WHERE "userId"=$1 AND "organizationId"=$2 AND role='department_admin'`,[createdUser.id,membership.organizationId]);const old=await client.query(`SELECT member_id FROM department_admin_assignments WHERE department_id=$1`,[request.params.departmentId]);await client.query(`DELETE FROM department_admin_assignments WHERE department_id=$1`,[request.params.departmentId]);for(const row of old.rows)await client.query(`DELETE FROM member WHERE id=$1`,[row.member_id]);await client.query(`INSERT INTO department_admin_assignments (department_id,member_id) VALUES ($1,$2)`,[request.params.departmentId,next.rows[0].id]);await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'REPLACE_DEPARTMENT_ADMIN','department_admin',$4,$5::jsonb,$6)`,[membership.organizationId,request.params.departmentId,request.actor.user.id,next.rows[0].id,JSON.stringify({name:createdUser.name,email:createdUser.email}),request.body.reason?.trim()||'Administrator replacement']);await client.query('COMMIT');return response.status(201).json({administrator:{name:createdUser.name,email:createdUser.email}});}catch(cause){await client.query('ROLLBACK');throw cause;}finally{client.release();}
-    }catch{if(createdUser?.id)await removeCreatedUser(createdUser.id);return error(response,409,'Department administrator could not be replaced.');}
+      const department=await db.query(`SELECT id,name FROM departments WHERE id=$1 AND organization_id=$2 AND archived_at IS NULL`,[request.params.departmentId,membership.organizationId]);if(department.rowCount!==1)return error(response,404,'Department not found.');const seatProblem=await subscriptionLimitProblem(db,membership.organizationId,'maxUsers');if(seatProblem)return error(response,409,seatProblem);const result=await auth.api.createUser({body:{name:request.body.name.trim(),email:request.body.email.trim().toLowerCase(),password:request.body.password,role:'user'}});createdUser=result.user;await auth.api.addMember({body:{userId:createdUser.id,role:'department_admin',organizationId:membership.organizationId}});const client=await db.connect();try{await client.query('BEGIN');const next=await client.query(`SELECT id FROM member WHERE "userId"=$1 AND "organizationId"=$2 AND role='department_admin'`,[createdUser.id,membership.organizationId]);const old=await client.query(`SELECT member_id FROM department_admin_assignments WHERE department_id=$1`,[request.params.departmentId]);await client.query(`DELETE FROM department_admin_assignments WHERE department_id=$1`,[request.params.departmentId]);for(const row of old.rows)await client.query(`DELETE FROM member WHERE id=$1`,[row.member_id]);await client.query(`INSERT INTO department_admin_assignments (department_id,member_id) VALUES ($1,$2)`,[request.params.departmentId,next.rows[0].id]);await client.query(`INSERT INTO tenant_audit_events (organization_id,department_id,actor_user_id,action,target_type,target_id,after_values,reason) VALUES ($1,$2,$3,'REPLACE_DEPARTMENT_ADMIN','department_admin',$4,$5::jsonb,$6)`,[membership.organizationId,request.params.departmentId,request.actor.user.id,next.rows[0].id,JSON.stringify({name:createdUser.name,email:createdUser.email}),request.body.reason?.trim()||'Administrator replacement']);await client.query('COMMIT');return response.status(201).json({administrator:{name:createdUser.name,email:createdUser.email}});}catch(cause){await client.query('ROLLBACK');throw cause;}finally{client.release();}
+    }catch(cause){if(createdUser?.id)await removeCreatedUser(createdUser.id);return error(response,409,subscriptionLimitMessage(cause)||'Department administrator could not be replaced.');}
   });
 
   router.get('/academic/catalog', async (request, response) => {
@@ -1189,6 +1194,8 @@ export function createManagementRouter() {
       const department = await db.query('SELECT id FROM departments WHERE id=$1 AND organization_id=$2 AND ($3::uuid[] IS NULL OR id=ANY($3)) AND archived_at IS NULL', [departmentId, membership.organizationId, departmentIds]);
       if (department.rowCount !== 1) return error(response, 400, 'Select a department in this organization.');
       if (!schedulingOnly) {
+        const seatProblem = await subscriptionLimitProblem(db, membership.organizationId, 'maxUsers');
+        if (seatProblem) return error(response, 409, seatProblem);
         const result = await auth.api.createUser({ body: { name: request.body.name.trim(), email: request.body.email.trim().toLowerCase(), password: request.body.password, role: 'user' } });
         createdUser = result.user;
         await auth.api.addMember({ body: { userId: createdUser.id, role: 'teacher', organizationId: membership.organizationId } });
@@ -1222,7 +1229,7 @@ export function createManagementRouter() {
         await client.query('COMMIT');
         return response.status(201).json({ teacher: { id: teacherId, name: request.body.name.trim(), email: createdUser ? request.body.email.trim().toLowerCase() : null, schedulingOnly, departmentId, assignedCourses: courseIds.length, primaryCourses: primaryCourseIds.length, secondaryCourses: secondaryCourseIds.length } });
       } catch (cause) { await client.query('ROLLBACK'); throw cause; } finally { client.release(); }
-    } catch (cause) { if (createdUser?.id) await removeCreatedUser(createdUser.id); return error(response, 409, 'Teacher could not be provisioned.'); }
+    } catch (cause) { if (createdUser?.id) await removeCreatedUser(createdUser.id); return error(response, 409, subscriptionLimitMessage(cause) || 'Teacher could not be provisioned.'); }
   });
 
   router.put('/academic/day-settings', async (request, response) => {
@@ -1253,6 +1260,8 @@ export function createManagementRouter() {
       if (person.rowCount !== 1) return error(response, 400, 'Select a biometrically enrolled student in your organization.');
       if (scope.departmentIds && !scope.departmentIds.includes(String(person.rows[0].department_id))) return error(response, 403, 'The student is outside your assigned department.');
       if (person.rows[0].user_id) return error(response, 409, 'This student already has a login account.');
+      const seatProblem = await subscriptionLimitProblem(db, scope.membership.organizationId, 'maxUsers');
+      if (seatProblem) return error(response, 409, seatProblem);
       const result = await auth.api.createUser({ body: { name: person.rows[0].name, email: request.body.email.trim().toLowerCase(), password: request.body.password, role: 'user' } });
       createdUser = result.user;
       await auth.api.addMember({ body: { userId: createdUser.id, role: 'student', organizationId: scope.membership.organizationId } });
@@ -1260,9 +1269,9 @@ export function createManagementRouter() {
       if (linked.rowCount !== 1) throw new Error('Student account link conflict.');
       await db.query(`INSERT INTO tenant_audit_events(organization_id,department_id,actor_user_id,action,target_type,target_id,after_values) VALUES($1,$2,$3,'PROVISION_STUDENT_LOGIN','student',$4,$5::jsonb)`, [scope.membership.organizationId,person.rows[0].department_id,request.actor.user.id,personId,JSON.stringify({ email: request.body.email.trim().toLowerCase() })]);
       return response.status(201).json({ student: { id: personId, email: request.body.email.trim().toLowerCase() } });
-    } catch {
+    } catch (cause) {
       if (createdUser?.id) await removeCreatedUser(createdUser.id);
-      return error(response, 409, 'Student login could not be provisioned.');
+      return error(response, 409, subscriptionLimitMessage(cause) || 'Student login could not be provisioned.');
     }
   });
 
@@ -1430,6 +1439,8 @@ export function createManagementRouter() {
         const { value, error: courseError } = validateCourseCustomization(request.body);
         if (courseError) return error(response, 400, courseError);
         const {code,title,creditHours:credits,deliveryType,schedulingMode,sessionHours,sessionsPerWeek} = value;
+        const courseProblem = await subscriptionLimitProblem(db, org, 'maxCourses');
+        if (courseProblem) return error(response, 409, courseProblem);
         created = await db.query(`INSERT INTO courses (id,organization_id,department_id,code,title,credit_hours,delivery_type,scheduling_mode,session_hours,sessions_per_week) SELECT $1,$2,d.id,$3,$4,$5,$6,$7,$8,$9 FROM departments d WHERE d.id=$10 AND d.organization_id=$2 AND ($11::uuid[] IS NULL OR d.id=ANY($11)) AND d.archived_at IS NULL RETURNING id`, [id,org,code,title,credits,deliveryType,schedulingMode,sessionHours,sessionsPerWeek,request.body.departmentId,departmentIds]);
       }
       else if (kind === 'timetable') {
@@ -1459,7 +1470,7 @@ export function createManagementRouter() {
       if (!created?.rowCount) return error(response, 400, 'Invalid or incomplete academic configuration.');
       await db.query(`INSERT INTO tenant_audit_events (organization_id,actor_user_id,action,target_type,target_id,after_values) VALUES ($1,$2,'CREATE_ACADEMIC_RESOURCE',$3,$4,$5::jsonb)`, [org,request.actor.user.id,kind,id,JSON.stringify(request.body)]);
       return response.status(201).json({ id, kind });
-    } catch (cause) { return error(response, 409, 'Academic resource conflicts with existing data or is invalid.'); }
+    } catch (cause) { return error(response, 409, subscriptionLimitMessage(cause) || 'Academic resource conflicts with existing data or is invalid.'); }
   });
 
   router.post('/academic/timetable/apply', async (request, response) => {

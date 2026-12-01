@@ -11,6 +11,10 @@ export const ACADEMIC_MODULES = Object.freeze([
   "obe",
 ]);
 export const SUBSCRIPTION_TIERS = Object.freeze(["starter", "standard", "enterprise"]);
+// Enforced: maxUsers and maxCourses (migration 144, subscription-limits.js),
+// maxCameras (management.js), maxIdentities and the recognition rate keys
+// (backend). maxStorageMb is reserved: the product stores no tenant files
+// (images are processed transiently), so there is nothing to measure yet.
 export const LIMIT_KEYS = Object.freeze([
   "maxUsers", "maxIdentities", "maxCameras", "maxCourses", "maxStorageMb",
   "recognitionPerMinute", "recognitionBase64PerMinute", "enrollmentPerHour",
