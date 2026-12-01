@@ -55,6 +55,16 @@ def validate_similarity_threshold(value: float) -> float:
 validate_similarity_threshold(DEFAULT_SIMILARITY_THRESHOLD)
 TARGET_IMAGE_SIZE: Tuple[int, int] = (112, 112)
 ARCFACE_MODEL_VERSION: str = os.getenv("ARCFACE_MODEL_VERSION", ONNX_INT8_FILENAME)
+# FR-RECOG-MODEL-PIN-001: the ArcFace weights are downloaded from a pinned
+# revision and every file is checked against its SHA-256 before loading, as the
+# liveness model is. A changed file must never load silently: it would change
+# every embedding and invalidate the stored gallery.
+ARCFACE_MODEL_REPO: str = "zahir9897/face-recognition-checkpoints"
+ARCFACE_MODEL_REVISION: str = "eaf07ad5fe1cf77835b2ede8a360b042bf9fc2f7"
+ARCFACE_MODEL_SHA256: dict[str, str] = {
+    ONNX_INT8_FILENAME: "18aa5e58cba57e52ca0e0d01f6c4d0133d35988c451426c8601595d5249a8249",
+    ONNX_FP32_FILENAME: "6707b572f111a5f8b2f030db14d80b3cdc60e1497f429d4fafc334b9a8c8a6d8",
+}
 
 # SCRFD Detector Configuration
 SCRFD_MODEL_NAME: str = "buffalo_l"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import threading
@@ -17,6 +18,9 @@ from insightface.app import FaceAnalysis
 from src.align import align_face
 from src.config import (
     ATTENDANCE_MIN_MARGIN,
+    ARCFACE_MODEL_REPO,
+    ARCFACE_MODEL_REVISION,
+    ARCFACE_MODEL_SHA256,
     ARCFACE_MODEL_VERSION,
     DEFAULT_ONNX_MODEL_PATH,
     DEFAULT_SIMILARITY_THRESHOLD,
@@ -24,6 +28,7 @@ from src.config import (
     LIVENESS_SPOOF_THRESHOLD,
     SCRFD_DET_SIZE,
     SCRFD_MODEL_NAME,
+    TARGET_IMAGE_SIZE,
     meets_margin,
     validate_similarity_threshold,
 )
@@ -43,6 +48,41 @@ logger = logging.getLogger(__name__)
 RANK_SEARCH_WINDOW = 100
 
 
+class ModelIntegrityError(RuntimeError):
+    """The ArcFace weights do not match the pinned checksum; recognition stays disabled."""
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolve_arcface_model(requested: Union[str, Path], downloader=hf_hub_download, environment=os.environ) -> Path:
+    """FR-RECOG-MODEL-PIN-001: return a verified ArcFace model path.
+
+    A missing file is downloaded from the pinned revision. Every file, local or
+    downloaded, must match its pinned SHA-256. A file name without a pinned hash
+    is accepted only with an explicit ARCFACE_MODEL_SHA256 override.
+    """
+    path = Path(requested)
+    if not path.exists():
+        filename = path.name if path.name in ARCFACE_MODEL_SHA256 else next(iter(ARCFACE_MODEL_SHA256))
+        try:
+            path = Path(downloader(repo_id=ARCFACE_MODEL_REPO, filename=filename, revision=ARCFACE_MODEL_REVISION,
+                                   token=environment.get("HF_TOKEN")))
+        except Exception as exc:
+            raise FileNotFoundError("ArcFace model is unavailable.") from exc
+    expected = environment.get("ARCFACE_MODEL_SHA256", "").strip().lower() or ARCFACE_MODEL_SHA256.get(path.name)
+    if not expected:
+        raise ModelIntegrityError("The ArcFace model has no pinned checksum; set ARCFACE_MODEL_SHA256 to load it.")
+    if _file_sha256(path) != expected:
+        raise ModelIntegrityError("The ArcFace model failed checksum verification; recognition remains disabled.")
+    return path
+
+
 class FaceRecognizer:
     """Heavy biometric inference with vector persistence hidden behind VectorStore."""
 
@@ -55,20 +95,8 @@ class FaceRecognizer:
         vector_store: VectorStore | None = None,
         active_identity_checker=None,
     ) -> None:
-        self.onnx_model_path = Path(onnx_model_path)
+        self.onnx_model_path = resolve_arcface_model(onnx_model_path)
         providers = providers or ["CPUExecutionProvider"]
-        if not self.onnx_model_path.exists():
-            try:
-                filename = self.onnx_model_path.name
-                if filename not in {"iresnet50_arcface_int8.onnx", "iresnet50_arcface.onnx"}:
-                    filename = "iresnet50_arcface_int8.onnx"
-                self.onnx_model_path = Path(hf_hub_download(
-                    repo_id="zahir9897/face-recognition-checkpoints",
-                    filename=filename,
-                    token=os.environ.get("HF_TOKEN"),
-                ))
-            except Exception as exc:
-                raise FileNotFoundError("ArcFace model is unavailable.") from exc
 
         options = ort.SessionOptions()
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -110,6 +138,9 @@ class FaceRecognizer:
 
     def extract_raw_embedding(self, aligned_face_bgr: np.ndarray) -> np.ndarray:
         """ArcFace output before L2 normalization; its norm is a quality signal."""
+        expected_shape = (TARGET_IMAGE_SIZE[1], TARGET_IMAGE_SIZE[0], 3)
+        if not isinstance(aligned_face_bgr, np.ndarray) or aligned_face_bgr.shape != expected_shape or aligned_face_bgr.dtype != np.uint8:
+            raise ValueError(f"ArcFace input must be a {expected_shape} uint8 BGR face crop.")
         rgb = cv2.cvtColor(aligned_face_bgr, cv2.COLOR_BGR2RGB)
         tensor = np.transpose(rgb, (2, 0, 1)).astype(np.float32)
         tensor = np.expand_dims((tensor - 127.5) / 128.0, axis=0)
@@ -239,17 +270,26 @@ class FaceRecognizer:
 
     def _identify_embedding(self, organization_id: str, embedding: np.ndarray, threshold: float, department_ids=None, person_ids=None) -> tuple[str, str | None, Optional[float], bool]:
         threshold = validate_similarity_threshold(threshold)
+        # Ineligible identities (archived, consent withdrawn) keep their vectors
+        # until deletion, and one person may hold several templates. Search the
+        # full window and check each person once, so ineligible look-alikes
+        # cannot push the eligible best match out of the results.
         candidates = self.vector_store.search(
-            organization_id, embedding, model_version=self.model_version, limit=20,
+            organization_id, embedding, model_version=self.model_version, limit=RANK_SEARCH_WINDOW,
             **({"department_ids": department_ids} if department_ids is not None else {}),
             **({"person_ids": person_ids} if person_ids is not None else {}),
         )
         if not candidates:
             return "Unknown", None, 0.0, False
-        candidate = next(
-            (item for item in candidates if self.active_identity_checker(organization_id, item.person_id)),
-            None,
-        )
+        candidate = None
+        checked: set[str] = set()
+        for item in candidates:  # sorted by score: the first eligible person is the best match
+            if item.person_id in checked:
+                continue
+            checked.add(item.person_id)
+            if self.active_identity_checker(organization_id, item.person_id):
+                candidate = item
+                break
         if candidate is None:
             return "Unknown", None, 0.0, False
         score = round(float(candidate.score), 4)

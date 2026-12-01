@@ -49,6 +49,11 @@ def align_face(
     """
     if image is None or landmarks is None or landmarks.shape != (5, 2):
         return None
+    # ARCFACE_DST is defined for 112x112 only, and ArcFace expects a 3-channel
+    # BGR crop. Other sizes or channel counts would silently produce a
+    # mis-aligned crop, so they are refused rather than guessed.
+    if tuple(output_size) != (112, 112) or getattr(image, "ndim", 0) != 3 or image.shape[2] != 3:
+        return None
 
     src_pts: np.ndarray = landmarks.astype(np.float32)
 
