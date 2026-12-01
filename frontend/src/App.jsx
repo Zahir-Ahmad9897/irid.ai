@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { LocaleProvider } from './context/LocaleContext.jsx';
 import { ToastProvider, NetworkBanner } from './components/ui.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import AppHeader from './components/AppHeader.jsx';
 import AppFooter from './components/AppFooter.jsx';
@@ -64,6 +65,7 @@ function RoleHome() {
 
 function AppShell() {
   const { isAuthenticated } = useAuth();
+  const { pathname } = useLocation();
 
   return (
     <div className="min-h-screen bg-background text-on-surface font-sans">
@@ -74,6 +76,7 @@ function AppShell() {
       {isAuthenticated && <Sidebar />}
       {isAuthenticated && <AppHeader />}
       <main id="main-content" tabIndex="-1" className={isAuthenticated ? 'min-h-[calc(100vh-65px)] px-md pb-xl pt-20 lg:ml-52 lg:px-xl lg:pb-xl lg:pt-24 animate-fade-in' : ''}>
+        <ErrorBoundary resetKey={pathname}>
         <Suspense fallback={<p role="status" className="p-lg text-body-sm text-on-surface-variant">Loading page…</p>}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -158,6 +161,7 @@ function AppShell() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>
+        </ErrorBoundary>
       </main>
       {isAuthenticated && <AppFooter />}
       {!isAuthenticated && <PublicFooter />}
