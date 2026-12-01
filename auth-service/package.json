@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test tests/*.test.js",
+    "test": "node --test --test-concurrency=2 tests/*.test.js",
     "bootstrap:super-admin": "node src/bootstrap-super-admin.js",
     "auth:migrate": "npx auth@latest migrate --config src/auth.js"
   },

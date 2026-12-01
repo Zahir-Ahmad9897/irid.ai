@@ -1,5 +1,7 @@
 // Deterministic OBE calculations. Thresholds are institution choices, not PEC defaults.
-import { isTaxonomyLevel } from "./obe-taxonomy.js";
+import { isTaxonomyLevel, questionLevelProblem } from "./obe-taxonomy.js";
+import { validateComplexProblem, validateKnowledgeProfile } from "./obe-accreditation.js";
+import { scrubCourseFileText } from "./obe-privacy.js";
 
 // v2: excused marks leave the student's maximum, withdrawn students leave the
 // cohort, PLOs report student-level results and honour the mapping method.
@@ -62,12 +64,20 @@ export function validateObe(doc) {
         !text(x.text || "", 5000) ||
         (x.taxonomyLevel && !isTaxonomyLevel(x.taxonomyLevel)) ||
         (x.assessmentType && !code(x.assessmentType)) ||
+        (x.rubric !== undefined && !code(x.rubric)) ||
         (x.weight !== undefined && (!Number.isFinite(x.weight) || x.weight <= 0)),
     )
   )
     throw new Error(
       "Each question needs a unique code, valid CLO, positive maximum and a recognised taxonomy level.",
     );
+  for (const clo of doc.clos) validateKnowledgeProfile(clo.knowledgeProfile, `CLO ${clo.code}`);
+  for (const question of doc.questions) validateComplexProblem(question.complexProblem, `Question ${question.code}`);
+  const cloLevels = new Map(doc.clos.map((x) => [x.code, x.taxonomyLevel]));
+  for (const question of doc.questions) {
+    const problem = questionLevelProblem(question.taxonomyLevel, cloLevels.get(question.clo));
+    if (problem) throw new Error(`Question ${question.code} ${problem}.`);
+  }
   if (
     !Number.isFinite(doc.studentTarget) ||
     doc.studentTarget < 0 ||
@@ -77,6 +87,18 @@ export function validateObe(doc) {
     doc.cohortTarget > 100
   )
     throw new Error("Attainment targets must be 0–100.");
+  const rubrics = validateRubrics(doc.rubrics);
+  const cloDomains = new Map(doc.clos.map((x) => [x.code, x.domain]));
+  for (const question of doc.questions) {
+    if (question.rubric !== undefined) {
+      const rubric = rubrics.get(question.rubric);
+      if (!rubric) throw new Error(`Question ${question.code} uses an unknown rubric.`);
+      if (Math.abs(rubric.maximum - question.maximum) > 0.000001)
+        throw new Error(`Question ${question.code} maximum must equal its rubric's highest total (${rubric.maximum}).`);
+    } else if (["psychomotor", "affective"].includes(cloDomains.get(question.clo))) {
+      throw new Error(`Question ${question.code} assesses a ${cloDomains.get(question.clo)} CLO and must be scored with a rubric.`);
+    }
+  }
   const questions = new Map(doc.questions.map((x) => [x.code, x]));
   const keys = new Set();
   for (const mark of doc.marks) {
@@ -87,12 +109,13 @@ export function validateObe(doc) {
       !questions.has(mark.question) ||
       keys.has(key) ||
       ![undefined, "scored", "absent", "excused", "withdrawn", "incomplete"].includes(mark.status) ||
-      ((mark.status === undefined || mark.status === "scored") && (!Number.isFinite(mark.score) || mark.score < 0 || mark.score > questions.get(mark.question).maximum)) ||
-      (mark.status && mark.status !== "scored" && mark.score !== undefined && mark.score !== null)
+      ((mark.status === undefined || mark.status === "scored") && (!Number.isFinite(markScore(mark, questions.get(mark.question), rubrics)) || markScore(mark, questions.get(mark.question), rubrics) < 0 || markScore(mark, questions.get(mark.question), rubrics) > questions.get(mark.question).maximum)) ||
+      (mark.status && mark.status !== "scored" && ((mark.score !== undefined && mark.score !== null) || mark.criteria !== undefined))
     )
       throw new Error("Invalid, duplicate or out-of-range mark.");
     keys.add(key);
   }
+  validateCourseFileArtifacts(doc);
   if (
     new Set(doc.weeklyPlan.map((x) => x.week)).size !== doc.weeklyPlan.length ||
     doc.weeklyPlan.some(
@@ -118,6 +141,66 @@ export function validateObe(doc) {
     throw new Error("CQI actions need an owner and valid status.");
   return doc;
 }
+// FR-OBE-RUBRIC-001: analytic rubrics. Each criterion has scored levels; a
+// rubric question's maximum is the sum of the criteria's top levels, and a
+// rubric-scored mark selects one level per criterion.
+function validateRubrics(list) {
+  const rubrics = new Map();
+  if (list === undefined) return rubrics;
+  if (!Array.isArray(list) || list.length > 50) throw new Error("Rubrics must be a list of at most 50.");
+  for (const rubric of list) {
+    if (!code(rubric?.code) || rubrics.has(rubric.code) || !text(rubric.title || "", 200) || !Array.isArray(rubric.criteria) || !rubric.criteria.length || rubric.criteria.length > 30)
+      throw new Error("Each rubric needs a unique code and 1-30 criteria.");
+    const criteria = new Map();
+    for (const criterion of rubric.criteria) {
+      if (!code(criterion?.code) || criteria.has(criterion.code) || !text(criterion.description, 2000) || !criterion.description.trim() || !Array.isArray(criterion.levels) || criterion.levels.length < 2 || criterion.levels.length > 10)
+        throw new Error(`Rubric ${rubric.code} criteria need a unique code, a description and 2-10 levels.`);
+      const scores = criterion.levels.map((level) => level?.score);
+      if (scores.some((score) => !Number.isFinite(score) || score < 0) || new Set(scores).size !== scores.length || criterion.levels.some((level) => !text(level.descriptor, 1000) || !level.descriptor.trim()))
+        throw new Error(`Rubric ${rubric.code} levels need distinct non-negative scores and descriptors.`);
+      criteria.set(criterion.code, new Set(scores));
+    }
+    const maximum = [...criteria.values()].reduce((sum, scores) => sum + Math.max(...scores), 0);
+    if (maximum <= 0) throw new Error(`Rubric ${rubric.code} must have a positive highest total.`);
+    rubrics.set(rubric.code, { criteria, maximum });
+  }
+  return rubrics;
+}
+// A rubric mark's score is the sum of the selected levels; when a score is also
+// given it must agree. Non-rubric marks use their score as entered.
+function markScore(mark, question, rubrics) {
+  if (!question?.rubric && mark.criteria !== undefined) return NaN;
+  if (!question?.rubric) return mark.score;
+  if (mark.criteria === undefined) return NaN; // a rubric question is scored per criterion
+  const rubric = rubrics.get(question.rubric);
+  if (!rubric || !mark.criteria || typeof mark.criteria !== "object" || Array.isArray(mark.criteria)) return NaN;
+  const entries = Object.entries(mark.criteria);
+  if (entries.length !== rubric.criteria.size || entries.some(([criterion, score]) => !rubric.criteria.get(criterion)?.has(score))) return NaN;
+  const total = entries.reduce((sum, [, score]) => sum + score, 0);
+  if (mark.score !== undefined && mark.score !== null && Math.abs(mark.score - total) > 0.000001) return NaN;
+  return total;
+}
+// FR-OBE-FILE-001: course-file artifacts. An assessment is a question's
+// assessmentType (quiz, mid, final...) or, without one, the question code.
+export const SAMPLE_SCRIPT_BANDS = Object.freeze(["best", "average", "worst"]);
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const assessmentKeys = (doc) => [...new Set(doc.questions.map((q) => q.assessmentType || q.code))];
+function validateCourseFileArtifacts(doc) {
+  const assessments = new Set(assessmentKeys(doc));
+  for (const [key, label, max] of [["sampleScripts", "Sample scripts", 300], ["solutions", "Solutions", 100]]) {
+    if (doc[key] === undefined) continue;
+    if (!Array.isArray(doc[key]) || doc[key].length > max) throw new Error(`${label} must be a list of at most ${max} items.`);
+    const seen = new Set();
+    for (const item of doc[key]) {
+      const slot = key === "sampleScripts" ? `${item?.assessment}:${item?.band}` : String(item?.assessment);
+      if (!assessments.has(item?.assessment) || !UUID_TEXT.test(String(item?.evidenceId || "")) || seen.has(slot) ||
+          (key === "sampleScripts" && !SAMPLE_SCRIPT_BANDS.includes(item.band)))
+        throw new Error(`${label} need an assessment of this course file, ${key === "sampleScripts" ? "a best/average/worst band, " : ""}registered evidence and no duplicates.`);
+      seen.add(slot);
+    }
+  }
+}
+export const courseFileEvidenceIds = (doc) => [...(doc.sampleScripts || []), ...(doc.solutions || [])].map((item) => item.evidenceId);
 function outcomeMappings(clo) {
   return Array.isArray(clo.mappings)
     ? clo.mappings
@@ -129,6 +212,7 @@ export function calculateAttainment(doc, studentIds) {
   if (doc.marks.some((x) => !roster.has(x.studentId)))
     throw new Error("Marks include a student outside this offering.");
   const marks = new Map(doc.marks.map((x) => [`${x.studentId}:${x.question}`, x]));
+  const rubrics = validateRubrics(doc.rubrics);
   // Withdrawal is a course-level student state: the student leaves every
   // outcome denominator instead of making the whole course file incomplete.
   const withdrawn = new Set(doc.marks.filter((x) => x.status === "withdrawn").map((x) => x.studentId));
@@ -153,7 +237,7 @@ export function calculateAttainment(doc, studentIds) {
         if (!mark || mark.status === "incomplete") { missing = true; continue; }
         if (mark.status === "excused") continue; // excluded from numerator and denominator
         possible += question.maximum;
-        earned += mark.status === undefined || mark.status === "scored" ? mark.score : 0; // absent scores zero
+        earned += mark.status === undefined || mark.status === "scored" ? markScore(mark, question, rubrics) : 0; // absent scores zero
       }
       if (missing) return unassessed(studentId, "incomplete");
       if (!possible) return unassessed(studentId, "excused");
@@ -232,10 +316,13 @@ export function calculateAttainment(doc, studentIds) {
       cloResults.length > 0 && cloResults.every((x) => x.percentage !== null),
   };
 }
-export function minimizeObeEvidenceForAgents(doc, studentIds) {
+// `roster` (name, registration_number) lets free text be scrubbed of the
+// students actually enrolled (FR-OBE-AGENT-PRIV-002).
+export function minimizeObeEvidenceForAgents(doc, studentIds, roster = []) {
   const attainment = calculateAttainment(doc, studentIds);
+  const { document: scrubbed, redactions } = scrubCourseFileText(doc, roster);
   return {
-    ...doc,
+    ...scrubbed,
     marks: [],
     attainment: {
       ...attainment,
@@ -246,6 +333,7 @@ export function minimizeObeEvidenceForAgents(doc, studentIds) {
       rosterSize: studentIds.length,
       recordCount: doc.marks.length,
       individualRecordsWithheld: true,
+      freeTextRedactions: redactions,
     },
   };
 }
@@ -257,6 +345,10 @@ export function scrutinize(doc) {
       .filter((c) => !doc.questions.some((q) => q.clo === c.code))
       .map((c) => c.code),
     unmappedClos: doc.clos.filter((c) => !outcomeMappings(c).length).map((c) => c.code),
+    missingSampleScripts: assessmentKeys(doc)
+      .map((assessment) => ({ assessment, bands: SAMPLE_SCRIPT_BANDS.filter((band) => !(doc.sampleScripts || []).some((item) => item.assessment === assessment && item.band === band)) }))
+      .filter((item) => item.bands.length),
+    missingSolutions: assessmentKeys(doc).filter((assessment) => !(doc.solutions || []).some((item) => item.assessment === assessment)),
     mode: "deterministic structural checks; academic review required",
   };
 }

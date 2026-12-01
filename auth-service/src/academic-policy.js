@@ -47,6 +47,7 @@ export function validatePolicy(input) {
     indirectWeight: 0,
     mappingMethod: "strength_weighted",
     requireModeration: true,
+    requireCourseFileArtifacts: false,
   } : validateObePolicy(input.obe);
   return {
     minimumAttendance: input.minimumAttendance,
@@ -78,6 +79,8 @@ export function validateObePolicy(input) {
     indirectWeight: input.indirectWeight,
     mappingMethod: input.mappingMethod,
     requireModeration: input.requireModeration !== false,
+    // FR-OBE-FILE-001: approval needs best/average/worst scripts and a solution per assessment.
+    requireCourseFileArtifacts: input.requireCourseFileArtifacts === true,
   };
 }
 export const legacyMaximums = (type) =>

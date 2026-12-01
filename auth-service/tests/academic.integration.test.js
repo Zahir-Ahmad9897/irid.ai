@@ -42,7 +42,11 @@ test('PostgreSQL migrations, academic lifecycle and tenant boundaries', async()=
  const document={outline:'Approved outline',feedback:'',plos:[{code:'P1',description:'PLO'}],clos:[{code:'C1',description:'CLO',plos:['P1']}],questions:[{code:'Q1',clo:'C1',maximum:10}],marks:[{studentId:student,question:'Q1',score:8}],weeklyPlan:[],cqi:[],studentTarget:50,cohortTarget:60};
  await expect(path+'/obe','PUT',{revision:0,document},200);
  await expect(path+'/obe','PUT',{revision:0,document},409);
+ // FR-OBE-GOV-002: the preparer cannot approve their own course file, even without a specification.
+ await expect(path+'/obe/approve','POST',{revision:1},409);
+ actor.user.id='reviewer';
  await expect(path+'/obe/approve','POST',{revision:1},200);
+ actor.user.id='admin';
  const referenceId=randomUUID();
  await query(`INSERT INTO obe_accreditation_references
    (id,organization_id,authority,document_code,title,version_label,source_reference,approved_excerpt,state,created_by,approved_by,approved_at)

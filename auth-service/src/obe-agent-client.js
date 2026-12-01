@@ -25,7 +25,7 @@ export async function runLangGraphObeAgents(input) {
       throw new Error('The OBE agent service returned an invalid governed workflow result.');
     return data;
   } catch (error) {
-    if (error?.name === 'AbortError') throw new Error('The OBE agent review timed out. Try again, or ask an administrator to check the Grok connection.');
+    if (error?.name === 'AbortError') throw new Error('The OBE agent review timed out. Try again, or ask an administrator to check the OBE model connection.');
     throw error;
   } finally {
     clearTimeout(timeout);

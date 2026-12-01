@@ -10,12 +10,14 @@ import {
   legacyMaximums,
   csv,
 } from "./academic-policy.js";
-import { validateObe, calculateAttainment, minimizeObeEvidenceForAgents, scrutinize, OBE_CALCULATION_VERSION } from "./obe.js";
+import { validateObe, calculateAttainment, courseFileEvidenceIds, minimizeObeEvidenceForAgents, scrutinize, OBE_CALCULATION_VERSION } from "./obe.js";
 import {
   decideWorkflow,
   OBE_WORKFLOW_TYPES,
 } from "./obe-agents.js";
 import { runLangGraphObeAgents } from "./obe-agent-client.js";
+import { surveyOutcomePercentages } from "./obe-governance.js";
+import { checkAgentClaims } from "./obe-agent-guard.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const route = (fn) => async (req, res, next) => {
@@ -116,6 +118,27 @@ function parse(validator, input) {
   }
 }
 
+// Attendance per roster student for one offering; shared by the attendance
+// report and the OBE course-file export (FR-OBE-FILE-001 attendance link).
+async function offeringAttendance(co, client = db) {
+  const attendanceRules = co.rules || DEFAULT_ATTENDANCE_RULES;
+  const records = (
+    await client.query(
+      `SELECT ar.student_id,ar.status,ar.evidence_status,cs.state,EXTRACT(EPOCH FROM (cs.actual_end-cs.actual_start))/3600 hours
+      FROM attendance_records ar JOIN class_sessions cs ON cs.id=ar.session_id JOIN timetable_entries te ON te.id=cs.timetable_entry_id
+      WHERE te.offering_id=$1 AND cs.organization_id=$2 AND NOT (cs.state = ANY($3::text[]))`,
+      [co.id, co.organization_id, EXCLUDED_SESSION_STATES],
+    )
+  ).rows;
+  const students = (await roster(co, client)).map((s) => ({
+    ...s,
+    ...attendanceSummary(
+      records.filter((r) => r.student_id === s.id),
+      attendanceRules,
+    ),
+  }));
+  return { attendanceRules, policySource: co.rules ? "approved" : "system_default", students, evidence: attendanceEvidenceTotals(students) };
+}
 export function createAcademicRouter() {
   const router = Router();
   router.put(
@@ -346,24 +369,7 @@ export function createAcademicRouter() {
     "/academics/offerings/:id/attendance",
     route(async (req, res) => {
       const co = await offering(req, db, "attendance");
-      const attendanceRules = co.rules || DEFAULT_ATTENDANCE_RULES;
-      const records = (
-        await db.query(
-          `SELECT ar.student_id,ar.status,ar.evidence_status,cs.state,EXTRACT(EPOCH FROM (cs.actual_end-cs.actual_start))/3600 hours
-      FROM attendance_records ar JOIN class_sessions cs ON cs.id=ar.session_id JOIN timetable_entries te ON te.id=cs.timetable_entry_id
-      WHERE te.offering_id=$1 AND cs.organization_id=$2 AND NOT (cs.state = ANY($3::text[]))`,
-          [co.id, co.organization_id, EXCLUDED_SESSION_STATES],
-        )
-      ).rows;
-      const students = (await roster(co)).map((s) => ({
-        ...s,
-        ...attendanceSummary(
-          records.filter((r) => r.student_id === s.id),
-          attendanceRules,
-        ),
-      }));
-      const evidence = attendanceEvidenceTotals(students);
-      const policySource = co.rules ? "approved" : "system_default";
+      const { attendanceRules, policySource, students, evidence } = await offeringAttendance(co);
       const pct = (value) => (value === null ? "" : value.toFixed(2));
       if (req.query.format === "csv")
         return res
@@ -617,6 +623,15 @@ export function createAcademicRouter() {
           ? calculateAttainment(file.document, students.map((s) => s.id))
           : null;
       const evidenceStudents = approvedSnapshot?.roster || students;
+      // FR-OBE-FILE-001: the course file links to the offering's attendance record.
+      const attendance = member(req).attendanceEnabled
+        ? await offeringAttendance(co).then(({ attendanceRules, policySource, students: rows, evidence }) => ({
+            policySource,
+            minimumAttendance: attendanceRules.minimumAttendance,
+            evidence,
+            students: rows.map((row) => ({ id: row.id, percentage: row.percentage, pending: row.pending, eligible: row.eligible })),
+          }))
+        : null;
       if (req.query.format === "json")
         return res
           .type("application/json")
@@ -629,6 +644,7 @@ export function createAcademicRouter() {
               file,
               students: evidenceStudents,
               attainment,
+              attendance,
             }),
           );
       if (req.query.format === "csv" && attainment)
@@ -666,6 +682,7 @@ export function createAcademicRouter() {
         attainment,
         scrutiny: file ? scrutinize(file.document) : null,
         obePolicy: co.rules?.obe || null,
+        attendance,
       });
     }),
   );
@@ -690,7 +707,35 @@ export function createAcademicRouter() {
             candidate.cohortTarget = policy.cohortTarget;
             candidate.calculationPolicy = { directWeight: policy.directWeight, indirectWeight: policy.indirectWeight, mappingMethod: policy.mappingMethod || "strength_weighted" };
           }
+          // FR-OBE-SURVEY-001: indirect CLO evidence comes from the latest course
+          // exit survey when one is recorded; it replaces typed-in percentages
+          // for the CLOs the survey covers and records its provenance.
+          const survey = (await client.query(
+            "SELECT id::text,period_label,collected_on::text,agree_threshold,items FROM obe_survey_results WHERE organization_id=$1 AND offering_id=$2 AND instrument='course_exit' ORDER BY collected_on DESC,created_at DESC LIMIT 1",
+            [co.organization_id, co.id],
+          )).rows[0];
+          if (survey) {
+            const derived = surveyOutcomePercentages({ agreeThreshold: survey.agree_threshold, items: survey.items })
+              .filter((item) => item.outcomeType === "CLO" && item.percentage !== null && (candidate.clos || []).some((clo) => clo.code === item.outcomeCode))
+              .map((item) => ({ clo: item.outcomeCode, percentage: item.percentage }));
+            const covered = new Set(derived.map((item) => item.clo));
+            candidate.indirectResults = [...(candidate.indirectResults || []).filter((item) => !covered.has(item.clo)), ...derived];
+            candidate.indirectSource = { surveyId: survey.id, periodLabel: survey.period_label, collectedOn: survey.collected_on, closFromSurvey: [...covered] };
+          } else delete candidate.indirectSource;
           const document = parse(validateObe, candidate);
+          // FR-OBE-FILE-001: scripts and solutions are this offering's registered evidence of the matching type.
+          const artifactIds = courseFileEvidenceIds(document);
+          if (artifactIds.length) {
+            const owned = await client.query(
+              "SELECT id::text,evidence_type FROM obe_evidence_items WHERE organization_id=$1 AND offering_id=$2 AND id=ANY($3::uuid[])",
+              [co.organization_id, co.id, artifactIds],
+            );
+            const types = new Map(owned.rows.map((row) => [row.id, row.evidence_type]));
+            const wrong = [...(document.sampleScripts || []).filter((item) => types.get(item.evidenceId.toLowerCase()) !== "sample_script"),
+              ...(document.solutions || []).filter((item) => types.get(item.evidenceId.toLowerCase()) !== "solution")];
+            if (wrong.length)
+              throw fail(400, "Sample scripts and solutions must link this offering's registered sample-script or solution evidence.");
+          }
           const students = await roster(co, client);
           parse(
             (d) =>
@@ -766,7 +811,8 @@ export function createAcademicRouter() {
           const approve = req.params.action === "approve";
           if (file.state !== (approve ? "draft" : "approved"))
             throw fail(409, "Invalid course-file transition.");
-          if (approve && co.obe_course_specification_id && file.updated_by === req.actor.user.id)
+          // FR-OBE-GOV-002: separation of duties holds with or without an assigned specification.
+          if (approve && file.updated_by === req.actor.user.id)
             throw fail(409, "A different authorized academic reviewer must approve this course file.");
           if (
             !approve &&
@@ -782,6 +828,11 @@ export function createAcademicRouter() {
             const moderation = await client.query("SELECT COUNT(DISTINCT reviewer_role)::int roles,COUNT(DISTINCT moderated_by)::int reviewers FROM obe_assessment_moderations WHERE offering_id=$1 AND revision=$2 AND stage='pre_assessment' AND decision='approved' AND reviewer_role IN ('subject_expert','qec_reviewer')", [co.id, file.revision]);
             if (moderation.rows[0].roles < 2 || moderation.rows[0].reviewers < 2) throw fail(409, "Approved subject-expert and QEC reviews by different people are required by the assigned policy.");
           }
+          if (approve && co.rules?.obe?.requireCourseFileArtifacts && (checks.missingSampleScripts.length || checks.missingSolutions.length))
+            throw fail(409, `The assigned policy requires best, average and worst sample scripts and a solution for every assessment. Missing: ${[
+              ...checks.missingSampleScripts.map((item) => `${item.assessment} (${item.bands.join("/")})`),
+              ...checks.missingSolutions.map((item) => `${item} solution`),
+            ].join(", ")}.`);
           if (
             approve &&
             (!results.complete ||
@@ -866,7 +917,7 @@ export function createAcademicRouter() {
         [co.organization_id],
       )).rows;
       const studentIds = students.map((student) => student.id);
-      const agentDocument = minimizeObeEvidenceForAgents(file.document, studentIds);
+      const agentDocument = minimizeObeEvidenceForAgents(file.document, studentIds, students);
       const inputSnapshot = {
         fileId: file.id,
         revision: file.revision,
@@ -893,6 +944,8 @@ export function createAcademicRouter() {
       } catch (error) {
         throw fail(503, error.message || "The OBE agent review is temporarily unavailable.");
       }
+      // FR-OBE-AGENT-GUARD-001: compare stated percentages with the calculation.
+      agentResults = { ...agentResults, claimCheck: checkAgentClaims(agentResults, calculateAttainment(file.document, studentIds)) };
       const durationMs = Date.now() - startedAt;
       const inputHash = agentResults.inputHash || createHash("sha256").update(json(inputSnapshot)).digest("hex");
       const result = await transaction(async (client) => {
