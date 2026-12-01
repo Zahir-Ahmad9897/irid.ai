@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from api.core.errors import DomainError
 from api.core.http_security import add_security_headers, parse_cors_origins, security_headers
 from api.core.lifecycle import lifespan
+from api.core.observability import metrics_endpoint, observe_requests
 from api.routers import attendance, edge, enrollment, health, identities, logs, platform_gateway, recognition
 from src.db import DatabaseUnavailableError
 from src.runtime_config import assert_production_security_config
@@ -46,6 +47,9 @@ app.add_middleware(
 
 
 app.middleware("http")(add_security_headers)
+# Outermost: times and logs every request, including security-header handling.
+app.middleware("http")(observe_requests)
+app.add_api_route("/metrics", metrics_endpoint, methods=["GET"], include_in_schema=False)
 
 
 @app.exception_handler(DomainError)

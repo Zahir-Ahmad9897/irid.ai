@@ -74,6 +74,10 @@ async def _proxy(
     }
     headers["x-forwarded-host"] = request.headers.get("host", "")
     headers["x-forwarded-proto"] = request.url.scheme
+    # One request id across gateway and upstream logs (FR-OPS-OBSERVE-001).
+    request_id = getattr(request.state, "request_id", None)
+    if request_id:
+        headers["x-request-id"] = request_id
     headers.update(trusted_headers or {})
     try:
         async with _new_gateway_client() as client:

@@ -16,6 +16,10 @@ import { createManagementRouter } from './management.js';
 import { startClassSessionExpiryWorker } from './session-expiry.js';
 import { createPublicSignupRouter } from './public-signup.js';
 import { requestErrorHandler } from './safe-router.js';
+import { createMetrics, errorObservability, installProcessObservability, logEvent, metricsHandler, requestObservability } from './observability.js';
+
+const metrics = createMetrics();
+installProcessObservability(metrics);
 
 // Refuse unsafe production credentials before an automatic migration can enable
 // forced policies and lock an existing single-owner deployment out.
@@ -40,6 +44,7 @@ await assertRuntimeDatabaseRole();
 
 const app = express();
 app.set('trust proxy', 1);
+app.use(requestObservability(metrics));
 const origins = (process.env.TRUSTED_ORIGINS || 'http://localhost:3000,http://localhost:5173')
   .split(',')
   .map((value) => value.trim());
@@ -62,12 +67,14 @@ app.all('/api/auth/*', authLimiter, toNodeHandler(auth));
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/public', signupLimiter, (_req, _res, next) => withControlDatabase(next), createPublicSignupRouter());
 app.use('/api/management', managementLimiter, createManagementRouter());
+app.use(errorObservability(metrics));
 app.use(requestErrorHandler);
 app.get('/health/live', (_request, response) => response.json({ status: 'alive' }));
 app.get(['/health', '/health/ready'], createReadinessHandler(db));
+app.get('/metrics', metricsHandler(metrics));
 
 const port = Number(process.env.PORT || 3005);
 app.listen(port, '0.0.0.0', () => {
   startClassSessionExpiryWorker();
-  console.log(`SSMS auth service listening on ${port}`);
+  logEvent({ level: 'info', event: 'service_started', port });
 });
