@@ -746,6 +746,9 @@ function Obe({ id, administrative, run }) {
                 ? <p className="text-body-sm">Number check: passed ({workflow.agentResults.claimCheck.checkedClaims} stated percentage(s) match the calculation).</p>
                 : <div role="alert" className="text-body-sm"><p className="font-semibold">Number check: {workflow.agentResults.claimCheck.issues.length} statement(s) do not match this course file. Treat them as unverified.</p>
                     <ul className="list-disc pl-lg">{workflow.agentResults.claimCheck.issues.map((issue, n) => <li key={n}>“{issue.text}” — {issue.problem}.</li>)}</ul></div>)}
+              {workflow.agentResults.inputCheck?.flagged && (
+                <div role="alert" className="text-body-sm"><p className="font-semibold">Input check: {workflow.agentResults.inputCheck.flags.length} course-file text(s) read like instructions to the AI. Check that the review was not steered by them.</p>
+                  <ul className="list-disc pl-lg">{workflow.agentResults.inputCheck.flags.map((flag, n) => <li key={n}>{flag.path}: “{flag.excerpt}”</li>)}</ul></div>)}
               {qa.findings.map((finding) => <p key={finding}>{finding}</p>)}
               {improvement.recommendations.map((item) => (
                 <p key={item.code}>{item.message}</p>

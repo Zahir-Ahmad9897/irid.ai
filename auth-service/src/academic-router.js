@@ -17,7 +17,7 @@ import {
 } from "./obe-agents.js";
 import { runLangGraphObeAgents } from "./obe-agent-client.js";
 import { surveyOutcomePercentages } from "./obe-governance.js";
-import { checkAgentClaims } from "./obe-agent-guard.js";
+import { checkAgentClaims, scanForInstructionText } from "./obe-agent-guard.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const route = (fn) => async (req, res, next) => {
@@ -945,7 +945,9 @@ export function createAcademicRouter() {
         throw fail(503, error.message || "The OBE agent review is temporarily unavailable.");
       }
       // FR-OBE-AGENT-GUARD-001: compare stated percentages with the calculation.
-      agentResults = { ...agentResults, claimCheck: checkAgentClaims(agentResults, calculateAttainment(file.document, studentIds)) };
+      // FR-OBE-AGENT-GUARD-002: warn the reviewer about instruction-like course-file text.
+      agentResults = { ...agentResults, claimCheck: checkAgentClaims(agentResults, calculateAttainment(file.document, studentIds)),
+        inputCheck: scanForInstructionText(agentDocument) };
       const durationMs = Date.now() - startedAt;
       const inputHash = agentResults.inputHash || createHash("sha256").update(json(inputSnapshot)).digest("hex");
       const result = await transaction(async (client) => {

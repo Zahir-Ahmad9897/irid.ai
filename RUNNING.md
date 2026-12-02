@@ -65,6 +65,11 @@ docker compose logs -f backend
 docker compose down              # stop (keeps data volumes; never add -v unless you mean to delete data)
 ```
 
+The backend image runs as a non-root user. Its model caches live in the
+`hf_cache_ssms` and `insightface_cache_ssms` volumes; the old root-owned
+`hf_cache` and `insightface_cache` volumes are unused and can be removed by hand
+once the new ones work.
+
 ## 4. Tests
 
 ```powershell
@@ -104,6 +109,12 @@ cd ..\auth-service; node --check src/server.js; node --check src/auth.js
 cd ..; python -m compileall -q backend
 docker compose config
 ```
+
+## 6. Security scans
+
+CI runs Gitleaks, OSV-Scanner, Semgrep, zizmor and Trivy on every push. Commands
+to run them locally, and the exception policy, are in
+[docs/security/ci-security-scanning.md](docs/security/ci-security-scanning.md).
 
 ## Notes
 
