@@ -6,21 +6,85 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege: every job reads the repository only (zizmor excessive-permissions).
+permissions:
+  contents: read
+
+# Actions are pinned to full commit SHAs (zizmor unpinned-uses); the comment
+# names the release. Checkouts do not keep the token on disk (zizmor artipacked).
+
 jobs:
   secret-scan:
     name: Secret scan
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Scan repository for secrets
-        uses: gitleaks/gitleaks-action@v2.3.9
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
+
+  # ─────────────────────────────────────────────
+  # Security scanning (docs/security/ci-security-scanning.md)
+  # ─────────────────────────────────────────────
+  dependency-scan:
+    name: Dependency vulnerabilities (OSV-Scanner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install OSV-Scanner v2.7.1
+        run: |
+          curl -fsSL -o osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          chmod +x osv-scanner
+      - name: Scan lockfiles and requirements
+        run: |
+          # --no-resolve: remote transitive resolution invents wrong versions for
+          # requirements.txt; indirect Python packages are covered by the version
+          # floors in the requirement files and by Trivy on the built image.
+          ./osv-scanner scan source --no-resolve --config osv-scanner.toml \
+            -L frontend/package-lock.json -L auth-service/package-lock.json \
+            -L backend/requirements.txt -L obe-agent-service/requirements.txt -L edge-node/requirements.txt
+
+  code-scan:
+    name: Insecure code patterns (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: pip install semgrep==1.187.0
+      - name: Scan application source (blocking on ERROR findings)
+        # The SQLAlchemy raw-query rule does not apply: the services use psycopg
+        # with parameterized values; f-strings only insert fixed column lists.
+        run: |
+          semgrep scan --config p/default --config p/python --config p/javascript \
+            --metrics=off --severity ERROR --error \
+            --exclude-rule python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query \
+            auth-service/src backend/api backend/src obe-agent-service timetable/src edge-node/ssms_edge frontend/src \
+            backend/Dockerfile.unified auth-service/Dockerfile obe-agent-service/Dockerfile edge-node/Dockerfile
+
+  workflow-scan:
+    name: GitHub Actions risks (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: pip install zizmor==1.33.1
+      - run: zizmor --offline --min-severity medium .github/workflows
+
   # ─────────────────────────────────────────────
   # Backend: Lint + Unit Tests
   # ─────────────────────────────────────────────
@@ -32,10 +96,12 @@ jobs:
         working-directory: ./backend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.10"
           cache: "pip"
@@ -58,10 +124,12 @@ jobs:
         working-directory: ./frontend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
@@ -84,8 +152,10 @@ jobs:
       run:
         working-directory: ./auth-service
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
@@ -106,11 +176,13 @@ jobs:
           - 5432:5432
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.10"
-      - run: python -m pip install -e "./timetable[test]" httpx
+      - run: python -m pip install -e "./timetable[test]"
       - run: python -m pytest -q timetable/tests
         env:
           TIMETABLE_TEST_DATABASE_URL: postgresql://postgres:timetable-ci@localhost:5432/postgres
@@ -122,9 +194,11 @@ jobs:
       run:
         working-directory: ./obe-agent-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
           cache: "pip"
@@ -135,7 +209,7 @@ jobs:
         run: python -m pytest tests/ -v --tb=short
 
   # ─────────────────────────────────────────────
-  # Docker: Build images (validates Dockerfiles)
+  # Docker: build the images and scan the deployed one
   # ─────────────────────────────────────────────
   docker-build:
     name: Docker Build Check
@@ -144,7 +218,20 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/modular-obe-improvements'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build deployed (unified) image
+        run: docker build -f backend/Dockerfile.unified -t ssms-unified .
+
+      - name: Scan deployed image (Trivy v0.77.0)
+        # Blocks on CRITICAL vulnerabilities that have a fix; HIGH ones are reported.
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            image --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 0 ssms-unified
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            image --scanners vuln --ignore-unfixed --severity CRITICAL --exit-code 1 ssms-unified
 
       - name: Build backend image
         run: docker build -t face-auth-backend ./backend

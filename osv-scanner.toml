@@ -1,0 +1,8 @@
+# OSV-Scanner exceptions (docs/security/ci-security-scanning.md).
+# Every entry needs a reason that was checked in code, and an expiry date so it
+# is re-reviewed. Remove an entry as soon as a fixed version is available.
+
+[[IgnoredVulns]]
+id = "GHSA-w5hq-g745-h8pq"
+ignoreUntil = 2027-03-01T00:00:00Z
+reason = """uuid 8.3.2 is pulled in only by exceljs, which has no fixed release. The advisory needs a caller-provided buffer with v3/v5/v6; exceljs only calls uuidv4() without a buffer (node_modules/exceljs/lib/xlsx/xform/sheet/cf-ext/*), so the bug is not reachable."""

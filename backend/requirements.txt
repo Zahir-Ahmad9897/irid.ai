@@ -1,11 +1,11 @@
-fastapi==0.115.0
+fastapi==0.162.5
 uvicorn[standard]==0.30.6
-python-multipart==0.0.9
+python-multipart==0.0.32
 pydantic==2.9.2
-python-dotenv==1.0.1
+python-dotenv==1.2.4
 httpx==0.27.2
 psycopg[binary,pool]==3.2.10
-PyJWT[crypto]==2.10.1
+PyJWT[crypto]==2.15.1
 
 numpy==1.26.4
 opencv-python-headless==4.10.0.84
@@ -14,3 +14,7 @@ onnxruntime==1.19.2
 insightface==0.7.3
 huggingface_hub==0.25.1
 tzdata==2025.2  # zoneinfo data for EDGE_SITE_TIMEZONE in slim images
+# Security floors for transitive packages (OSV-Scanner, 2026-12-02).
+certifi>=2026.10.18
+idna>=3.15
+anyio>=4.14.2

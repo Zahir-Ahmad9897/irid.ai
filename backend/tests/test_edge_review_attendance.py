@@ -6,6 +6,7 @@ with the event update and audit rows. Spoof-suspected events, closed sessions,
 off-roster people and existing decisions are never changed. Teachers get a
 read-only list of the session's pending sightings without scores or ids.
 """
+from tests.route_helpers import flat_routes
 import contextlib
 import os
 from datetime import datetime, timezone
@@ -258,7 +259,7 @@ def test_sightings_route_requires_attendance_module_and_tenant_scope():
     assert "require_attendance_user" in {dep.call.__name__ for dep in route.dependant.dependencies}
     assert route.methods == {"GET"}
     from api import main
-    assert any(getattr(r, "path", "").endswith("/camera-sightings") for r in main.app.routes)
+    assert any(getattr(r, "path", "").endswith("/camera-sightings") for r in flat_routes(main.app))
 
 
 def test_reviewer_late_grace_matches_auth_service_close_rule():

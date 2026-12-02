@@ -1,3 +1,4 @@
+from tests.route_helpers import flat_routes
 import asyncio
 import os
 from unittest.mock import MagicMock, patch
@@ -56,7 +57,7 @@ def test_all_biometric_routes_require_database_scope_dependency():
     from api.routers import attendance, enrollment, identities, logs, recognition
     endpoints = {route.endpoint for module in (attendance, enrollment, identities, logs, recognition) for route in module.router.routes}
     checked = 0
-    for route in app.routes:
+    for route in flat_routes(app):
         if getattr(route, 'endpoint', None) in endpoints:
             assert any(item.call is tenant_database_context for item in route.dependant.dependencies), route.path
             checked += 1

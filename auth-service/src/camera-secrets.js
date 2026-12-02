@@ -21,6 +21,8 @@ export function encryptCameraSecret(value) {
 export function decryptCameraSecret(value) {
   if (!value) return null;
   const payload = Buffer.from(value); if (payload[0] !== 1) throw new Error('Unsupported camera credential format.');
-  const decipher = createDecipheriv('aes-256-gcm', key(), payload.subarray(1,13)); decipher.setAuthTag(payload.subarray(13,29));
+  if (payload.length < 30) throw new Error('Unsupported camera credential format.');
+  // Pin the GCM tag to 16 bytes so a truncated tag can never authenticate.
+  const decipher = createDecipheriv('aes-256-gcm', key(), payload.subarray(1,13), { authTagLength: 16 }); decipher.setAuthTag(payload.subarray(13,29));
   return JSON.parse(Buffer.concat([decipher.update(payload.subarray(29)), decipher.final()]).toString('utf8'));
 }

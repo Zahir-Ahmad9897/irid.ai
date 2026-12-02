@@ -4,4 +4,7 @@
 numpy==1.26.4
 opencv-python-headless==4.10.0.84
 onnxruntime==1.19.2
-requests==2.32.3
+requests==2.34.2
+# Security floors for transitive packages (OSV-Scanner, 2026-12-02).
+certifi>=2026.10.18
+idna>=3.15
