@@ -11,6 +11,7 @@ Fixes from the SaaS readiness review of 2026-12-01, in the order they were done.
 | 4 | FR-SAAS-LIMITS-001: `maxUsers` and `maxCourses` enforced | ✅ | migration `144_subscription_seat_course_limits.sql`, `auth-service/src/subscription-limits.js`, checks in `management.js` | `auth-service/tests/subscription-limits.integration.test.js` |
 | 5 | FR-TENANT-OFFBOARD-001: a university can be exported and permanently deleted | ✅ | migration `145_organization_offboarding.sql`, `auth-service/src/organization-offboarding.js`, routes in `management.js`, `frontend/src/components/OrganizationDirectory.jsx` | `auth-service/tests/organization-offboarding.integration.test.js`, `frontend/tests/organization-offboarding.test.js` |
 | 6 | FR-OPS-OBSERVE-001: request IDs, structured logs and metrics | ✅ (backup drill ⏳) | `auth-service/src/observability.js`, `backend/api/core/observability.py`, wiring in `server.js`, `api/main.py`, gateway | `auth-service/tests/observability.test.js`, `backend/tests/test_observability.py` |
+| 7 | FR-BILLING-INVOICE-001: manual invoicing | ✅ | migration `146_manual_invoicing.sql`, `auth-service/src/invoicing.js`, `auth-service/src/invoice-router.js`, `frontend/src/components/InvoiceAdministration.jsx`, `OrganizationBilling.jsx`, `pages/InvoicePage.jsx` | `auth-service/tests/invoicing.test.js`, `auth-service/tests/invoice-router.integration.test.js`, `frontend/tests/invoicing.test.js` |
 
 ## FR-UI-CRASH-001 — a page error does not blank the app
 
@@ -55,3 +56,16 @@ Policy chosen by the product owner on 2026-12-01: data is kept for 30 days after
 - **Metrics:** `GET /metrics` on the auth service (port 3005) and the backend (port 8000), in Prometheus text format: `ssms_http_requests_total` (method, route pattern, status class), `ssms_http_request_duration_seconds` histogram, `ssms_errors_total`, uptime, and resident memory on the auth service. Unknown paths collapse into `route="unmatched"`, so ids never become labels.
 - **Access:** `/metrics` answers only a direct loopback connection without a proxy header, or a request with `Authorization: Bearer $METRICS_TOKEN`; otherwise 404.
 - **Still open (operations, not code):** a monitoring server (Prometheus/Grafana or a hosted equivalent) with alerts on 5xx rate, latency and process restarts; log shipping; and the backup restore drill in `docs/operations/backup-recovery.md`, which needs the production database and Qdrant.
+
+## FR-BILLING-INVOICE-001 — manual invoicing
+
+Chosen by the product owner on 2026-12-01: universities are invoiced manually and pay offline; non-payment never suspends access automatically.
+
+- **Lifecycle:** draft → issued → paid, or void with a reason (10–500 characters). Drafts can be edited and are invisible to universities. Issuing assigns the next gap-free number `SSMS-YYYY-NNNN` (per-year counter locked in the same transaction) and freezes the billed content. Paid and void invoices never change.
+- **Amounts:** integer minor units (paisa); currency PKR (USD allowed); up to 50 line items; tax in basis points, rounded half up with exact integer arithmetic. The database checks `total = subtotal + tax`.
+- **Payments:** the super admin records the date received (not in the future), the method (bank transfer, cheque, cash, online, other) and a reference (required except for cash).
+- **Overdue:** an issued invoice past its due date is shown as Overdue. University admins see a warning banner; nothing else changes. The super admin decides whether to suspend.
+- **Who sees what:** super admin — all invoices, the full history of each and all actions (Administration → Invoices). University owner/org admin — their own issued, paid and void invoices, read-only (Administration → Billing). Teachers and other roles — nothing. Anyone allowed can open `/billing/invoices/:id` and print or save it as PDF; the app chrome is hidden in print.
+- **Integrity:** a trigger freezes issued invoices and forbids deleting invoices or their history; row-level security gives university connections read-only access to their own rows. Every change is recorded in `organization_invoice_events` in the same transaction.
+- **Offboarding:** invoices and their history are included in the university export and kept when the university is deleted (financial records).
+- **Not included:** online payment gateways, automatic reminders by email, credit notes or partial payments (void and re-issue instead), and multi-currency totals in reports.

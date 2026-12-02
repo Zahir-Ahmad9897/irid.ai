@@ -11,6 +11,8 @@ import OrganizationDepartmentDirectory from '../components/OrganizationDepartmen
 import CredentialPasswordField from '../components/CredentialPasswordField.jsx';
 import SignupApprovalQueue from '../components/SignupApprovalQueue.jsx';
 import AcademicCorrectionQueue from '../components/AcademicCorrectionQueue.jsx';
+import InvoiceAdministration from '../components/InvoiceAdministration.jsx';
+import OrganizationBilling from '../components/OrganizationBilling.jsx';
 
 const emptyAccount = { name: '', email: '', password: '' };
 
@@ -85,13 +87,14 @@ export default function AdministrationPage() {
     <div><h1 className="text-headline-lg text-on-surface">{departmentOnly ? 'Academic setup' : 'Administration'}</h1><p className="text-body-sm text-on-surface-muted mt-xs">{departmentOnly ? 'Manage teachers, rooms, semesters, courses and the weekly timetable for your assigned department.' : 'Provisioned accounts only. Access is enforced by the authentication service.'}</p>{!isSuperAdmin && context.memberships[0] && <p className="ledger-annotation">Scope: <strong>{context.memberships[0].organizationName || 'your institution'}</strong> · {departmentOnly ? 'assigned department only' : 'all departments'}</p>}</div></header>
     {/* A19: the role's review queue comes before setup tools. */}
     {(isOrgAdmin || isDepartmentAdmin) && attendanceEnabled && <AcademicCorrectionQueue />}
-    {isSuperAdmin && <><SignupApprovalQueue onReviewed={() => setDirectoryVersion((value) => value + 1)} /><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /><ExternalTimetableDirectory /></>}{isOrgAdmin && <section className="space-y-md" aria-labelledby="department-administration-title">
+    {isSuperAdmin && <><SignupApprovalQueue onReviewed={() => setDirectoryVersion((value) => value + 1)} /><ProvisionForm kind="organization" onCreated={() => setDirectoryVersion((value) => value + 1)} /><OrganizationDirectory refreshKey={directoryVersion} /><InvoiceAdministration /><ExternalTimetableDirectory /></>}{isOrgAdmin && <section className="space-y-md" aria-labelledby="department-administration-title">
       <button type="button" onClick={() => setDepartmentsExpanded((current) => !current)} aria-expanded={departmentsExpanded} aria-controls="department-administration-content" className="flat-card flex w-full items-start justify-between gap-md p-lg text-left transition-colors hover:border-primary hover:bg-surface-hover">
         <span className="flex items-start gap-md"><Building2 className="mt-xs h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span><span id="department-administration-title" className="block text-headline-md text-on-surface">Enroll department</span><span className="mt-xs block text-body-sm text-on-surface-muted">Open the department details form and manage enrolled departments.</span></span></span>
         <ChevronDown className={`h-5 w-5 shrink-0 text-on-surface-muted transition-transform ${departmentsExpanded ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {departmentsExpanded && <div id="department-administration-content" className="space-y-md"><ProvisionForm kind="department" onCreated={() => setDepartmentDirectoryVersion((value) => value + 1)} /><OrganizationDepartmentDirectory refreshKey={departmentDirectoryVersion} /></div>}
     </section>}
+    {isOrgAdmin && !isSuperAdmin && <OrganizationBilling />}
     {(isOrgAdmin || isDepartmentAdmin) && <>{attendanceEnabled ? <AcademicAdministration /> : <div className="flat-card p-lg"><h2 className="text-headline-md">Academic setup is not active</h2><p className="text-body-sm text-on-surface-muted mt-xs">Teacher, room, semester, course and timetable management require the Attendance Beta module. A platform administrator can activate it from the organization subscription controls.</p></div>}</>}
     {(isOrgAdmin || isDepartmentAdmin) && cameraEnabled && <CameraAdministration />}
     {!isSuperAdmin && !isOrgAdmin && !isDepartmentAdmin && <div className="flat-card p-lg"><Users className="w-5 h-5 text-on-surface-muted" aria-hidden="true" /><h2 className="text-headline-md mt-sm">Department access</h2><p className="text-body-sm text-on-surface-muted mt-xs">No academic administration permission is assigned.</p></div>}

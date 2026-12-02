@@ -390,3 +390,12 @@ button { touch-action: manipulation; }
     border: 1px solid ButtonText;
   }
 }
+
+/* FR-BILLING-INVOICE-001: print only the invoice sheet. */
+@media print {
+  aside, header, nav, .skip-link, .no-print { display: none !important; }
+  .invoice-sheet header { display: flex !important; }
+  main#main-content { margin: 0 !important; padding: 0 !important; }
+  body { background: #fff !important; color: #000 !important; }
+  .invoice-sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+}

@@ -35,6 +35,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage.jsx'));
 const SignupPage = lazy(() => import('./pages/SignupPage.jsx'));
 const TimetableProductPage = lazy(() => import('./pages/TimetableProductPage.jsx'));
 const WelcomePage = lazy(() => import('./pages/WelcomePage.jsx'));
+const InvoicePage = lazy(() => import('./pages/InvoicePage.jsx'));
 
 const PAGE_TITLES = {
   '/login': 'Sign in', '/dashboard': 'Overview', '/tasks': 'My tasks', '/logs': 'Activity log', '/incidents': 'Security incidents',
@@ -141,6 +142,7 @@ function AppShell() {
             }
           />
           <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
+          <Route path="/billing/invoices/:invoiceId" element={<ProtectedRoute roles={['super_admin', 'org_admin']}><InvoicePage /></ProtectedRoute>} />
           <Route path="/semester-scheduling" element={<ProtectedRoute roles={['org_admin']} module="attendance_beta"><SemesterSchedulingPage /></ProtectedRoute>} />
           <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
           <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />

@@ -19,8 +19,9 @@ export const EXPORT_FORMAT = 'ssms-organization-export';
 export const EXPORT_VERSION = 1;
 const EXPORT_BATCH = 5000;
 const EXCLUDED_COLUMN = /password|secret|token|credential|embedding|private_?key|key_hash|signature|encrypted|ciphertext|nonce/i;
-// Kept after deletion: proof that the export and the purge happened.
-const RETAINED_TABLES = new Set(['platform_organization_lifecycle_audit']);
+// Kept after deletion (still exported): proof that the export and the purge
+// happened, and invoices, which are financial records (FR-BILLING-INVOICE-001).
+export const RETAINED_TABLES = new Set(['platform_organization_lifecycle_audit', 'organization_invoices', 'organization_invoice_events']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class OffboardingError extends Error {
@@ -66,9 +67,10 @@ export function purgeProblem({ organization, latestExportAt, confirmation, now =
  * - tables with an organization_id/organizationId column, and
  * - their foreign-key descendants without one (e.g. attendance_records via
  *   class_sessions), resolved the same way migration 134 scopes row-level
- *   security. Retained platform audit tables are excluded.
+ *   security. Retained tables are excluded unless includeRetained is set
+ *   (the export includes them; deletion keeps them).
  */
-export async function tenantTables(client) {
+export async function tenantTables(client, { includeRetained = false } = {}) {
   const direct = (await client.query(`
     SELECT c.relname AS table_name, a.attname AS tenant_column
       FROM pg_class c
@@ -106,7 +108,7 @@ export async function tenantTables(client) {
     }
   }
   scoped.delete('organization');
-  return [...scoped.values()].filter((row) => !RETAINED_TABLES.has(row.table_name)).sort((a, b) => a.table_name.localeCompare(b.table_name));
+  return [...scoped.values()].filter((row) => includeRetained || !RETAINED_TABLES.has(row.table_name)).sort((a, b) => a.table_name.localeCompare(b.table_name));
 }
 
 const quote = (name) => `"${String(name).replace(/"/g, '""')}"`;
@@ -147,7 +149,7 @@ export async function exportOrganization(client, organizationId, write, { now = 
     await write(`"notes":${JSON.stringify('Face embeddings, passwords, session tokens, secrets and camera credentials are never exported. Face images are not stored by the service.')},`);
     await write(`"organization":${JSON.stringify(organization)},"users":${JSON.stringify(users)},"tables":{`);
     let firstTable = true;
-    for (const { table_name: table, predicate } of await tenantTables(client)) {
+    for (const { table_name: table, predicate } of await tenantTables(client, { includeRetained: true })) {
       if (table === 'member') continue; // exported above as users with their roles
       const columns = await exportableColumns(client, table);
       if (!columns.length) continue;

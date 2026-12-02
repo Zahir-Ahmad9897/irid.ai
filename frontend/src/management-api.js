@@ -97,6 +97,15 @@ export const managementApi = {
   updatePerson: (personId, input) => request(`/people/${encodeURIComponent(personId)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   archivePerson: (personId, reason) => request(`/people/${encodeURIComponent(personId)}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
   restorePerson: (personId) => request(`/people/${encodeURIComponent(personId)}/restore`, { method: 'PATCH' }),
+  // FR-BILLING-INVOICE-001: manual invoicing.
+  listInvoices: (status = '') => request(`/invoices?status=${encodeURIComponent(status)}`),
+  getInvoice: (invoiceId) => request(`/invoices/${encodeURIComponent(invoiceId)}`),
+  createInvoice: (input) => request('/invoices', { method: 'POST', body: JSON.stringify(input) }),
+  updateInvoice: (invoiceId, input) => request(`/invoices/${encodeURIComponent(invoiceId)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  issueInvoice: (invoiceId) => request(`/invoices/${encodeURIComponent(invoiceId)}/issue`, { method: 'POST' }),
+  recordInvoicePayment: (invoiceId, input) => request(`/invoices/${encodeURIComponent(invoiceId)}/payment`, { method: 'POST', body: JSON.stringify(input) }),
+  voidInvoice: (invoiceId, reason) => request(`/invoices/${encodeURIComponent(invoiceId)}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  listOrganizationInvoices: () => request('/organization/invoices'),
   listOrganizations: (query = '', page = 1, pageSize = 10) => request(`/organizations?query=${encodeURIComponent(query)}&page=${encodeURIComponent(page)}&pageSize=${encodeURIComponent(pageSize)}`),
   createOrganization: (input) => request('/organizations', { method: 'POST', body: JSON.stringify(input) }),
   // FR-TENANT-OFFBOARD-001: returns the export file as a Blob (not parsed).
