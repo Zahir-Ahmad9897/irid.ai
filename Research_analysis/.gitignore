@@ -1,0 +1,5 @@
+# Generated data: aligned faces, embeddings, models, results. Never commit.
+work/
+__pycache__/
+*.pyc
+.pytest_cache/

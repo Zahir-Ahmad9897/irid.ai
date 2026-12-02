@@ -1,0 +1,16 @@
+# Local analysis (CPU). Versions are the ones this code was tested with.
+numpy==1.26.4
+onnx==1.23.0
+onnxruntime==1.19.2      # keep identical on every machine you compare; INT8 kernels change between versions
+opencv-python>=4.10
+scipy>=1.15
+pandas>=2.3
+matplotlib>=3.10
+insightface==0.7.3       # SCRFD alignment for identity-folder datasets (RFW, LFW folders)
+huggingface_hub
+pytest
+tqdm                     # progress bar in 03_extract.py
+psutil                   # optional: peak memory in RQ5
+py-cpuinfo               # optional: records whether the CPU has INT8 dot-product instructions (VNNI)
+
+# RQ4 checkpoint sweep only (Kaggle GPU): torch (preinstalled on Kaggle)
