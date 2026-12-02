@@ -47,9 +47,18 @@ class DetectionPrediction(BaseModel):
     liveness: Optional[LivenessInfo] = Field(
         None, description="PAD result for live-video mode; not evaluated for uploaded images"
     )
+    roster_status: Optional[Literal["on_roster", "not_in_class"]] = Field(
+        None,
+        description="Class attendance only: on_roster for an accepted roster match; not_in_class for a "
+                    "confidently recognized registered person who is not on this class roster (never named)",
+    )
 
     @model_validator(mode="after")
     def liveness_must_gate_identity(self):
+        if self.roster_status == "not_in_class" and (self.matched or self.person_id is not None or self.name != "Unknown"):
+            raise ValueError("A person outside the class roster is never named or matched.")
+        if self.roster_status == "on_roster" and not self.matched:
+            raise ValueError("on_roster is reported only for a match.")
         if self.liveness is not None and self.liveness.status != "live" and (
             self.matched or self.similarity is not None
         ):

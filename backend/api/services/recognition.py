@@ -115,7 +115,7 @@ def recognize_faces(
         predictions.append(DetectionPrediction(
             bbox=pred["bbox"], name=pred["name"], similarity=pred["similarity"],
             matched=pred["matched"], person_id=pred.get("person_id") if pred["matched"] else None,
-            liveness=pred["liveness"],
+            liveness=pred["liveness"], roster_status=pred.get("roster_status"),
         ))
         liveness = pred.get("liveness")
 

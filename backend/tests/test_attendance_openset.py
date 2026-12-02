@@ -116,3 +116,34 @@ def test_agreement_window_expires():
     assert not agreement.confirm("s", "p")
     now[0] = 30.0
     assert agreement.confirm("s", "p")
+
+
+def decide(ranked, threshold=0.40):
+    return FaceRecognizer._roster_decision(_Gallery(ranked), "org-a", np.zeros(4), threshold, ROSTER)
+
+
+def test_registered_student_of_another_class_is_reported_not_in_class_but_never_named():
+    """FR-ATTEND-MATCH-002: known, but not on this roster -> not_in_class, no name, no mark."""
+    name, person, score, matched, status = decide([
+        {"person_id": "batch-7-student", "display_name": "Other Batch", "score": 0.78},
+        {"person_id": "student-1", "display_name": "Ayesha", "score": 0.41}])
+    assert (name, person, matched, status) == ("Unknown", None, False, "not_in_class")
+    assert score == 0.78
+
+
+def test_unclear_or_weak_non_roster_face_stays_unknown():
+    weak = decide([{"person_id": "batch-7-student", "display_name": "X", "score": 0.30}])
+    unclear = decide([
+        {"person_id": "batch-7-student", "display_name": "X", "score": 0.62},
+        {"person_id": "student-1", "display_name": "Ayesha", "score": 0.61}])
+    anonymous = decide([{"person_id": None, "display_name": None, "score": 0.9}])
+    assert weak[4] is None and unclear[4] is None and anonymous[4] is None
+
+
+def test_roster_match_reports_on_roster_and_schema_forbids_naming_outsiders():
+    from api.schemas import DetectionPrediction
+    assert decide([{"person_id": "student-1", "display_name": "Ayesha", "score": 0.71}])[4] == "on_roster"
+    with pytest.raises(ValueError):
+        DetectionPrediction(bbox=[0, 0, 1, 1], name="Other Batch", similarity=0.8, matched=False, roster_status="not_in_class")
+    ok = DetectionPrediction(bbox=[0, 0, 1, 1], name="Unknown", similarity=0.8, matched=False, roster_status="not_in_class")
+    assert ok.person_id is None

@@ -51,3 +51,10 @@ test('panel wiring: terminal errors release the camera and the end time is passe
 test('review draft shows camera-unaccepted students as absent for explicit confirmation', () => {
   assert.match(schedule, /status: student\.status === "unresolved" \? "absent" : student\.status/);
 });
+
+test('FR-ATTEND-MATCH-002: a registered student of another class is labelled, never named or marked', () => {
+  assert.match(panel, /face\.roster_status === 'not_in_class' \? 'Registered student — not in this class'/);
+  assert.match(panel, /Not marked; the name is not shown\./);
+  const overlay = readFileSync(new URL('../src/components/BoundingBoxOverlay.jsx', import.meta.url), 'utf8');
+  assert.match(overlay, /face\.roster_status === 'not_in_class'\) statusText = 'NOT IN THIS CLASS'/);
+});

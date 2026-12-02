@@ -99,6 +99,11 @@ def verify_detector_model(detector, environment=os.environ) -> Path:
     return path
 
 
+# FR-ATTEND-MATCH-002: roster status of a class-attendance prediction.
+ON_ROSTER = "on_roster"
+NOT_IN_CLASS = "not_in_class"
+
+
 class FaceRecognizer:
     """Heavy biometric inference with vector persistence hidden behind VectorStore."""
 
@@ -316,28 +321,39 @@ class FaceRecognizer:
 
     def _identify_in_roster(self, organization_id: str, embedding: np.ndarray, threshold: float,
                             roster_person_ids: list[str]) -> tuple[str, str | None, Optional[float], bool]:
+        """FR-ATTEND-MATCH-001: open-set search, closed-set acceptance (see _roster_decision)."""
+        return FaceRecognizer._roster_decision(self, organization_id, embedding, threshold, roster_person_ids)[:4]
+
+    def _roster_decision(self, organization_id: str, embedding: np.ndarray, threshold: float,
+                         roster_person_ids: list[str]) -> tuple[str, str | None, Optional[float], bool, Optional[str]]:
         """FR-ATTEND-MATCH-001: open-set search, closed-set acceptance.
 
         The face is ranked against the whole organization gallery, not only the
         roster, so a visitor or a student of another section is compared with
         their own template instead of being forced onto the nearest roster
         member. A mark needs: top identity on the roster, top >= threshold, and
-        top - runner-up (any identity) >= ATTENDANCE_MIN_MARGIN. A non-roster
-        top identity is reported as Unknown and never named.
+        top - runner-up (any identity) >= ATTENDANCE_MIN_MARGIN.
+
+        FR-ATTEND-MATCH-002: when the same confident rule picks a registered
+        identity that is NOT on this class roster, the roster status is
+        "not_in_class": the teacher learns the person is registered but not in
+        this class. They are still never named or marked. Returns
+        (name, person_id, similarity, matched, roster_status).
         """
         threshold = validate_similarity_threshold(threshold)
         ranked = self.rank_identities(organization_id, embedding, limit=2)
         if not ranked:
-            return "Unknown", None, 0.0, False
+            return "Unknown", None, 0.0, False, None
         top = ranked[0]
         score = round(float(top["score"]), 4)
-        if top["person_id"] not in set(roster_person_ids):
-            return "Unknown", None, score, False
         runner_up = float(ranked[1]["score"]) if len(ranked) > 1 else None
         clear = runner_up is None or meets_margin(top["score"], runner_up, ATTENDANCE_MIN_MARGIN)
-        if float(top["score"]) >= threshold and clear:
-            return top["display_name"], top["person_id"], score, True
-        return "Unknown", None, score, False
+        confident = float(top["score"]) >= threshold and clear
+        if top["person_id"] not in set(roster_person_ids):
+            return "Unknown", None, score, False, (NOT_IN_CLASS if confident and top["person_id"] else None)
+        if confident:
+            return top["display_name"], top["person_id"], score, True, ON_ROSTER
+        return "Unknown", None, score, False, None
 
     def recognize(
         self,
@@ -386,8 +402,9 @@ class FaceRecognizer:
                 predictions.append(self._blocked_prediction(face, failed))
                 continue
             embedding = self.extract_embedding(aligned)
+            roster_status = None
             if roster_person_ids is not None:
-                name, person_id, similarity, matched = self._identify_in_roster(
+                name, person_id, similarity, matched, roster_status = self._roster_decision(
                     organization_id, embedding, threshold, roster_person_ids,
                 )
             else:
@@ -396,7 +413,7 @@ class FaceRecognizer:
                 )
             predictions.append({
                 "bbox": face["bbox"], "name": name, "person_id": person_id,
-                "similarity": similarity, "matched": matched,
+                "similarity": similarity, "matched": matched, "roster_status": roster_status,
                 "liveness": observation.as_dict() if observation else None,
                 "liveness_event": observation.decision_changed if observation else False,
             })

@@ -13,6 +13,7 @@ function placeLabels(faces, imageDims, fontSize, labelHeight) {
     if (face.liveness?.status === 'spoof') statusText = 'SPOOF DETECTED';
     else if (face.liveness?.status === 'uncertain') statusText = 'CHECKING LIVENESS';
     else if (face.matched) statusText = (face.name || 'MATCH').toUpperCase();
+    else if (face.roster_status === 'not_in_class') statusText = 'NOT IN THIS CLASS';
     else statusText = 'NO MATCH';
 
     // Score text
@@ -68,7 +69,8 @@ export default function BoundingBoxOverlay({ faces, imageDims, matchColor = 'var
     const [x1, y1, x2, y2] = face.bbox;
     const decision = face.liveness?.status === 'spoof' ? 'possible spoof'
       : face.liveness?.status === 'uncertain' ? 'liveness checking'
-        : face.matched ? `potential match ${face.name || ''}`.trim() : 'no identity match';
+        : face.matched ? `potential match ${face.name || ''}`.trim()
+          : face.roster_status === 'not_in_class' ? 'registered person not in this class' : 'no identity match';
     const similarity = typeof face.similarity === 'number' ? `, ${(face.similarity * 100).toFixed(1)} percent similarity` : '';
     return `Face ${index + 1}: ${decision}${similarity}, bounds ${x1}, ${y1}, ${x2}, ${y2}`;
   }).join('. ');

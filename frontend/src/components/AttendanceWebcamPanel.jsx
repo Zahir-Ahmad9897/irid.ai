@@ -199,9 +199,10 @@ export default function AttendanceWebcamPanel({ sessionId, courseTitle, endsAt, 
                       <li key={`${face.name}-${index}`} className="rounded-md border border-border-subtle p-sm">
                         <p className="flex items-center gap-xs text-body-sm font-medium">
                           {isAccepted ? <CheckCircle2 className="h-4 w-4 text-status-success" aria-hidden="true" /> : <Camera className="h-4 w-4 text-on-surface-muted" aria-hidden="true" />}
-                          {face.matched ? face.name : 'No roster match'}
+                          {face.matched ? face.name : face.roster_status === 'not_in_class' ? 'Registered student — not in this class' : 'Unknown — no registered match'}
                         </p>
-                        {score && <p className="mt-xs text-caption text-on-surface-muted">Similarity score {score} {face.matched ? '(meets threshold)' : '(below threshold)'}</p>}
+                        {face.roster_status === 'not_in_class' && <p className="mt-xs text-caption text-status-warning">Recognized as registered, but not on this class roster. Not marked; the name is not shown.</p>}
+                        {score && <p className="mt-xs text-caption text-on-surface-muted">Similarity score {score} {face.matched || face.roster_status === 'not_in_class' ? '(meets threshold)' : '(below threshold)'}</p>}
                         <LivenessStatus liveness={face.liveness} />
                         <TemporalLivenessIndicator liveness={face.liveness} />
                       </li>
