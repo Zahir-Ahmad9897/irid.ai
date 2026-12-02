@@ -154,3 +154,25 @@ def test_recognize_threshold_field_is_documented_as_deprecated():
     threshold = schema["components"]["schemas"][ref]["properties"]["threshold"]
     assert threshold.get("deprecated") is True
     assert "ignored" in threshold["description"].lower()
+
+
+def _detector_at(path):
+    from types import SimpleNamespace
+    return SimpleNamespace(models={"detection": SimpleNamespace(model_file=str(path))})
+
+
+def test_detector_model_must_match_pinned_checksum(tmp_path):
+    from src.recognizer import verify_detector_model
+
+    tampered = tmp_path / "det_10g.onnx"
+    tampered.write_bytes(b"not the pinned detector")
+    with pytest.raises(ModelIntegrityError, match="checksum"):
+        verify_detector_model(_detector_at(tampered), environment={})
+    with pytest.raises(ModelIntegrityError, match="unavailable"):
+        verify_detector_model(_detector_at(tmp_path / "missing.onnx"), environment={})
+    other = tmp_path / "other_det.onnx"
+    other.write_bytes(b"custom detector")
+    with pytest.raises(ModelIntegrityError, match="no pinned checksum"):
+        verify_detector_model(_detector_at(other), environment={})
+    digest = hashlib.sha256(b"custom detector").hexdigest()
+    assert verify_detector_model(_detector_at(other), environment={"SCRFD_DET_SHA256": digest.upper()}) == other

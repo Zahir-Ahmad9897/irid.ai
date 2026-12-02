@@ -26,6 +26,8 @@ from src.config import (
     DEFAULT_SIMILARITY_THRESHOLD,
     LIVENESS_LIVE_THRESHOLD,
     LIVENESS_SPOOF_THRESHOLD,
+    SCRFD_DET_FILENAME,
+    SCRFD_DET_SHA256,
     SCRFD_DET_SIZE,
     SCRFD_MODEL_NAME,
     TARGET_IMAGE_SIZE,
@@ -83,6 +85,20 @@ def resolve_arcface_model(requested: Union[str, Path], downloader=hf_hub_downloa
     return path
 
 
+def verify_detector_model(detector, environment=os.environ) -> Path:
+    """FR-RECOG-MODEL-PIN-002: the SCRFD detector loaded by insightface must match its pinned SHA-256."""
+    model = getattr(detector, "models", {}).get("detection")
+    path = Path(getattr(model, "model_file", "") or "")
+    expected = environment.get("SCRFD_DET_SHA256", "").strip().lower() or (SCRFD_DET_SHA256 if path.name == SCRFD_DET_FILENAME else "")
+    if not path.is_file():
+        raise ModelIntegrityError("The face detector model is unavailable; recognition remains disabled.")
+    if not expected:
+        raise ModelIntegrityError("The face detector model has no pinned checksum; set SCRFD_DET_SHA256 to load it.")
+    if _file_sha256(path) != expected:
+        raise ModelIntegrityError("The face detector model failed checksum verification; recognition remains disabled.")
+    return path
+
+
 class FaceRecognizer:
     """Heavy biometric inference with vector persistence hidden behind VectorStore."""
 
@@ -103,6 +119,7 @@ class FaceRecognizer:
         self.session = ort.InferenceSession(str(self.onnx_model_path), options, providers=providers)
         self.input_name = self.session.get_inputs()[0].name
         self.detector = FaceAnalysis(name=SCRFD_MODEL_NAME, allowed_modules=["detection"], providers=providers)
+        verify_detector_model(self.detector)
         self.detector.prepare(ctx_id=-1, det_size=SCRFD_DET_SIZE)
         # PAD is loaded lazily so still-image workflows do not pay its
         # model-download, memory, or startup-latency cost.

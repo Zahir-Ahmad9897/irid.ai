@@ -69,6 +69,10 @@ ARCFACE_MODEL_SHA256: dict[str, str] = {
 # SCRFD Detector Configuration
 SCRFD_MODEL_NAME: str = "buffalo_l"
 SCRFD_DET_SIZE: Tuple[int, int] = (640, 640)
+# FR-RECOG-MODEL-PIN-002: insightface downloads buffalo_l by name with no
+# checksum; the detector file is verified before recognition starts.
+SCRFD_DET_FILENAME: str = "det_10g.onnx"
+SCRFD_DET_SHA256: str = "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91"
 
 # Presentation-attack detection. Thresholds are deployment-calibration inputs,
 # not universal accuracy guarantees.
