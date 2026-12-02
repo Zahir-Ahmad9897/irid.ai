@@ -255,6 +255,12 @@ Caveats:
   - `fqa/iresnet.py` now calls `export_onnx` with `dynamo=False`, the classic exporter, which is how the released model was made;
   - the notebook patches the unzipped copy, so the HF zip does not need re-uploading;
   - the sweep cell now asserts on its exit code, so a failed run no longer reports "Successfully ran".
+- **Attempt 3, notebook `e8e613b1eb` (epochs 5–14): completed** in 8,044 s (2.2 h). Its output is `rq4_out_5-14.zip` (503 MB). Epoch 14 on CPLFW:
+  - accuracy: FP32 88.38%, INT8 84.30%, FP32 gallery with INT8 probe 85.25%;
+  - FAR at 0.40: FP32 0.47%, INT8 1.17%;
+  - cosine between FP32 and INT8: mean 0.860, p01 0.230.
+
+  This matches the final model's RQ1 pattern. Notebook `d8f5e73a08` (epochs 14–23) was still to finish at the time of writing.
 - **Version difference to report in the paper:** the RQ4 INT8 models are built with ORT 1.20.1 on Kaggle, while RQ1 and RQ2 used 1.19.2 on the laptop. RQ4 is a self-contained trajectory, with all epochs built under the same version, so its conclusions do not depend on this difference.
 
 ## Engineering notes
