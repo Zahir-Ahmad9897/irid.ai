@@ -35,9 +35,9 @@ services:
     restart: unless-stopped
     volumes:
       # Qdrant stores enrolled vectors; model caches are shared across workers.
-      - hf_cache:/root/.cache/huggingface
+      - hf_cache_ssms:/home/ssms/.cache/huggingface
       # Cache InsightFace models (buffalo_l etc.) so they don't re-download
-      - insightface_cache:/root/.insightface
+      - insightface_cache_ssms:/home/ssms/.insightface
     env_file:
       - ./backend/.env
     environment:
@@ -150,6 +150,8 @@ services:
 
 volumes:
   postgres_data:
-  hf_cache:
-  insightface_cache:
+  # Caches for the non-root image. The old root-owned hf_cache/insightface_cache
+  # volumes are no longer mounted; models download again on first start.
+  hf_cache_ssms:
+  insightface_cache_ssms:
   qdrant_data:

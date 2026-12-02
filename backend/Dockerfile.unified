@@ -27,6 +27,11 @@ COPY obe-agent-service /app/obe-agent-service
 COPY backend /app/backend
 
 ENV PYTHONUNBUFFERED=1
+# Run without root privileges. The service owns /app (runtime data, model
+# downloads) and its home, where the Hugging Face and InsightFace caches live.
+RUN useradd --system --uid 10001 --create-home --home-dir /home/ssms ssms     && mkdir -p /home/ssms/.cache/huggingface /home/ssms/.insightface     && chown -R ssms:ssms /app /home/ssms
+ENV HOME=/home/ssms
+USER ssms
 EXPOSE 8000
 
 CMD ["python", "/app/backend/run_unified.py"]
