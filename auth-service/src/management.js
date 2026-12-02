@@ -284,6 +284,37 @@ function versionRow(item) {
  * caller's transaction and record the result as one timetable version.
  * Throws on any validation failure so the caller rolls everything back.
  */
+// FR-TIMETABLE-NOTIFY-001: each teacher account's weekly classes in the given
+// entries (lead or co-teacher), as a comparable signature plus a class count.
+async function teacherTimetableSignatures(client, organizationId, condition, value) {
+  const result = await client.query(`SELECT user_id, COUNT(*)::int AS classes, string_agg(slot, ',' ORDER BY slot) AS signature
+    FROM (SELECT DISTINCT t.user_id, te.id, concat_ws('|', co.course_id, te.section_id, te.room_id, te.day_of_week, te.start_time, te.end_time) AS slot
+      FROM timetable_entries te JOIN course_offerings co ON co.id=te.offering_id
+      JOIN teachers t ON t.organization_id=te.organization_id AND t.user_id IS NOT NULL
+        AND (t.id=co.teacher_id OR EXISTS (SELECT 1 FROM course_offering_teachers cot WHERE cot.offering_id=co.id AND cot.teacher_id=t.id))
+      WHERE te.organization_id=$1 AND ${condition}) slots
+    GROUP BY user_id`, [organizationId, value]);
+  return new Map(result.rows.map((row) => [row.user_id, row]));
+}
+
+// Notify only teachers whose own classes changed, in the same transaction as
+// the apply, so a rolled-back apply sends nothing.
+async function notifyTimetableTeachers(client, organizationId, versionId, before, after) {
+  let notified = 0;
+  for (const userId of new Set([...before.keys(), ...after.keys()])) {
+    const previous = before.get(userId);
+    const next = after.get(userId);
+    if (previous?.signature === next?.signature) continue;
+    const message = next
+      ? `A new timetable was applied. You now teach ${next.classes} class${next.classes === 1 ? '' : 'es'} a week. Open My teaching schedule to see your days, times and rooms.`
+      : 'A new timetable was applied and it has no classes for you. Contact your department administrator if this is unexpected.';
+    await client.query(`INSERT INTO user_notifications(organization_id,recipient_user_id,kind,message,target_type,target_id) VALUES($1,$2,'TIMETABLE_UPDATED',$3,'timetable_version',$4)`,
+      [organizationId, userId, message, versionId]);
+    notified += 1;
+  }
+  return notified;
+}
+
 async function applyTimetableSessions(client, actorScope, actorUserId, sessions, { source = 'generated', restoredFrom = null } = {}) {
   const organizationId = actorScope.membership.organizationId;
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`apply-timetable:${organizationId}`]);
@@ -298,6 +329,7 @@ async function applyTimetableSessions(client, actorScope, actorUserId, sessions,
   );
   if (activeClass.rowCount) throw new Error('Stop active classes in the selected departments before replacing their timetable.');
   const versionId = randomUUID();
+  const teachersBefore = await teacherTimetableSignatures(client, organizationId, 'te.department_id=ANY($2::uuid[]) AND te.archived_at IS NULL', targetDepartmentIds);
   await client.query(`INSERT INTO timetable_versions(id,organization_id,department_ids,source,restored_from,created_by,entry_count,sessions)
     VALUES($1,$2,$3::uuid[],$4,$5,$6,0,$7::jsonb)`, [versionId,organizationId,targetDepartmentIds,source,restoredFrom,actorUserId,JSON.stringify(sessions.map(versionRow))]);
   const replaced = await client.query(
@@ -367,7 +399,9 @@ async function applyTimetableSessions(client, actorScope, actorUserId, sessions,
       AND v.id IN (SELECT id FROM timetable_versions WHERE organization_id=$1 ORDER BY created_at DESC OFFSET $2)
       AND NOT EXISTS (SELECT 1 FROM timetable_entries te WHERE te.version_id=v.id AND te.archived_at IS NULL)`,
     [organizationId, TIMETABLE_VERSIONS_KEPT]);
-  return { versionId, entriesCreated, entriesReplaced: replaced.rowCount, offeringsAssigned: offeringCache.size };
+  const teachersAfter = await teacherTimetableSignatures(client, organizationId, 'te.version_id=$2', versionId);
+  const teachersNotified = await notifyTimetableTeachers(client, organizationId, versionId, teachersBefore, teachersAfter);
+  return { versionId, entriesCreated, entriesReplaced: replaced.rowCount, offeringsAssigned: offeringCache.size, teachersNotified };
 }
 
 function applyFailure(response, cause, { restoring = false } = {}) {

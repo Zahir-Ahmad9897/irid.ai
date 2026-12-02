@@ -9,9 +9,14 @@ import {
   XCircle,
   Ban,
   AlertTriangle,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import StatusBanner from "../components/StatusBanner.jsx";
+import { Dialog } from "../components/ui.jsx";
 import { ATTENDANCE_STATUSES, MAX_ATTENDANCE_REASON_LENGTH, acceptedByCamera, reasonRequiredFor, evidenceLabel, fetchCameraSightings, reviewBlocker, reviewerConfirmed, reviewSummary, sightingLabel, sightingsSummary } from "../lib/attendanceReview.js";
 import { API_URL } from "../api.js";
 import { getApiAccessToken } from "../auth-client.js";
@@ -20,6 +25,7 @@ import WebcamPreflight from "../components/WebcamPreflight.jsx";
 import ClassAttendanceHistory from "../components/ClassAttendanceHistory.jsx";
 import { managementApi } from "../management-api.js";
 import { classStartValidation, currentClassWindow, nextClassDate } from "../schedule-policy.js";
+import { CLASS_PREVIEW_COUNT, visibleClasses } from "../lib/teacherSchedule.js";
 
 const days = [
   "",
@@ -31,7 +37,7 @@ const days = [
   "Saturday",
   "Sunday",
 ];
-function StartClassPanel({ entry, rooms, testingMode, pending, onStart, onCancel, panelRef }) {
+function StartClassPanel({ entry, rooms, testingMode, pending, onStart, onCancel }) {
   const scheduledDate = nextClassDate(
     entry.dayOfWeek,
     entry.effectiveFrom,
@@ -46,15 +52,17 @@ function StartClassPanel({ entry, rooms, testingMode, pending, onStart, onCancel
     () => currentClassWindow(timetableDuration, entry.organizationNow),
     [entry.organizationNow, timetableDuration],
   );
-  const [customize, setCustomize] = useState(false);
+  // Testing mode (ATTENDANCE_TEST_MODE, never in production) starts the camera
+  // now instead of at the next timetable time, so cameras can be tried any time.
+  const [customize, setCustomize] = useState(Boolean(testingMode));
   const [roomConfirmed, setRoomConfirmed] = useState(true);
   const [testingWebcam, setTestingWebcam] = useState(false);
   const [captureMode, setCaptureMode] = useState("teacher_device");
   const [values, setValues] = useState({
     actualRoomId: entry.roomId,
-    actualStart: scheduledStart,
-    actualEnd: scheduledEnd,
-    overrideReason: "",
+    actualStart: testingMode ? currentWindow.start : scheduledStart,
+    actualEnd: testingMode ? currentWindow.end : scheduledEnd,
+    overrideReason: testingMode ? "Testing mode: camera started now" : "",
   });
   const changed =
     values.actualRoomId !== entry.roomId ||
@@ -83,16 +91,14 @@ function StartClassPanel({ entry, rooms, testingMode, pending, onStart, onCancel
 
   return (
     <section
-      ref={panelRef}
-      tabIndex={-1}
-      className="flat-card scroll-mt-24 p-lg space-y-md"
+      className="flat-card p-lg space-y-md"
       aria-labelledby="start-class-title"
     >
       <div>
         <p className="text-label-md text-primary">{entry.courseCode}</p>
-        <h2 id="start-class-title" className="text-headline-md">
+        <h1 id="start-class-title" className="text-headline-md">
           Start {entry.courseTitle}
-        </h2>
+        </h1>
         <p className="mt-xs text-caption font-semibold text-on-surface-muted">
           Semester {entry.semester} · Section {entry.sectionCode}
         </p>
@@ -268,25 +274,58 @@ function StartClassPanel({ entry, rooms, testingMode, pending, onStart, onCancel
         </p>
       )}
       {!roomConfirmed && <p role="status" className="text-body-sm text-status-warning">Select the room to verify where this class is taking place.</p>}
-      {testingWebcam && <WebcamPreflight onClose={() => setTestingWebcam(false)} onConfirm={() => submit("teacher_device")} />}
+      {testingWebcam && <WebcamPreflight onClose={() => setTestingWebcam(false)} onConfirm={() => { setTestingWebcam(false); submit("teacher_device"); }} />}
     </section>
   );
 }
 
+// FR-TEACH-SCHEDULE-UI-001: each step is its own page (list → start → live
+// camera → attendance review) instead of panels further down one long page.
+function RouteParam({ name, children }) {
+  const params = useParams();
+  return children(params[name]);
+}
+
+// Opening /teaching/review/:sessionId directly (or after a refresh) loads that review once.
+function ReviewLoader({ sessionId, loaded, onLoad }) {
+  const attempted = useRef("");
+  useEffect(() => {
+    if (loaded || attempted.current === sessionId) return;
+    attempted.current = sessionId;
+    onLoad(sessionId);
+  }, [sessionId, loaded, onLoad]);
+  return null;
+}
+
+function BackToClasses() {
+  return (
+    <Link to="/teaching" className="btn-secondary inline-flex min-h-[44px] items-center gap-xs rounded-md px-md">
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      Back to my classes
+    </Link>
+  );
+}
+
 export default function TeacherSchedulePage() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [data, setData] = useState(null);
-  const [selected, setSelected] = useState(null);
   const [review, setReview] = useState(null);
   // Pending room-camera sightings for the open review (read-only, FR-ATTEND-EDGE-REVIEW-001).
   const [sightings, setSightings] = useState(null);
-  const [webcamSession, setWebcamSession] = useState(null);
-  const startPanelRef = useRef(null);
-  const reviewPanelRef = useRef(null);
+  const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [openDetails, setOpenDetails] = useState(() => new Set());
+  // A refused start (room or teacher already busy, time not allowed) pops up
+  // instead of appearing at the top of a page the teacher has scrolled past.
+  const [startRefusal, setStartRefusal] = useState("");
+  const viewRef = useRef(null);
   const [state, setState] = useState({
     pending: false,
     error: "",
     success: "",
   });
+  const onLivePage = location.pathname.startsWith("/teaching/live/");
   const load = useCallback(
     () =>
       managementApi
@@ -294,7 +333,6 @@ export default function TeacherSchedulePage() {
         .then((next) => {
           setData(next);
           if (next.automaticallyEnded > 0) {
-            setWebcamSession(null);
             setState((old) => ({ ...old, success: `${next.automaticallyEnded} class session ended at its configured time. The camera is off and attendance is ready for review.` }));
           }
         })
@@ -308,18 +346,15 @@ export default function TeacherSchedulePage() {
     const timer = setInterval(load, 15_000);
     return () => clearInterval(timer);
   }, [load]);
+  // A class that ended on its own leaves the live camera page.
   useEffect(() => {
-    if (!selected || !startPanelRef.current) return;
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    startPanelRef.current.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
-    startPanelRef.current.focus({ preventScroll: true });
-  }, [selected]);
+    if (data?.automaticallyEnded > 0 && onLivePage) navigate("/teaching");
+  }, [data, onLivePage, navigate]);
+  // Every step starts at the top of its own page, with focus on it.
   useEffect(() => {
-    if (!review || !reviewPanelRef.current) return;
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    reviewPanelRef.current.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
-    reviewPanelRef.current.focus({ preventScroll: true });
-  }, [review]);
+    window.scrollTo?.(0, 0);
+    viewRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
 
   const reviewSessionId = review?.sessionId;
   useEffect(() => {
@@ -335,18 +370,20 @@ export default function TeacherSchedulePage() {
     return () => controller.abort();
   }, [reviewSessionId]);
 
-  const start = async (input) => {
+  const openStart = (entry, scheduleNext = false) => {
+    setState((old) => ({ ...old, error: "", success: "" }));
+    navigate(`/teaching/start/${entry.id}`, { state: { scheduleNext } });
+  };
+  const start = async (input, startedEntry) => {
     setState({ pending: true, error: "", success: "" });
     try {
       const result = await managementApi.startClass(input);
-      const startedEntry = selected;
-      setSelected(null);
       if (result.captureMode === "teacher_device" || result.cameraSourceType === "browser") {
-        setWebcamSession({
-          activeSessionId: result.sessionId,
-          activeEndsAt: result.actualEnd,
-          courseTitle: startedEntry?.courseTitle || "Current class",
+        navigate(`/teaching/live/${result.sessionId}`, {
+          state: { courseTitle: startedEntry?.courseTitle || "Current class", endsAt: result.actualEnd },
         });
+      } else {
+        navigate("/teaching");
       }
       setState({
         pending: false,
@@ -357,14 +394,15 @@ export default function TeacherSchedulePage() {
       });
       await load();
     } catch (error) {
-      setState({ pending: false, error: error.message, success: "" });
+      setState({ pending: false, error: "", success: "" });
+      setStartRefusal(error.message || "The class could not be started. Try again.");
     }
   };
-  const openReview = async (sessionId, stop = false) => {
+  const openReview = useCallback(async (sessionId, stop = false) => {
     setState({ pending: true, error: "", success: "" });
-    // Unmounting the camera panel releases the browser MediaStream immediately;
-    // do not keep the webcam active while the end-class request is in flight.
-    if (stop) setWebcamSession(null);
+    // Leaving the live page unmounts the camera panel, which releases the
+    // browser MediaStream before the end-class request is sent.
+    navigate(`/teaching/review/${sessionId}`);
     try {
       const result = stop
         ? await managementApi.endClass(sessionId)
@@ -393,6 +431,11 @@ export default function TeacherSchedulePage() {
     } catch (error) {
       setState({ pending: false, error: error.message, success: "" });
     }
+  }, [navigate, load]);
+  const closeReview = (message) => {
+    setReview(null);
+    setState({ pending: false, error: "", success: message });
+    navigate("/teaching");
   };
   const setStudent = (id, key, value) =>
     setReview((old) => ({
@@ -419,14 +462,9 @@ export default function TeacherSchedulePage() {
         );
       let submission = null;
       if (review.state !== "finalized") submission = await managementApi.finalizeAttendance(review.sessionId, records);
-      setReview(null);
-      setState({
-        pending: false,
-        error: "",
-        success: review.state === "finalized"
-          ? "Attendance changes saved within the teacher editing window."
-          : `Attendance submitted. You can edit it until ${new Date(submission.teacherEditableUntil).toLocaleString()}.`,
-      });
+      closeReview(review.state === "finalized"
+        ? "Attendance changes saved within the teacher editing window."
+        : `Attendance submitted. You can edit it until ${new Date(submission.teacherEditableUntil).toLocaleString()}.`);
       await load();
     } catch (error) {
       setState({ pending: false, error: error.message, success: "" });
@@ -442,8 +480,7 @@ export default function TeacherSchedulePage() {
     setState({ pending: true, error: "", success: "" });
     try {
       await managementApi.rejectAttendance(review.sessionId, reason);
-      setReview(null);
-      setState({ pending: false, error: "", success: "Attendance rejected. The decision remains in the audit trail and does not count in reports." });
+      closeReview("Attendance rejected. The decision remains in the audit trail and does not count in reports.");
       await load();
     } catch (error) {
       setState({ pending: false, error: error.message, success: "" });
@@ -475,10 +512,14 @@ export default function TeacherSchedulePage() {
     setState({ pending: true, error: "", success: "" });
     try {
       for (const student of changed) await managementApi.requestAcademicCorrection({ kind: "attendance", sessionId: review.sessionId, studentId: student.id, proposedValue: student.status, reason: reason.trim() });
-      setReview(null);
-      setState({ pending: false, error: "", success: `${changed.length} attendance correction request(s) sent for administrator review.` });
+      closeReview(`${changed.length} attendance correction request(s) sent for administrator review.`);
     } catch (error) { setState({ pending: false, error: error.message, success: "" }); }
   };
+  const toggleDetails = (id) => setOpenDetails((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const timetable = useMemo(() => data?.timetable || [], [data]);
   const sessionsByOffering = useMemo(() => Object.groupBy?.(data?.sessions || [], (session) => session.offeringId) ||
     (data?.sessions || []).reduce((groups, session) => ({ ...groups, [session.offeringId]: [...(groups[session.offeringId] || []), session] }), {}), [data]);
@@ -486,6 +527,7 @@ export default function TeacherSchedulePage() {
     if (!entries[entry.offeringId]) entries[entry.offeringId] = entry.id;
     return entries;
   }, {}), [timetable]);
+  const listing = useMemo(() => visibleClasses(timetable, { query, showAll }), [timetable, query, showAll]);
   if (!data)
     return (
       <p role="status" className="text-body-sm text-on-surface-muted">
@@ -493,8 +535,8 @@ export default function TeacherSchedulePage() {
       </p>
     );
 
-  return (
-    <div className="max-w-5xl space-y-lg">
+  const classList = (
+    <>
       <header className="flex gap-md">
         <CalendarDays className="w-7 h-7 text-primary" aria-hidden="true" />
         <div>
@@ -505,11 +547,34 @@ export default function TeacherSchedulePage() {
           </p>
         </div>
       </header>
-      {state.error && <StatusBanner type="error" message={state.error} />}
-      {state.success && <StatusBanner type="success" message={state.success} />}
-      {data.testingMode && <StatusBanner type="warning" message="Attendance testing mode is active. Active-day, timetable-period, break-hour and 16-class limits are temporarily disabled; teacher, room and camera concurrency protections still apply." />}
+      {timetable.length > 0 && (
+        <section className="flat-card p-md" aria-label="Search my classes">
+          <label htmlFor="teacher-class-search" className="text-label-md">Search my classes</label>
+          <div className="relative mt-xs">
+            <Search className="pointer-events-none absolute left-sm top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-muted" aria-hidden="true" />
+            <input
+              id="teacher-class-search"
+              type="search"
+              className="input-flat min-h-[44px] w-full rounded-md pl-xl pr-md"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Course, section, semester, room or day"
+              aria-describedby="teacher-class-search-count"
+            />
+          </div>
+          <p id="teacher-class-search-count" role="status" className="mt-xs text-caption text-on-surface-muted">
+            {query.trim()
+              ? `${listing.matches} of ${timetable.length} classes match.`
+              : `${timetable.length} class${timetable.length === 1 ? "" : "es"} a week.`}
+          </p>
+        </section>
+      )}
       <div className="space-y-md">
-        {timetable.map((entry) => (
+        {listing.shown.map((entry) => {
+          const hasHistory = firstEntryByOffering[entry.offeringId] === entry.id;
+          const detailsOpen = openDetails.has(entry.id);
+          const history = sessionsByOffering[entry.offeringId] || [];
+          return (
           <article
             key={entry.id}
             className="flat-card p-lg space-y-md"
@@ -543,11 +608,11 @@ export default function TeacherSchedulePage() {
               <div className="flex flex-wrap gap-sm">
                 <button
                   type="button"
-                  onClick={() => setWebcamSession((current) => current?.activeSessionId === entry.activeSessionId ? null : entry)}
+                  onClick={() => navigate(`/teaching/live/${entry.activeSessionId}`, { state: { courseTitle: entry.courseTitle, endsAt: entry.activeEndsAt } })}
                   className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
                 >
                   <Camera className="w-4 h-4" aria-hidden="true" />
-                  {webcamSession?.activeSessionId === entry.activeSessionId ? "Hide camera" : "Show device camera"}
+                  Show device camera
                 </button>
                 <button
                   type="button"
@@ -561,27 +626,10 @@ export default function TeacherSchedulePage() {
                   Stop class
                 </button>
               </div>
-            ) : ["review", "submitted"].includes(entry.sessionState) ? (
-              <div className="flex flex-wrap gap-sm">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelected({ ...entry, scheduleNext: true });
-                    setState((old) => ({ ...old, error: "", success: "" }));
-                  }}
-                  className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
-                >
-                  <Play className="w-4 h-4" aria-hidden="true" />
-                  Start class
-                </button>
-              </div>
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setSelected(entry);
-                  setState((old) => ({ ...old, error: "", success: "" }));
-                }}
+                onClick={() => openStart(entry, ["review", "submitted"].includes(entry.sessionState))}
                 className="btn-primary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm"
               >
                 <Play className="w-4 h-4" aria-hidden="true" />
@@ -589,12 +637,39 @@ export default function TeacherSchedulePage() {
               </button>
             )}
             </div>
-            {firstEntryByOffering[entry.offeringId] === entry.id && <div>
-              <h3 className="text-label-md mb-sm">Attendance by class</h3>
-              <ClassAttendanceHistory sessions={sessionsByOffering[entry.offeringId] || []} onReview={openReview} onDelete={deleteAttendance} pending={state.pending} />
+            {hasHistory && <div>
+              <button
+                type="button"
+                aria-expanded={detailsOpen}
+                aria-controls={`class-history-${entry.id}`}
+                onClick={() => toggleDetails(entry.id)}
+                className="inline-flex min-h-[44px] items-center gap-xs rounded-md px-sm text-label-md text-primary hover:bg-primary-soft"
+              >
+                {detailsOpen ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+                {detailsOpen ? "Show less" : `Attendance by class (${history.length})`}
+              </button>
+              {detailsOpen && <div id={`class-history-${entry.id}`} className="mt-sm">
+                <h3 className="text-label-md mb-sm">Attendance by class</h3>
+                <ClassAttendanceHistory sessions={history} onReview={openReview} onDelete={deleteAttendance} pending={state.pending} />
+              </div>}
             </div>}
           </article>
-        ))}
+          );
+        })}
+        {timetable.length > 0 && !listing.matches && (
+          <p role="status" className="flat-card p-lg text-body-sm text-on-surface-muted">No class matches “{query.trim()}”. Clear the search to see all your classes.</p>
+        )}
+        {!query.trim() && (listing.hidden > 0 || (showAll && listing.matches > CLASS_PREVIEW_COUNT)) && (
+          <button
+            type="button"
+            aria-expanded={showAll}
+            onClick={() => setShowAll((current) => !current)}
+            className="btn-secondary mx-auto flex min-h-[44px] items-center gap-xs rounded-md px-lg"
+          >
+            {showAll ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+            {showAll ? "Show less" : `Show all ${listing.matches} classes`}
+          </button>
+        )}
         {!timetable.length && (data.approvedCourses?.length ? (
           <section className="flat-card p-lg" aria-labelledby="approved-courses-title">
             <h2 id="approved-courses-title" className="text-headline-md">Courses awaiting timetable placement</h2>
@@ -612,31 +687,69 @@ export default function TeacherSchedulePage() {
           </div>
         ))}
       </div>
-      {selected && (
+    </>
+  );
+
+  const startPage = (entryId) => {
+    const entry = timetable.find((item) => item.id === entryId);
+    if (!entry) return <div className="flat-card p-lg space-y-md"><p role="status" className="text-body-sm">This class is no longer in your timetable.</p><BackToClasses /></div>;
+    const scheduleNext = Boolean(location.state?.scheduleNext);
+    const selected = { ...entry, scheduleNext };
+    return (
+      <>
+        <BackToClasses />
         <StartClassPanel
-          key={`${selected.id}:${selected.scheduleNext ? "next" : "current"}`}
+          key={`${selected.id}:${scheduleNext ? "next" : "current"}`}
           entry={selected}
           rooms={data.rooms}
           testingMode={data.testingMode}
           pending={state.pending}
-          onStart={start}
-          onCancel={() => setSelected(null)}
-          panelRef={startPanelRef}
+          onStart={(input) => start(input, selected)}
+          onCancel={() => navigate("/teaching")}
         />
-      )}
-      {webcamSession && (
+      </>
+    );
+  };
+
+  const livePage = (sessionId) => {
+    const entry = timetable.find((item) => item.activeSessionId === sessionId);
+    const courseTitle = location.state?.courseTitle || entry?.courseTitle || "Current class";
+    const endsAt = location.state?.endsAt || entry?.activeEndsAt;
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-sm">
+          <BackToClasses />
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm(`Stop ${entry?.courseCode || courseTitle} now? The camera turns off and this class cannot be restarted; you will review attendance next.`)) openReview(sessionId, true);
+            }}
+            disabled={state.pending}
+            className="btn-secondary min-h-[44px] px-lg rounded-md inline-flex items-center justify-center gap-sm text-status-error"
+          >
+            <Square className="w-4 h-4" aria-hidden="true" />
+            Stop class
+          </button>
+        </div>
         <AttendanceWebcamPanel
-          sessionId={webcamSession.activeSessionId}
-          courseTitle={webcamSession.courseTitle}
-          endsAt={webcamSession.activeEndsAt}
-          onClose={() => setWebcamSession(null)}
+          sessionId={sessionId}
+          courseTitle={courseTitle}
+          endsAt={endsAt}
+          onClose={() => navigate("/teaching")}
         />
-      )}
-      {review && (
+      </>
+    );
+  };
+
+  const reviewPage = (sessionId) => (
+    <>
+      <ReviewLoader sessionId={sessionId} loaded={review?.sessionId === sessionId || state.pending} onLoad={openReview} />
+      <BackToClasses />
+      {review?.sessionId !== sessionId ? (
+        <p role="status" className="text-body-sm text-on-surface-muted">Loading attendance…</p>
+      ) : (
         <section
-          ref={reviewPanelRef}
-          tabIndex={-1}
-          className="flat-card scroll-mt-24 overflow-hidden"
+          className="flat-card overflow-hidden"
           aria-labelledby="review-title"
         >
           <div className="p-lg border-b border-border-subtle">
@@ -780,6 +893,30 @@ export default function TeacherSchedulePage() {
           </div>
         </section>
       )}
+    </>
+  );
+
+  return (
+    <div ref={viewRef} tabIndex={-1} className="max-w-5xl space-y-lg outline-none">
+      {state.error && <StatusBanner type="error" message={state.error} />}
+      {state.success && <StatusBanner type="success" message={state.success} />}
+      {data.testingMode && <StatusBanner type="warning" message="Attendance testing mode is active. Active-day, timetable-period, break-hour and 16-class limits are temporarily disabled; teacher, room and camera concurrency protections still apply." />}
+      <Dialog
+        open={Boolean(startRefusal)}
+        onClose={() => setStartRefusal("")}
+        title="The class could not start"
+        footer={<button type="button" onClick={() => setStartRefusal("")} className="btn-primary min-h-[44px] rounded-md px-lg">OK, change it</button>}
+      >
+        <p role="alert" className="text-body-md">{startRefusal}</p>
+        <p className="mt-sm text-body-sm text-on-surface-muted">Nothing was started and the camera is off. Choose another room or time with “Start now or choose another time”, then start again.</p>
+      </Dialog>
+      <Routes>
+        <Route index element={classList} />
+        <Route path="start/:entryId" element={<RouteParam name="entryId">{startPage}</RouteParam>} />
+        <Route path="live/:sessionId" element={<RouteParam name="sessionId">{livePage}</RouteParam>} />
+        <Route path="review/:sessionId" element={<RouteParam name="sessionId">{reviewPage}</RouteParam>} />
+        <Route path="*" element={<Navigate to="/teaching" replace />} />
+      </Routes>
     </div>
   );
 }

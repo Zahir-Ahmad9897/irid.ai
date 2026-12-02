@@ -154,3 +154,35 @@ test(`only the newest ${TIMETABLE_VERSIONS_KEPT} versions are kept, never a live
     assert.ok(!remaining.has(superseded.data.versionId), 'an old superseded version is pruned');
   } finally { await h.close(); }
 });
+
+// FR-TIMETABLE-NOTIFY-001: applying notifies exactly the teachers whose own classes changed.
+test('apply notifies only teachers whose classes changed, and a failed apply notifies nobody', async () => {
+  const h = await harness();
+  const notices = async (user) => (await h.query(`SELECT kind,message,target_type,target_id FROM user_notifications WHERE recipient_user_id=$1 AND kind='TIMETABLE_UPDATED' ORDER BY id`, [user])).rows;
+  try {
+    const first = await h.call('/academic/timetable/apply', 'POST', { sessions: [h.session({ dayOfWeek: 2 })] });
+    assert.equal(first.status, 201, JSON.stringify(first.data));
+    // The seeded entry had a co-teacher; the new one does not, so both are told.
+    assert.equal(first.data.teachersNotified, 2);
+    assert.match((await notices('co-teacher-user'))[0].message, /has no classes for you/);
+    const [notice] = await notices('teacher-user');
+    assert.equal(notice.target_type, 'timetable_version');
+    assert.equal(notice.target_id, first.data.versionId);
+    assert.match(notice.message, /You now teach 1 class a week/);
+
+    const same = await h.call('/academic/timetable/apply', 'POST', { sessions: [h.session({ dayOfWeek: 2 })] });
+    assert.equal(same.data.teachersNotified, 0, 'an identical timetable notifies nobody');
+    assert.equal((await notices('teacher-user')).length, 1);
+
+    await h.query(`INSERT INTO teacher_course_qualifications(teacher_id,course_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, [h.ids.coTeacher, h.ids.course]);
+    const shared = await h.call('/academic/timetable/apply', 'POST', { sessions: [h.session({ dayOfWeek: 2, teacherIds: [h.ids.teacher, h.ids.coTeacher] })] });
+    assert.equal(shared.status, 201, JSON.stringify(shared.data));
+    assert.equal(shared.data.teachersNotified, 1, 'only the newly added co-teacher is notified');
+    assert.equal((await notices('co-teacher-user')).length, 2);
+
+    await insertActiveSession(h.query, h.ids);
+    const refused = await h.call('/academic/timetable/apply', 'POST', { sessions: [h.session({ dayOfWeek: 3 })] });
+    assert.equal(refused.status, 409);
+    assert.equal((await notices('teacher-user')).length, 1, 'a rolled-back apply sends nothing');
+  } finally { await h.close(); }
+});

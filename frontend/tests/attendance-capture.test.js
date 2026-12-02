@@ -43,7 +43,8 @@ test('panel wiring: terminal errors release the camera and the end time is passe
   assert.match(panel, /isTerminalCaptureError\(cause\)\) \{ cancelled = true; clearInterval\(timer\); endCapture\(cause\.message\)/);
   assert.match(panel, /const endCapture = \(message\) => \{ setEnded\(message\); setFaces\(\[\]\); stop\(\); \}/);
   assert.match(panel, /shouldCapture\(\{ hidden: document\.hidden/);
-  assert.match(schedule, /endsAt=\{webcamSession\.activeEndsAt\}/);
+  assert.match(schedule, /endsAt=\{endsAt\}/);
+  assert.match(schedule, /const endsAt = location\.state\?\.endsAt \|\| entry\?\.activeEndsAt/);
   assert.match(api, /failure\.status = res\.status/);
 });
 

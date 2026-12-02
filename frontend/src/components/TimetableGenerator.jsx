@@ -865,7 +865,7 @@ export default function TimetableGenerator({ catalog, role, onGenerated, dataSou
         saveGeneration(generationStorageKey, saved.status === 'completed' ? updated : { ...saved, previous: updated });
       }
       setApplied(true);
-      setStatus((current) => ({ ...current, success: `Timetable applied. ${result.entriesCreated} class slot(s) are now active${result.entriesReplaced ? ` and ${result.entriesReplaced} previous slot(s) were replaced` : ''}. Teacher dashboards now follow this timetable.` }));
+      setStatus((current) => ({ ...current, success: `Timetable applied. ${result.entriesCreated} class slot(s) are now active${result.entriesReplaced ? ` and ${result.entriesReplaced} previous slot(s) were replaced` : ''}. Teacher dashboards now follow this timetable${result.teachersNotified ? `, and ${result.teachersNotified} teacher(s) whose classes changed were notified` : ''}.` }));
       if (shown) await syncDraft({ ...shown, applied: true });
       await onGenerated?.();
     } catch (error) {

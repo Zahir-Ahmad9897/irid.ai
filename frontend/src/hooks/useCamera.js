@@ -15,6 +15,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *   stop: () => void,
  * }}
  */
+/** An actionable message for a getUserMedia failure (the browser often gives none). */
+export function cameraErrorMessage(err) {
+  if (err?.name === 'NotReadableError' || err?.name === 'TrackStartError') {
+    return 'The camera is busy or blocked. Close other apps or browser tabs that use it (Camera app, Teams, Zoom, another SSMS tab), check Windows Settings → Privacy → Camera, then retry.';
+  }
+  if (err?.name === 'OverconstrainedError') return 'This camera does not support the requested mode. Choose another camera and retry.';
+  if (err?.name === 'SecurityError') return 'Camera access needs a secure page (https or localhost).';
+  if (err?.name === 'AbortError') return 'The camera stopped while starting. Retry, or reconnect the camera.';
+  return err?.message || 'Could not start the camera. Retry, or check that no other app is using it.';
+}
+
 export function useCamera() {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -45,7 +56,9 @@ export function useCamera() {
   }, []);
 
   const start = useCallback(
-    async (preferredDeviceId) => {
+    async (requestedDeviceId) => {
+      // Only a real device id counts; a click event passed by onClick={start} must not.
+      const preferredDeviceId = typeof requestedDeviceId === 'string' && requestedDeviceId ? requestedDeviceId : null;
       if (!navigator.mediaDevices?.getUserMedia) {
         setStatus('error');
         setError('This browser does not support camera access.');
@@ -62,7 +75,14 @@ export function useCamera() {
             : { facingMode: 'user' },
           audio: false,
         };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (first) {
+          // Some laptop webcams reject facingMode; retry once with any camera.
+          if (preferredDeviceId || !['OverconstrainedError', 'NotReadableError', 'AbortError'].includes(first?.name)) throw first;
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
         if (!mountedRef.current || requestGeneration !== requestGenerationRef.current) {
           stream.getTracks().forEach((track) => track.stop());
           return;
@@ -83,7 +103,7 @@ export function useCamera() {
         } else if (err.name === 'NotFoundError') {
           setError('No camera device was found.');
         } else {
-          setError(err.message || 'Could not start the camera.');
+          setError(cameraErrorMessage(err));
         }
       }
     },

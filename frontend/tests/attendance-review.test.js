@@ -70,7 +70,7 @@ test('review UI: radio group per student, labelled reasons, filter, and stop con
   assert.match(page, /Show only students needing a decision/);
   assert.match(page, /window\.confirm\(`Stop \$\{entry\.courseCode\} now\?/);
   assert.match(page, /const blocker = reviewBlocker\(review\.students\)/);
-  assert.match(page, /activeEndsAt: result\.actualEnd/);
+  assert.match(page, /endsAt: result\.actualEnd/);
 });
 
 test('live panel shows capture state, end countdown and accepted students', () => {

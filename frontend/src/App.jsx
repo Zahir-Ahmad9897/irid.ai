@@ -53,7 +53,7 @@ const PAGE_TITLES = {
 
 function RouteMetadata() {
   const { pathname } = useLocation();
-  useEffect(() => { document.title = `${PAGE_TITLES[pathname] || 'Smart Security & Management System'} | SSMS`; }, [pathname]);
+  useEffect(() => { document.title = `${PAGE_TITLES[pathname] || PAGE_TITLES[`/${pathname.split('/')[1]}`] || 'Smart Security & Management System'} | SSMS`; }, [pathname]);
   return null;
 }
 
@@ -144,7 +144,7 @@ function AppShell() {
           <Route path="/administration" element={<ProtectedRoute roles={['super_admin', 'org_admin', 'department_admin']}><AdministrationPage /></ProtectedRoute>} />
           <Route path="/billing/invoices/:invoiceId" element={<ProtectedRoute roles={['super_admin', 'org_admin']}><InvoicePage /></ProtectedRoute>} />
           <Route path="/semester-scheduling" element={<ProtectedRoute roles={['org_admin']} module="attendance_beta"><SemesterSchedulingPage /></ProtectedRoute>} />
-          <Route path="/teaching" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
+          <Route path="/teaching/*" element={<ProtectedRoute roles={['teacher']} module="attendance_beta"><TeacherSchedulePage /></ProtectedRoute>} />
           <Route path="/gradebook" element={<ProtectedRoute roles={['teacher', 'department_admin', 'org_admin']} module="assessments"><AcademicWorkspace module="assessments" /></ProtectedRoute>} />
           <Route path="/obe" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="obe"><AcademicWorkspace module="obe" /></ProtectedRoute>} />
           <Route path="/attendance-reports" element={<ProtectedRoute roles={['teacher','department_admin','org_admin']} module="attendance_beta"><AcademicWorkspace module="attendance" /></ProtectedRoute>} />
